@@ -133,7 +133,7 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   }
   shortages.changed=false;
   if(addToGrocery){
-    const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&!g.basic),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
+    const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&!g.basic&&(!g.listId||g.listId==='main')),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
     for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}   // duplicates from older versions
     for(const s of shortages){
       const k=nk(s.name);keep.add(k);
