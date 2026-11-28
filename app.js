@@ -12,6 +12,11 @@ import {splitSteps,detectTimers,fmtTime} from './steps.js';
 import * as timers from './timers.js';
 import {loadCorrections,learn as learnCorr} from './corrections.js';
 import {UNITS,convertAmount,deductIngredientsFromPantry,checkUpcomingMenuShortages,convertMetricToFractionalUI,restockFromGrocery,groceryText,planScale,isStaple,pkgFor,setPrefs,sizeText} from './inventoryEngine.js';
+let DP=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e});
+addEventListener('appinstalled',()=>{DP=null;toast('Prepd installed 🎉')});
+const UA=navigator.userAgent,IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 const q1=n=>+(+n).toFixed(1);
 const unitSel=(id,sel='g',extra='',list=UNITS)=>`<select ${id?`id="${id}"`:''} ${extra}>${list.map(u=>`<option value="${u}"${u===sel?' selected':''}>${u==='l'?'L':u}</option>`).join('')}</select>`;
 const $=(s,r=document)=>r.querySelector(s),m=$('#m');
@@ -25,22 +30,18 @@ const kcal=(r,sc=1)=>Math.round(r.ingredients.reduce((a,i)=>a+i.macros.calories,
 const ICON={plan:'<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',pantry:'<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>',settings:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',grocery:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'};
 let tab='plan',sel=today();
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const PERF=/[?&]perf\b/.test(location.search);   // open the app with ?perf to log how long each screen takes
+const PERF=/[?&]perf\b/.test(location.search);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-// "Pantry & recipes" can be switched off (Settings, or the first-run setup). Prepd is then a plain meal planner and
-// shopping list: no pantry, no recipe finder, no ingredients, and meals and groceries never touch each other.
 let KITCHEN=true;
 async function setKitchen(on){
   KITCHEN=on;await db.appSettings.put({key:'features',value:{kitchen:on}});scheduleAutoBackup();
   if(on)loadEngine().then(()=>{healPantry().then(c=>c&&tab==='pantry'&&render());syncSoon()});
 }
-// iOS Safari has no Notification object (touching it throws), so every use goes through these.
 const notifState=()=>typeof Notification!=='undefined'?Notification.permission:'denied';
 const askNotif=()=>{try{if(notifState()==='default')Notification.requestPermission()}catch{}};
 const pop=(el,dx=0)=>!reduce&&el.animate([{opacity:0,transform:`translateX(${dx}px) translateY(${dx?0:10}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.9,.3,1)'});
 const EMO=[[/potato|aloo/,'🥔'],[/onion|shallot|scallion/,'🧅'],[/tomato/,'🍅'],[/garlic/,'🧄'],[/ginger/,'🫚'],[/chil+i|capsicum|jalape/,'🌶️'],[/carrot/,'🥕'],[/cauliflower|broccoli|gobi/,'🥦'],[/spinach|palak|kale|lettuce|cabbage|coriander|cilantro|mint|basil|parsley|curry leaf|curry leaves|methi/,'🥬'],[/cucumber|zucchini|courgette/,'🥒'],[/eggplant|brinjal|aubergine|baingan/,'🍆'],[/corn/,'🌽'],[/mushroom/,'🍄'],[/peas|bean|lentil|\bdal\b|chana|rajma|chickpea|moong|toor|urad/,'🫘'],[/rice|poha/,'🍚'],[/atta|flour|maida|besan|semolina|rava|bread|roti|naan/,'🌾'],[/pasta|noodle|spaghetti/,'🍝'],[/milk|cream/,'🥛'],[/curd|yogh?urt|dahi/,'🥣'],[/paneer|cheese/,'🧀'],[/butter|ghee/,'🧈'],[/\beggs?\b/,'🥚'],[/chicken|turkey/,'🍗'],[/beef|mutton|lamb|pork|meat|bacon/,'🥩'],[/fish|salmon|tuna|prawn|shrimp/,'🐟'],[/\boil\b/,'🫒'],[/sugar|jaggery|honey/,'🍯'],[/\bsalt\b/,'🧂'],[/lemon|lime/,'🍋'],[/apple/,'🍎'],[/banana/,'🍌'],[/mango/,'🥭'],[/coconut/,'🥥'],[/nut|almond|cashew|peanut|walnut/,'🥜'],[/\btea\b|coffee/,'☕'],[/cumin|jeera|turmeric|haldi|masala|spice|cardamom|cinnamon|clove|mustard|pepper|powder|seed/,'🌶️']];
 const emojiFor=(n,fb='🥘')=>{n=String(n).toLowerCase();for(const [r,e] of EMO)if(r.test(n))return e;return fb};
-// A little confetti of ingredients, for happy moments.
 function burst(el){
   if(reduce||!el)return;
   const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,list=['🍅','🌿','✨','🧅','🥕','⭐','🍅','✨','🌿','🥕'];
@@ -50,8 +51,7 @@ function burst(el){
     document.body.append(s);setTimeout(()=>s.remove(),650)});
 }
 const who=()=>cloud.username()||localStorage.getItem('prepd_username')||'';
-const SEED=Math.floor(Math.random()*1000);   // a different greeting each time the app opens
-// The friendly card at the top of the home screen.
+const SEED=Math.floor(Math.random()*1000);
 function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
   const h=new Date().getHours(),meal=h<11?'breakfast':h<16?'lunch':'dinner',done=new Set(todayPlans.map(p=>p.slot));
   const qs=[`What’s for ${meal} today?`,'Anything tasty on the menu?','Ready to prep something delicious?','Hungry yet? Let’s plan it.','Craving something new today?',`How about a ${meal} you’ll love?`,'What are we cooking next?','Your kitchen is ready when you are.'];
@@ -69,9 +69,6 @@ function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
 }
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));setTimeout(()=>{e.classList.remove('on');setTimeout(()=>e.remove(),400)},2600)}
 const head=(t,s='')=>{$('#t').textContent=t;$('#s').textContent=s};
-
-// Bottom sheet: spring-like open, drag to dismiss with momentum projection
-// Sheets can be closed with the ✕ button, the Escape key, a swipe down, or a tap outside.
 const sheetStack=[];
 addEventListener('keydown',e=>{if(e.key==='Escape')sheetStack[sheetStack.length-1]?.close()});
 function sheet(html){
@@ -87,9 +84,23 @@ function sheet(html){
   return api;
 }
 const busy=(b,on,t)=>{b.disabled=on;b.innerHTML=on?`<span class="sp"></span>${t}`:t};
-
+function installSheet(){
+  const mac=/Macintosh/.test(UA)&&!IOS,ff=/firefox/i.test(UA),saf=/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(UA);
+  const S=IOS?['Open Prepd in Safari (other iPhone browsers work on iOS 16.4+).','Tap the Share button ⬆️.','Scroll down and tap “Add to Home Screen”.','Tap “Add”, then open Prepd from your Home Screen.']
+    :/android/i.test(UA)?['Open the browser menu ⋮ (top right).','Tap “Install app” or “Add to Home screen”.','Tap “Install”.','Not listed? Open Prepd in Chrome.']
+    :mac&&saf?['Open the File menu in Safari.','Choose “Add to Dock…”.','Click “Add”.']
+    :ff?['Firefox on desktop can’t install web apps.','Open Prepd in Chrome or Edge, then use the install icon in the address bar.']
+    :['Look for the install icon ⊕ at the right of the address bar.','Or open the browser menu ⋮ and choose “Install Prepd”.','Click “Install”.'];
+  const sh=sheet(standalone()?'<h3>Prepd is installed ✓</h3><div style="color:var(--mute)">You’re already using the app.</div>'
+    :DP?'<h3>Install Prepd</h3><div style="color:var(--mute);font-size:.92rem;margin-bottom:.9rem">Opens like a normal app, works offline and sends reminders.</div><button id="inst" style="width:100%">Install now</button>'
+    :`<h3>Install Prepd</h3><div style="color:var(--mute);font-size:.92rem;margin-bottom:.9rem">Your browser needs a few taps to do this.</div>${S.map((t,i)=>`<div class="step"><div class="t"><div class="sn">Step ${i+1}</div><p>${t}</p></div></div>`).join('')}`);
+  sh.el.onclick=async e=>{
+    if(e.target.id!=='inst'||!DP)return;
+    const p=DP;DP=null;sh.close();p.prompt();
+    (await p.userChoice).outcome==='accepted'&&toast('Installing…');
+  };
+}
 const delRecipe=async id=>{await db.mealPlans.where('recipeId').equals(id).delete();await db.recipes.delete(id)};
-// Two-tap confirm: first tap arms the button, second tap (within 3s) confirms
 const confirmDel=async b=>{if(b.dataset.armed)return true;const t=b.textContent;b.dataset.armed=1;b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.armed;b.textContent=t},3000);return false};
 async function renderPlan(dx=0){
   const wk=monday(sel),days=[...Array(7)].map((_,i)=>addDays(wk,i));
@@ -102,7 +113,7 @@ async function renderPlan(dx=0){
   const kc=a=>a.reduce((n,p)=>n+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   const nudge=habits.nudge({upcoming3:next3.filter(p=>!p.logged&&recs.has(p.recipeId)).length,pantryCount:KITCHEN?pantryN:0});
   const hello=helloCard(tp,gN,KITCHEN?kc(tp.filter(p=>p.logged)):0,KITCHEN?kc(tp):0,nudge,KITCHEN&&habits.checkinDue(pantryN));
-  m.innerHTML=hello+`<div class="wk"><button class="n" data-wk="-1" aria-label="Previous day">‹</button>‹</button>${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}<button class="n" data-wk="1" aria-label="Next day">›</button></div><div id="body">${SLOTS.map(([k,l,c,em])=>{
+  m.innerHTML=hello+`<div class="wk"><button class="n" data-wk="-1" aria-label="Previous day">‹</button>${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}<button class="n" data-wk="1" aria-label="Next day">›</button></div><div id="body">${SLOTS.map(([k,l,c,em])=>{
     const ps=dayPlans.filter(x=>x.slot===k);
     return ps.map(p=>{const r=recs.get(p.recipeId);
       return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${em}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
@@ -119,13 +130,9 @@ async function renderPlan(dx=0){
     else if(d.d){const dir=d.d>sel?1:d.d<sel?-1:0;sel=d.d;renderPlan(dir)}
     else if(d.add)addSheet(d.add);else if(d.meal)mealSheet(+d.meal)};
 }
-// Re-checks the week against the pantry and updates the grocery list; anything the engine had to guess (a pantry item
-// counted in pcs, a cup of something unknown) is looked up, then the check is repeated with the real numbers.
-// Keeping the grocery list in step with the pantry and plan never holds up the screen: the action finishes and redraws
-// first, then this runs in the background (including any network lookups) and redraws again only if something changed.
 let syncBusy=false,syncAgain=false;
 async function syncSoon(){
-  if(!KITCHEN)return null;                                    // simple planner: nothing links meals to groceries
+  if(!KITCHEN)return null;
   if(syncBusy){syncAgain=true;return null}
   syncBusy=true;let last=null;
   try{
@@ -142,12 +149,11 @@ async function syncSoon(){
 const shareOn=async()=>(await db.appSettings.get('cloud_share'))?.value!==false;
 async function plan(slot,recipeId,portions=1){
   await db.mealPlans.add({date:sel,slot,recipeId,portions,logged:0});
-  habits.record('plan').catch(()=>{});                        // learns when this person usually plans
+  habits.record('plan').catch(()=>{});
   askNotif();
-  render();                                                   // show the new meal straight away
+  render();
   syncSoon().then(r=>{if(r&&r.changed&&r.length)toast(`${r.length} item${r.length>1?'s':''} on your Grocery list`)});
 }
-// Simple planner: a meal is just a name.
 async function basicAddSheet(slot){
   const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),seen=new Set(),recent=[];
   for(const r of (await db.recipes.toArray()).reverse()){const k=r.name.trim().toLowerCase();if(!seen.has(k)){seen.add(k);recent.push(r)}if(recent.length>=8)break}
@@ -181,7 +187,7 @@ function basicGrocerySheet(){
     if(e.target.id!=='sv')return;
     const name=sh.q('#nm').value.trim(),note=sh.q('#nt').value.trim();
     if(!name)return sh.q('#er').textContent='What do you need?';
-      await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});sh.close();render();
+    await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});sh.close();render();
   };
 }
 async function addSheet(slot){
@@ -204,7 +210,7 @@ async function addSheet(slot){
     if(b.dataset.del&&await confirmDel(b)){await delRecipe(+b.dataset.del);sh.q(`[data-row="${b.dataset.del}"]`).remove();render()}
     if(b.id==='find'){const name=sh.q('#nm').value.trim();er.textContent='';
       if(!name)return sh.q('#nm').focus(),er.textContent='Type the meal name first.';
-      try{const web=findRecipe(name,t=>busy(b,1,t)).then(f=>({f}),e=>({e}));   // the web search starts right away, alongside the community lookup
+      try{const web=findRecipe(name,t=>busy(b,1,t)).then(f=>({f}),e=>({e}));
         const c=await Promise.race([cloud.findCommunity(name).catch(()=>null),sleep(1500).then(()=>null)]);
         if(c){stash={nm:name,tx:sh.q('#tx').value};rv={name,url:'',yield:c.yield,making:1,items:c.items,community:true,communityId:c.id,removed:[],steps:c.steps||[]};draw()}
         else{const w=await web;if(w.e)throw w.e;const f=w.f;busy(b,1,'Checking ingredients…');
@@ -218,7 +224,7 @@ async function addSheet(slot){
       const name=rv.name.trim();if(!name)return er.textContent='Give your meal a name.';
       if(!items.length)return er.textContent='Keep at least one ingredient.';
       if(rv.community&&rv.communityId)cloud.useRecipe(rv.communityId);
-      if(!rv.community)await learnCorr(items,rv.removed||[]);   // remember the user's fixes
+      if(!rv.community)await learnCorr(items,rv.removed||[]);
       finish(name,items.map(i=>`${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'),items.map(({orig,...i})=>i),rv.url,rv.yield,rv.making,!rv.community,rv.steps||[])}
     if(b.id==='go'){const name=sh.q('#nm').value.trim(),text=sh.q('#tx').value.trim();er.textContent='';
       if(!name)return sh.q('#nm').focus(),er.textContent='Give your meal a name.';
@@ -227,7 +233,6 @@ async function addSheet(slot){
       const serves=Math.max(1,Math.round(+sh.q('#sr').value)||1),portions=Math.max(.25,+sh.q('#pp').value||1);
       try{await finish(name,text,await parseIngredients(text),'',serves,portions,true,splitSteps(sh.q('#stx')?.value||''))}catch(x){er.textContent=x.message;busy(b,0,'Add meal')}}};
 }
-// Weekly pantry check-in: a quick pass to keep the pantry honest. Untouched items stay as they are.
 async function checkinSheet(){
   if(!KITCHEN)return;
   const items=(await db.pantryItems.toArray()).sort((a,b)=>a.name.localeCompare(b.name));
@@ -250,7 +255,6 @@ async function checkinSheet(){
     render();syncSoon();
   };
 }
-// Steps in order, with a timer button wherever a step mentions a time.
 async function stepsSheet(r,steps){
   await loadEngine();
   const key=(i,k)=>`${r.id}:${i}:${k}`;
@@ -323,8 +327,6 @@ function itemSheet(it){
     if(b.id==='rm'){await db.pantryItems.delete(it.id);sh.close();render();syncSoon()}
     if(b.id==='sv'){const name=sh.q('#nm').value.trim(),qty=+sh.q('#q').value,unit=sh.q('#u').value;
       if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name, an amount, and unit g, ml, pcs, tsp, tbsp or cup.';
-      // The bar compares the amount with the most you've had (capacity). Both must use the same unit, so when the unit
-      // changes (4900 g -> 4.9 kg) the capacity is converted too; otherwise the bar would read as empty.
       let capacity=qty;
       if(it){let cap=it.capacity||0;if(it.unit!==unit&&cap)cap=convertAmount(cap,it.unit,unit,name);capacity=Math.max(cap,qty)}
       it?await db.pantryItems.update(it.id,{name,qty,unit,capacity}):await db.pantryItems.add({name,qty,unit,capacity});
@@ -363,7 +365,8 @@ async function renderSettings(){
     :cloud.signedIn()?`<div class="acct"><div class="av">${esc((who()[0]||'?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically ☁️</div></div></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
     :`<div class="acct"><div class="av">☁️</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Create an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
   const featCard=`<div class="feat"><span class="fem">🧺</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Track your pantry, find recipes online, and build grocery lists from your meals.':'Off: a simple meal planner and shopping list. Your pantry and recipes are kept for later.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
-  m.innerHTML=featCard+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
+  const instRow=standalone()?'':'<button class="row" id="inst"><span class="em sm">📲</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>';
+  m.innerHTML=featCard+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
    (names.length?names.map(n=>{const p=pkgFor({name:n,unit:seen.get(n)});
      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
     :'<div class="empty" data-e="🧺"><b>No ingredients yet</b>Add a meal and its ingredients show up here.</div>')+
@@ -372,7 +375,7 @@ async function renderSettings(){
    <h4>Account</h4>${acct}
    <label class="tog"><div><b>Share recipes anonymously</b><div class="s">Helps everyone get more accurate ingredients. Never includes your name or pantry.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>`;
   $('#pk').ontoggle=e=>{packsOpen=e.target.open};
-  $('#kitchen').onchange=async e=>{                              // responds at once; the sections below fold away or open smoothly
+  $('#kitchen').onchange=async e=>{
     const on=e.target.checked;await setKitchen(on);
     document.querySelectorAll('.kw').forEach(x=>x.classList.toggle('shut',!on));
     $('#fsub').textContent=on?'Track your pantry, find recipes online, and build grocery lists from your meals.':'Off: a simple meal planner and shopping list. Your pantry and recipes are kept for later.';
@@ -384,6 +387,7 @@ async function renderSettings(){
     const on=e.target.checked;
     try{on?await push.enable():await push.disable();toast(on?'Reminders on':'Reminders off')}catch(x){e.target.checked=!on;toast(x.message)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+    if(b.id==='inst')return installSheet();
     if('p'in d)packSheet(d.p);
     if(b.id==='ckn')checkinSheet();
     if(b.id==='retry'){busy(b,1,'Connecting…');await cloud.init();render()}
@@ -396,7 +400,6 @@ async function renderSettings(){
       await saveSet('staples',[...new Set([...staples,...add])]);await loadPrefs();
       const gl2=await db.groceryList.toArray();await db.groceryList.bulkDelete(gl2.filter(g=>add.includes(g.name.toLowerCase())).map(g=>g.id));render();syncSoon()}};
 }
-// Create account / sign in (used by Settings, the home card and the welcome screen).
 function authSheet(mode='signup',opts={}){
   let md=mode;
   const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">${md==='signup'?'Pick a username and password. Your data backs up automatically.':'Sign in to bring your data to this device.'}</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}"><div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">This replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button><button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>`;
@@ -431,7 +434,6 @@ function authSheet(mode='signup',opts={}){
     }catch(x){er.textContent=x.message;busy(b,0,md==='signup'?'Create account':'Sign in')}
   };
 }
-// Delete account: password first, then a second "are you sure".
 async function deleteFlow(){
   const c=await cloud.sharedCounts();
   const sh=sheet(`<h3>Delete account</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div><input id="dp" type="password" placeholder="Confirm your password" autocomplete="current-password">${c.total?`<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total>1?'s':''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>`:''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
@@ -456,10 +458,9 @@ async function deleteFlow(){
     },420);
   };
 }
-// First launch: a short, friendly tour with a back button and swipe. Resolves when the user is ready.
 function welcome(){
   return new Promise(res=>{
-    let full=true;                                              // "Full kitchen" is the default; chosen on the second page
+    let full=true;
     const acct=cloud.enabled;
     const P={plan:['🗓️','Plan your week','Put breakfast, lunch and dinner on a calendar.'],
       kitchen:['🧺','Your kitchen keeps count','Eat a meal and your pantry updates. Running low? It lands on your grocery list as whole packs.'],
@@ -467,7 +468,7 @@ function welcome(){
       list:['🛒','Shop without the fuss','Add what you need and tick it off as you go. Prepd nudges you when it’s grocery time.']};
     const page=(k,f)=>`<div class="wslide" data-for="${f}"><div class="big">${P[k][0]}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
     const el=document.createElement('div');el.className='wel';
-    el.innerHTML=`<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
+    el.innerHTML=`${standalone()?'':'<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">📲 Install</button>'}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
     <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan','all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this any time in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">🧺</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe finder and a grocery list that builds itself.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">📝</span><div class="t"><b>Simple planner</b><div class="s">Just a meal plan and a shopping list.</div></div></button></div></div>${page('kitchen','full')}${page('cook','full')}${page('list','simple')}${acct?'<div class="wslide" data-for="all"><div class="big">☁️</div><h2>Make it yours</h2><p>Create an account to back up your data and use Prepd on any device. Or skip it and stay on this device.</p></div>':''}</div></div>
     <div class="dots" id="wd"></div>
     <label class="tog" id="wshare" style="display:none"><div><b>Share recipes anonymously</b><div class="s">Helps everyone get more accurate ingredients. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
@@ -477,7 +478,7 @@ function welcome(){
     const slides=()=>[...$('#wt',el).children].filter(c=>!c.hidden);
     const draw=()=>{
       const all=[...$('#wt',el).children];
-      all.forEach(c=>{c.hidden=c.dataset.for==='full'?!full:c.dataset.for==='simple'?full:false});     // pages that don't apply to the chosen style are skipped
+      all.forEach(c=>{c.hidden=c.dataset.for==='full'?!full:c.dataset.for==='simple'?full:false});
       const total=slides().length;i=Math.min(i,total-1);
       $('#wt',el).style.transform=`translateX(-${i*100}%)`;
       $('#wd',el).innerHTML=Array.from({length:total},(_,k)=>`<i class="${k===i?'on':''}"></i>`).join('');
@@ -496,13 +497,14 @@ function welcome(){
     };
     const go=n=>{i=Math.max(0,Math.min(slides().length-1,n));draw()};
     el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+      if(b.id==='winst')return installSheet();
       if(b.dataset.mode){full=b.dataset.mode==='full';el.querySelectorAll('.opt').forEach(o=>{const on=o===b;o.classList.toggle('on',on);o.setAttribute('aria-pressed',on)});draw();return}
       if(b.id==='wn')i<slides().length-1?go(i+1):finish();
       if(b.id==='wb')go(i-1);
       if(b.id==='ws')finish();
       if(b.id==='wcr')authSheet('signup',{done:()=>finish()});
       if(b.id==='wj')authSheet('signin',{fresh:true,done:(md,restored)=>restored?location.reload():finish()})};
-    let x0=null;const clip=$('#wc',el);                       // swipe left / right
+    let x0=null;const clip=$('#wc',el);
     clip.onpointerdown=e=>{if(e.target.closest('.opt'))return;x0=e.clientX};
     clip.onpointerup=e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>50)go(i+(dx<0?1:-1))};
     draw();
@@ -511,12 +513,12 @@ function welcome(){
 async function maybeWelcome(){
   if((await db.appSettings.get('onboarded'))?.value||localStorage.getItem('prepd_onboarded'))return;
   const n=(await Promise.all([db.pantryItems,db.recipes,db.mealPlans,db.groceryList].map(t=>t.count()))).reduce((a,b)=>a+b,0);
-  if(n>0){await db.appSettings.put({key:'onboarded',value:true});return}   // existing user from before the tour existed
+  if(n>0){await db.appSettings.put({key:'onboarded',value:true});return}
   await welcome();
 }
 const MAIN='main';
 let LISTS=[{id:MAIN,name:'Groceries'}],ACTIVE=MAIN;
-const lid=i=>LISTS.some(l=>l.id===i.listId)?i.listId:MAIN;   // items with no or unknown list show on the default list
+const lid=i=>LISTS.some(l=>l.id===i.listId)?i.listId:MAIN;
 async function loadLists(){
   const [a,b]=await Promise.all([db.appSettings.get('lists'),db.appSettings.get('device_activeList')]);
   LISTS=a?.value?.length?a.value:[{id:MAIN,name:'Groceries'}];
@@ -583,8 +585,6 @@ async function renderGrocery(){
         if(!c.food)classifyCommunity(name).then(async f=>{
           if(f===true){await db.groceryList.update(id,{food:true,why:'saved recipes'});if(!sheetStack.length&&tab==='grocery')render()}})}}};
 }
-// Earlier versions kept a stale capacity when a unit changed (4900 g -> 4.9 kg left capacity 4900), which made the bar
-// read as empty. Repair those items once.
 async function healPantry(){
   const fix=(await db.pantryItems.toArray()).filter(i=>(i.unit==='kg'||i.unit==='l')&&i.qty>0&&i.capacity>=200&&i.capacity/i.qty>=50);
   if(fix.length)await db.pantryItems.bulkPut(fix.map(i=>({...i,capacity:Math.max(i.qty,i.capacity/1000)})));
@@ -594,7 +594,6 @@ const offline=()=>$('#ob').classList.toggle('on',!navigator.onLine);
 addEventListener('online',offline);addEventListener('offline',offline);
 let gBadge=0;
 const drawNav=()=>{$('#n').innerHTML=[['plan','Plan'],['pantry','Pantry'],['grocery','Grocery'],['settings','Settings']].filter(([k])=>KITCHEN||k!=='pantry').map(([k,l])=>`<button data-t="${k}" class="${k===tab?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${l}${k==='grocery'&&gBadge?`<span class="bd">${gBadge}</span>`:''}</button>`).join('')};
-// Opening a link like #checkin (from a reminder) goes straight to that screen.
 function goHash(h){
   const k=String(h||'').replace(/^.*#/,'');
   if(k==='checkin'&&KITCHEN){tab='pantry';render().then(()=>checkinSheet())}
@@ -603,12 +602,11 @@ function goHash(h){
 async function render(){
   const t0=performance.now();
   if(!KITCHEN&&tab==='pantry')tab='plan';
-  drawNav();                                   // the tab bar responds immediately
+  drawNav();
   const [n]=await Promise.all([db.groceryList.count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
   if(n!==gBadge){gBadge=n;drawNav()}
   if(PERF)console.log(`[perf] ${tab} drawn in ${Math.round(performance.now()-t0)} ms`);
 }
-// If the database connection was dropped (iOS does this after the app sits in the background), reopen it and retry.
 async function safeRender(){
   const stuck=await Promise.race([render().then(()=>false),sleep(4000).then(()=>true)]);
   if(stuck){try{db.close();await db.open()}catch{}await render()}
@@ -622,15 +620,14 @@ offline();
   setOnBackup(async snap=>{if(cloud.isReady())await cloud.push(snap)});
   await safeRender();timers.resume();drawTimers();
   if(location.hash)goHash(location.hash);
-  // Everything below happens after the first screen is already visible.
-  if(KITCHEN)loadEngine().then(()=>{healPantry().then(c=>c&&render());return syncSoon()});   // not needed in simple mode
+  if(KITCHEN)loadEngine().then(()=>{healPantry().then(c=>c&&render());return syncSoon()});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!sheetStack.length){cloud.touchOpen();if(!db.isOpen())db.open().catch(()=>{});safeRender()}});
   cloud.init().then(async ok=>{if(!ok)return;cloud.touchOpen();
     const r=await cloud.pullIfNewer(importUserData);
     if(r==='pulled'){await loadPrefs();render()}else if(r==='dirty')cloud.push(await exportUserData());
     if(tab==='settings')render()}).catch(()=>{});
   if('serviceWorker'in navigator){
-    const hadController=!!navigator.serviceWorker.controller;let reloading=false;   // a new version took over: restart once so the app isn't a mix of old and new files
+    const hadController=!!navigator.serviceWorker.controller;let reloading=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloading){reloading=true;location.reload()}});
     navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(async r=>{try{await r.periodicSync?.register('shortage-check',{minInterval:36e5})}catch{}});
     navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='check-shortages')checkUpcomingMenuShortages(48).catch(()=>{});else if(e.data&&e.data.go)goHash(e.data.go)})}
