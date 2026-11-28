@@ -102,7 +102,7 @@ async function renderPlan(dx=0){
   const kc=a=>a.reduce((n,p)=>n+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   const nudge=habits.nudge({upcoming3:next3.filter(p=>!p.logged&&recs.has(p.recipeId)).length,pantryCount:KITCHEN?pantryN:0});
   const hello=helloCard(tp,gN,KITCHEN?kc(tp.filter(p=>p.logged)):0,KITCHEN?kc(tp):0,nudge,KITCHEN&&habits.checkinDue(pantryN));
-  m.innerHTML=hello+`<div class="wk"><button class="n" data-wk="-7" aria-label="Previous week">‹</button>${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}<button class="n" data-wk="7" aria-label="Next week">›</button></div><div id="body">${SLOTS.map(([k,l,c,em])=>{
+  m.innerHTML=hello+`<div class="wk"><button class="n" data-wk="-1" aria-label="Previous day">‹</button>‹</button>${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}<button class="n" data-wk="1" aria-label="Next day">›</button></div><div id="body">${SLOTS.map(([k,l,c,em])=>{
     const ps=dayPlans.filter(x=>x.slot===k);
     return ps.map(p=>{const r=recs.get(p.recipeId);
       return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${em}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
@@ -181,7 +181,7 @@ function basicGrocerySheet(){
     if(e.target.id!=='sv')return;
     const name=sh.q('#nm').value.trim(),note=sh.q('#nt').value.trim();
     if(!name)return sh.q('#er').textContent='What do you need?';
-    await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true});sh.close();render();
+      await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});sh.close();render();
   };
 }
 async function addSheet(slot){
@@ -332,7 +332,7 @@ function itemSheet(it){
 }
 const amt=i=>['g','ml','pcs'].includes(i.unit)?sizeText(i.qty,i.unit):`${q1(i.qty)} ${i.unit}`;
 const saveSet=(key,value)=>db.appSettings.put({key,value});
-async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides()]);const [p,s,f]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});KITCHEN=f?.value?.kitchen!==false}
+async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists()]);const [p,s,f]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});KITCHEN=f?.value?.kitchen!==false}
 function packSheet(name){
   const p=name?pkgFor({name,unit:'g'}):null;
   const big=p&&p.size>=1000&&p.size%1000===0&&(p.unit==='g'||p.unit==='ml');
@@ -514,14 +514,49 @@ async function maybeWelcome(){
   if(n>0){await db.appSettings.put({key:'onboarded',value:true});return}   // existing user from before the tour existed
   await welcome();
 }
+const MAIN='main';
+let LISTS=[{id:MAIN,name:'Groceries'}],ACTIVE=MAIN;
+const lid=i=>LISTS.some(l=>l.id===i.listId)?i.listId:MAIN;   // items with no or unknown list show on the default list
+async function loadLists(){
+  const [a,b]=await Promise.all([db.appSettings.get('lists'),db.appSettings.get('device_activeList')]);
+  LISTS=a?.value?.length?a.value:[{id:MAIN,name:'Groceries'}];
+  if(!LISTS.some(l=>l.id===MAIN))LISTS.unshift({id:MAIN,name:'Groceries'});
+  ACTIVE=LISTS.some(l=>l.id===b?.value)?b.value:MAIN;
+}
+function listSheet(l){
+  const sh=sheet(`<h3>${l?'List options':'New list'}</h3><input id="nm" placeholder="List name, e.g. Party" value="${l?esc(l.name):''}" maxlength="30" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">${l?'Save name':'Create list'}</button>${l&&l.id!==MAIN?'<button class="r" id="rm" style="width:100%;margin-top:.4rem">Delete list and its items</button>':''}`);
+  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
+  sh.el.onclick=async e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.id==='sv'){
+      const name=sh.q('#nm').value.trim();
+      if(!name)return sh.q('#er').textContent='Give the list a name.';
+      if(LISTS.some(x=>x.id!==l?.id&&x.name.toLowerCase()===name.toLowerCase()))return sh.q('#er').textContent='You already have a list with that name.';
+      if(l)l.name=name;
+      else{const id='l'+Date.now().toString(36);LISTS.push({id,name});ACTIVE=id;await saveSet('device_activeList',id)}
+      await saveSet('lists',LISTS);scheduleAutoBackup();sh.close();render()}
+    if(b.id==='rm'&&await confirmDel(b)){
+      const ids=(await db.groceryList.toArray()).filter(i=>lid(i)===l.id).map(i=>i.id);
+      await db.groceryList.bulkDelete(ids);
+      LISTS=LISTS.filter(x=>x.id!==l.id);ACTIVE=MAIN;
+      await saveSet('lists',LISTS);await saveSet('device_activeList',ACTIVE);scheduleAutoBackup();sh.close();render();syncSoon()}
+  };
+}
 async function renderGrocery(){
-  const g=await db.groceryList.toArray();head('Grocery',g.length?`${g.length} to buy`:'');
+  const all=await db.groceryList.toArray(),g=all.filter(i=>lid(i)===ACTIVE),cur=LISTS.find(l=>l.id===ACTIVE);
+  head('Grocery',g.length?`${g.length} to buy`:'');
   const row=i=>{
     const t=groceryText(i),food=i.food!==false;
     return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button><span class="em sm">${emojiFor(i.name,food?'🥘':'🛍️')}</span><div class="t"><b>${esc(t.title)}</b>${i.basic?(i.note?`<div class="s">${esc(i.note)}</div>`:''):`<div class="s">${esc(t.sub)}</div>`}${i.auto||i.basic||!KITCHEN?'':`<button class="tag" data-food="${i.id}">${food?'🧺 Goes to pantry':'🧻 Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`};
-  m.innerHTML=(g.length?g.map(row).join(''):`<div class="empty" data-e="🛒"><b>Nothing to buy</b>${KITCHEN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'}</div>`)+'<button class="fab" data-new aria-label="Add item">+</button>';
+  const bar=`<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l=>`<option value="${esc(l.id)}"${l.id===ACTIVE?' selected':''}>${esc(l.name)} (${all.filter(i=>lid(i)===l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
+  m.innerHTML=bar+(g.length?g.map(row).join(''):`<div class="empty" data-e="🛒"><b>Nothing to buy</b>${KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'}</div>`)+'<button class="fab" data-new aria-label="Add item">+</button>';
+  $('#lsel').onchange=async e=>{
+    const v=e.target.value;
+    if(v==='__new'){e.target.value=ACTIVE;return listSheet()}
+    ACTIVE=v;await saveSet('device_activeList',v);render()};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(d.food){                                           // the user corrects the food / not-food guess; it is remembered
+    if(b.id==='lopt')return listSheet(cur);
+    if(d.food){
       const it=await db.groceryList.get(+d.food),now=!(it.food!==false);
       await db.groceryList.update(it.id,{food:now});await setOverride(it.name,now);render();return}
     if(d.buy||d.x){const rowEl=$(`[data-row="${d.buy||d.x}"]`);
@@ -533,7 +568,7 @@ async function renderGrocery(){
       if(!KITCHEN)return basicGrocerySheet();
       const known=await loadKnown();
       const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off"><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u','g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
-      let t;sh.el.oninput=ev=>{                           // live hint: Prepd works out food vs not food by itself
+      let t;sh.el.oninput=ev=>{
         if(ev.target.id!=='nm')return;clearTimeout(t);
         t=setTimeout(()=>{const v=ev.target.value.trim(),fh=sh.q('#fh');if(!fh)return;
           if(!v){fh.textContent='';return}
@@ -542,10 +577,10 @@ async function renderGrocery(){
       sh.el.onclick=async ev=>{if(ev.target.id!=='sv')return;
         const name=sh.q('#nm').value.trim(),qty=+sh.q('#q').value,unit=sh.q('#u').value;
         if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name and an amount greater than 0.';
-        const c=classifyFast(name,known);                  // stages 0–2, instant
-        const id=await db.groceryList.add({name,qty,unit:!c.food&&(unit==='g'||unit==='ml')?'pcs':unit,checked:0,food:c.food,why:c.why});
+        const c=classifyFast(name,known);
+        const id=await db.groceryList.add({name,qty,unit:!c.food&&(unit==='g'||unit==='ml')?'pcs':unit,checked:0,food:c.food,why:c.why,listId:ACTIVE});
         sh.close();render();
-        if(!c.food)classifyCommunity(name).then(async f=>{   // stage 3 in the background: any saved recipe on the platform?
+        if(!c.food)classifyCommunity(name).then(async f=>{
           if(f===true){await db.groceryList.update(id,{food:true,why:'saved recipes'});if(!sheetStack.length&&tab==='grocery')render()}})}}};
 }
 // Earlier versions kept a stale capacity when a unit changed (4900 g -> 4.9 kg left capacity 4900), which made the bar
