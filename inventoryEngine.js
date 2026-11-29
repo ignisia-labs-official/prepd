@@ -1,16 +1,14 @@
 import {db,today} from './db.js';
 import {engine} from './engine.js';
+import {stamp,diffD} from './shelf.js';
 export const UNITS=['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs'];
-// Every quantity is converted through grams, using per-ingredient data: grams per piece and grams per ml.
-// Sources, in order: learned/looked-up profiles (shared via the cloud), the parser's built-in table, then a default.
-// So 3 pcs of potato in the pantry matches 500 g in a recipe, and 2 cups atta matches 5 kg atta.
 const MASS={g:1,kg:1000,oz:28.3495,lb:453.592},VOLU={ml:1,l:1000,tsp:5,tbsp:15,cup:240};
 let prof={};const unresolved=new Set();
 export const setProfiles=p=>{prof=p||{}};
 export const getProfiles=()=>prof;
 export const takeUnresolved=()=>{const a=[...unresolved];unresolved.clear();return a};
 const kc=new Map();
-const known=n=>{                       // engine data for an ingredient; cached, and null until the engine has loaded
+const known=n=>{
   const E=engine();if(!E)return null;
   const k=String(n).toLowerCase();if(kc.has(k))return kc.get(k);
   let g=null;try{g=E.getIngredient(k)}catch{}
@@ -19,16 +17,14 @@ const known=n=>{                       // engine data for an ingredient; cached,
 const gp=(u,n)=>{
   if(MASS[u])return MASS[u];
   const k=nk(n),p=prof[k];
-  if(u==='pcs'){const w=p?.pc??known(n)?.piece;if(w>0)return w;if(engine()&&!p?.tried)unresolved.add(k);return 100}   // only look things up once the engine has had its say
+  if(u==='pcs'){const w=p?.pc??known(n)?.piece;if(w>0)return w;if(engine()&&!p?.tried)unresolved.add(k);return 100}
   const d=p?.d??known(n)?.density;
   if(!(d>0)){if(engine()&&!p?.tried)unresolved.add(k);return VOLU[u]||1}
   return (VOLU[u]||1)*d;
 };
 const baseUnit=u=>u==='pcs'?'pcs':MASS[u]?'g':'ml';
 export const toGrams=(q,u,n)=>q*gp(u,n);
-// Converts an amount between any two units for one ingredient (e.g. 4900 g -> 4.9 kg).
 export const convertAmount=(q,from,to,n)=>from===to?q:q*gp(from,n)/gp(to,n);
-// Name matching: ignores case, plurals and common synonyms so "Onions" = "onion" and "curd" = "yogurt".
 const SYN=[[/^(whole )?wheat flour$|^atta$|^chapati flour$/,'atta'],[/^(curd|dahi|yogh?urt|plain yogh?urt)$/,'curd'],[/^(coriander leaves?|cilantro|dhania)$/,'cilantro'],
  [/^(capsicum|bell peppers?)$/,'bell pepper'],[/^(green )?chil+(i|ies|y|is|es)?$|^green chil+(i|ies|y|is|es)?$/,'green chili'],[/^(jeera|cumin|cumin seeds?)$/,'cumin'],
  [/^(haldi|turmeric( powder)?)$/,'turmeric'],[/^(vegetable oil|cooking oil|oil)$/,'oil'],[/^(brinjal|eggplants?|aubergines?)$/,'eggplant'],[/^(spring onions?|scallions?)$/,'scallion']];
@@ -42,7 +38,6 @@ const nk0=n=>{
   for(const [r,v] of SYN)if(r.test(s))return v;
   return s;
 };
-// Typical shop packages: [pattern, label, size, base unit]. Users can override sizes in Settings.
 const PK=[
 [/coconut milk/,'can',400,'ml'],[/besan|gram flour/,'pack',500,'g'],[/atta|whole wheat flour|wheat flour/,'bag',5000,'g'],[/rice flour/,'pack',500,'g'],
 [/maida|all[- ]purpose flour|flour/,'bag',1000,'g'],[/semolina|rava|suji|sooji|poha|oats/,'pack',500,'g'],[/rice/,'bag',5000,'g'],[/sugar/,'bag',1000,'g'],
@@ -56,7 +51,6 @@ const PK=[
 [/\btea\b|coffee/,'pack',250,'g'],[/cashew|almond|raisin|peanut|walnut|pistachio/,'pack',250,'g'],[/tamarind/,'block',200,'g']];
 let over={},extra=new Set();
 export const setPrefs=({packs={},staples=[]}={})=>{over=Object.fromEntries(Object.entries(packs).map(([k,v])=>[nk(k),v]));extra=new Set(staples.map(nk))};
-// Package used for shopping: the user's own size > typical shop size > generic fallback.
 export function pkgFor(i){
   const n=(i.name||'').toLowerCase().trim(),bu=baseUnit(i.unit||'g'),pc=bu==='pcs';
   const o=over[nk(n)];if(o?.size>0)return {n:o.n||'pack',size:o.size,unit:o.unit||bu,custom:true};
@@ -69,18 +63,14 @@ export function pkgFor(i){
 const plural=(w,n)=>n===1?w:w==='loaf'?'loaves':/(x|ch|sh|s)$/.test(w)?w+'es':w+'s';
 export const sizeText=(v,u)=>sz(v,u);
 const sz=(v,u)=>(v=u==='pcs'?+(+v).toFixed(1):Math.round(v),u==='g')?(v>=1000?+(v/1000).toFixed(2)+' kg':v+' g'):u==='ml'?(v>=1000?+(v/1000).toFixed(2)+' L':v+' ml'):v+' pcs';
-// "1 bag of flour" style text for a grocery entry
 export function groceryText(g){
   const need=`${+(+g.qty).toFixed(1)} ${g.unit}`;
   if(!g.pkg||!g.packs)return {title:g.name,sub:need};
   return {title:`${g.packs} ${plural(g.pkg.n,g.packs)} of ${g.name}`,sub:`${sz(g.pkg.size*g.packs,g.pkg.unit||baseUnit(g.unit))} · recipe needs ${need}`};
 }
-// Free, always-on-demand household items (and the user's own staples): never deducted, never on the grocery list.
 export const isStaple=i=>{const n=(i.name||i.canonical_name||'').trim();return !!i.staple||extra.has(nk(n))||/^((tap|cold|hot|warm|boiling|filtered|cool|lukewarm|plain|running)\s+)?water$|^ice(\s+cubes?)?$/i.test(n)};
 const notifOK=()=>typeof Notification!=='undefined'&&Notification.permission==='granted';
-// "To taste" / "as needed" items have no real amount, so they are not tracked.
 const skip=i=>isStaple(i)||i.taste;
-// How many servings of a recipe a planned meal uses. Older plans only have `scale`.
 export const planScale=(p,r)=>p.portions!=null?p.portions/(r.servings||1):(p.scale||1);
 const sumMacros=(ings,scale)=>ings.reduce((a,i)=>{const m=i.macros||{};
   for(const k of['calories','protein','carbs','fat'])a[k]+=(m[k]||0)*scale;return a},{calories:0,protein:0,carbs:0,fat:0});
@@ -100,9 +90,8 @@ export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMe
         const w=gp(p.unit,ing.name),take=Math.min(p.qty*w,need);p.qty-=take/w;need-=take;
         if(p.qty<=0.001){dels.add(p.id);puts.delete(p.id)}else puts.set(p.id,p);
       }
-      if(need>0.5)missing.push({name:ing.name,qty:need/gp(ing.unit,ing.name),unit:ing.unit}); // ignore rounding crumbs
+      if(need>0.5)missing.push({name:ing.name,qty:need/gp(ing.unit,ing.name),unit:ing.unit});
     }
-    // all the changes are written together (one round trip instead of one per ingredient)
     if(dels.size)await db.pantryItems.bulkDelete([...dels]);
     if(puts.size)await db.pantryItems.bulkPut([...puts.values()]);
     if(logMeal)await db.nutritionLogs.add({date:today(),recipeId,name:r.name,...sumMacros(r.ingredients,portionScale)});
@@ -110,9 +99,6 @@ export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMe
   return {missing};
 }
 
-// Compares every unlogged planned meal in the window against pantry stock. With addToGrocery, the grocery list is
-// brought in line with the result: one entry per ingredient, only for what is actually missing. Everything is read in
-// parallel and written in one transaction. The returned array has .changed = true when the grocery list was edited.
 export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=false}={}){
   const end=new Date(Date.now()+forecastHours*36e5).toLocaleDateString('sv');
   const [planned,recipes,pantry]=await Promise.all([
@@ -134,14 +120,14 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   shortages.changed=false;
   if(addToGrocery){
     const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&!g.basic&&(!g.listId||g.listId==='main')),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
-    for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}   // duplicates from older versions
+    for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}
     for(const s of shortages){
       const k=nk(s.name);keep.add(k);
       const row={name:s.name,qty:s.qty,unit:s.unit,pkg:s.pkg||null,packs:s.packs,auto:true,food:true},ex=byName.get(k);
       if(!ex)adds.push({...row,checked:0});
       else if(ex.qty!==row.qty||ex.unit!==row.unit||ex.packs!==row.packs||!ex.auto||ex.food!==true||JSON.stringify(ex.pkg)!==JSON.stringify(row.pkg))puts.push({...ex,...row});
     }
-    for(const [k,g] of byName)if(g.auto&&!keep.has(k))dels.push(g.id);                              // no longer needed
+    for(const [k,g] of byName)if(g.auto&&!keep.has(k))dels.push(g.id);
     if(adds.length||puts.length||dels.length){
       await db.transaction('rw',db.groceryList,async()=>{
         if(dels.length)await db.groceryList.bulkDelete(dels);
@@ -171,15 +157,18 @@ export function convertMetricToFractionalUI(remainingQuantity,totalCapacity){
   const t=Math.round(r*10);return t===10?'full':`~${t}/10ths full`;
 }
 
+export async function stockIn(name,qty,unit,o={}){
+  const s=stamp(name,o),k=nk(name),p=(await db.pantryItems.toArray()).find(x=>nk(x.name)===k&&(!x.expiry||Math.abs(diffD(x.expiry,s.expiry))<=2));
+  if(p){const nq=p.qty+qty*gp(unit,name)/gp(p.unit,name);await db.pantryItems.update(p.id,{qty:nq,capacity:Math.max(p.capacity||0,nq),expiry:p.expiry||s.expiry,bought:p.bought||s.bought,loc:p.loc||s.loc})}
+  else await db.pantryItems.add({name,qty,unit,capacity:qty,...s});
+}
+
 export async function restockFromGrocery(id,opts={}){
   const g=await db.groceryList.get(id);if(!g)return {pantry:false};
-  if(g.food===false||opts.skipPantry){await db.groceryList.delete(id);return {pantry:false}}   // napkins, soap…: tick it off, nothing goes in the pantry
-  // Bought packages add the full package amount; manual items add the exact amount.
+  if(g.food===false||opts.skipPantry){await db.groceryList.delete(id);return {pantry:false}}
   const pk=g.pkg&&g.packs,un=pk?(g.pkg.unit||baseUnit(g.unit)):g.unit,amt=pk?g.pkg.size*g.packs:g.qty;
   await db.transaction('rw',db.groceryList,db.pantryItems,async()=>{
-    const p=(await db.pantryItems.toArray()).find(x=>nk(x.name)===nk(g.name));
-    if(p){const nq=p.qty+amt*gp(un,g.name)/gp(p.unit,g.name);await db.pantryItems.update(p.id,{qty:nq,capacity:Math.max(p.capacity||0,nq)})}
-    else await db.pantryItems.add({name:g.name,qty:amt,capacity:amt,unit:un});
+    await stockIn(g.name,amt,un);
     await db.groceryList.delete(id);
   });
   return {pantry:true};
