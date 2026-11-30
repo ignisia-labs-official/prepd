@@ -1,14 +1,19 @@
-import {db} from './db.js';
+import {db,today} from './db.js';
 import {loadEngine} from './engine.js';
 import {nk,toGrams,isStaple} from './inventoryEngine.js';
 import {parseIngredients} from './ingredientParser.js';
 import {detectTimers} from './steps.js';
-import {left,status,stamp,SOON} from './shelf.js';
+import {left,status,stamp,SOON,diffD,learnShelf} from './shelf.js';
 export const soonCount=async()=>(await db.pantryItems.toArray()).filter(i=>status(i)!=='ok').length;
 export const counts=async()=>(await db.appSettings.get('saver'))?.value||{used:0,tossed:0};
 export async function act(id,k){
   const i=await db.pantryItems.get(id);if(!i)return;
   if(k==='freeze')return db.pantryItems.update(id,{loc:'freezer',expiry:stamp(i.name,{loc:'freezer'}).expiry});
+  const l=left(i),el=i.bought?diffD(today(),i.bought):null;
+  if(l!==null&&el!==null&&el>0&&i.loc!=='freezer'){
+    if(k==='tossed'&&l>1)await learnShelf(i.name,{days:el,w:.4});
+    else if(k==='used'&&l<-1)await learnShelf(i.name,{days:el,w:.3});
+  }
   const c=await counts();c[k==='used'?'used':'tossed']++;
   await db.pantryItems.delete(id);await db.appSettings.put({key:'saver',value:c});
 }
@@ -54,49 +59,63 @@ export async function ideas(names){
 }
 const SKIP=/\b(total|subtotal|gst\w*|cgst|sgst|igst|vat|tax|change|cash|card|upi|visa|thank|thanks|invoice|bill|receipt|date|mrp|discount|saved|savings|balance|store|phone|tel|www|http\S*|round\w*|amount|qty|rate|price|hsn|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars)\b/i;
 const U={kg:'kg',g:'g',gm:'g',gms:'g',ml:'ml',l:'l',lt:'l',ltr:'l',pcs:'pcs',pc:'pcs',pkt:'pcs',pack:'pcs'};
-export function receiptLines(t){
-  const out=[];
-  for(let l of String(t).split(/\r?\n/)){
-    l=l.toLowerCase().replace(/[₹$€£|]|\brs\.?/g,' ');
-    if(!l.trim()||SKIP.test(l))continue;
-    l=l.replace(/(?:\s+\d+[.,]\d{2}(?:\s+[a-fh-km-z])?)+\s*$/,' ');
-    let n=1,u=null,c=1;
-    const m=l.match(/(\d+(?:[.,]\d+)?)\s*(kg|gms?|g|ml|ltr|lt|l|pcs|pc|pkt|pack)\b/);
-    if(m){n=parseFloat(m[1].replace(',','.'));u=U[m[2]]||'pcs';l=l.replace(m[0],' ');if(u==='pcs'){c=n;n=1;u=null}}
-    const x=l.match(/(\d+)\s*[x×@](?=\s|\d)\s*|\s[x×@]\s*(\d+)\b/);
-    if(x){c*=+(x[1]||x[2]);l=l.replace(x[0],' ')}
-    else{const q=l.match(/^\s*(\d+)\s+(?=[a-z])/);if(q){c*=+q[1];l=l.replace(q[0],' ')}}
-    const name=l.replace(/[^a-z ]+/g,' ').split(/\s+/).filter(w=>w.length>1&&!/^(rs|mrp|pkt|pack|net|wt|gm)$/.test(w)).join(' ').trim();
-    if(name.length<3)continue;
-    out.push(u?`${+(n*c).toFixed(2)} ${u} ${name}`:`${+c.toFixed(2)} ${name}`);
+// One receipt line -> "2 kg onion" style text, or null when it is not an item (totals, tax, headers).
+export function receiptLine(raw){
+  let l=String(raw).toLowerCase().replace(/[₹$€£|]|\brs\.?/g,' ');
+  if(!l.trim()||SKIP.test(l))return null;
+  l=l.replace(/(?:\s+\d+[.,]\d{2}(?:\s+[a-fh-km-z])?)+\s*$/,' ');
+  let n=1,u=null,c=1;
+  const m=l.match(/(\d+(?:[.,]\d+)?)\s*(kg|gms?|g|ml|ltr|lt|l|pcs|pc|pkt|pack)\b/);
+  if(m){n=parseFloat(m[1].replace(',','.'));u=U[m[2]]||'pcs';l=l.replace(m[0],' ');if(u==='pcs'){c=n;n=1;u=null}}
+  const x=l.match(/(\d+)\s*[x×@](?=\s|\d)\s*|\s[x×@]\s*(\d+)\b/);
+  if(x){c*=+(x[1]||x[2]);l=l.replace(x[0],' ')}
+  else{const q=l.match(/^\s*(\d+)\s+(?=[a-z])/);if(q){c*=+q[1];l=l.replace(q[0],' ')}}
+  const name=l.replace(/[^a-z ]+/g,' ').split(/\s+/).filter(w=>w.length>1&&!/^(rs|mrp|pkt|pack|net|wt|gm)$/.test(w)).join(' ').trim();
+  if(name.length<3)return null;
+  return u?`${+(n*c).toFixed(2)} ${u} ${name}`:`${+c.toFixed(2)} ${name}`;
+}
+export const receiptLines=t=>String(t).split(/\r?\n/).map(receiptLine).filter(Boolean);
+// entries: [{line, conf?, src?:{snap()}}]. Lines that can't be parsed come back as "unread" rows instead of vanishing.
+export async function readEntries(entries){
+  await loadEngine();const out=[];
+  for(const e of entries){
+    let items=null;try{items=await parseIngredients(e.line)}catch{}
+    if(items?.length)out.push(...items.map(i=>({...i,src:e.src,low:e.conf!=null&&e.conf<72})));
+    else out.push({name:e.line.replace(/^[\d.\s]+/,'').trim()||'item',qty:1,unit:'pcs',unknown:true,unread:true,src:e.src});
   }
   return out;
 }
-export async function readLines(lines){
-  await loadEngine();const out=[];
-  for(const l of lines){try{out.push(...await parseIngredients(l))}catch{}}
-  return out;
-}
+// Cleans the photo for reading and keeps an untouched copy so receipt snippets look natural.
 const prep=f=>new Promise((res,rej)=>{
   const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{
-    const s=Math.min(2,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');
-    c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
-    const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-    const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+    const s=Math.min(2,2000/Math.max(im.width,im.height)),w=Math.round(im.width*s),h=Math.round(im.height*s);
+    const oc=document.createElement('canvas');oc.width=w;oc.height=h;oc.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(oc,0,0);
+    const d=x.getImageData(0,0,w,h),p=d.data;
     for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2],v=Math.max(0,Math.min(255,(g-128)*1.5+128));p[i]=p[i+1]=p[i+2]=v}
-    x.putImageData(d,0,0);res(c.toDataURL('image/png'));
+    x.putImageData(d,0,0);
+    const snap=b=>{
+      const pad=16,sx=Math.max(0,Math.floor(b.x0-pad)),sy=Math.max(0,Math.floor(b.y0-pad)),sw=Math.min(w-sx,Math.ceil(b.x1-b.x0+2*pad)),sh=Math.min(h-sy,Math.ceil(b.y1-b.y0+2*pad));
+      if(!(sw>0&&sh>0))return null;
+      const k=document.createElement('canvas');k.width=sw;k.height=sh;k.getContext('2d').drawImage(oc,sx,sy,sw,sh,0,0,sw,sh);
+      return k.toDataURL('image/jpeg',.82);
+    };
+    res({url:c.toDataURL('image/png'),snap});
   };
   im.onerror=rej;im.src=u;
 });
 export async function scan(file,onStatus=()=>{}){
-  const img=await prep(file);
+  const {url,snap}=await prep(file);
   onStatus('Loading reader…');
   const T=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js'),Z=T.default?.createWorker?T.default:T;
   const w=await Z.createWorker('eng');
   try{
     onStatus('Reading receipt…');
-    const {data}=await w.recognize(img);
-    return {lines:receiptLines(data.text)};
+    const {data}=await w.recognize(url);
+    const ls=data.lines||(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])),entries=[];
+    if(ls.length){for(const l of ls){const line=receiptLine(l.text);if(line)entries.push({line,conf:l.confidence,src:l.bbox?{snap:()=>snap(l.bbox)}:undefined})}}
+    else for(const line of receiptLines(data.text||''))entries.push({line});
+    return {entries};
   }finally{try{await w.terminate()}catch{}}
 }
