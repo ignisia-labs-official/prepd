@@ -1,5 +1,6 @@
-import {db,today} from './db.js';
+import {db,today,scheduleAutoBackup} from './db.js';
 import {engine} from './engine.js';
+import {nk} from './inventoryEngine.js';
 export const SOON=4,LOCS=['fridge','freezer','pantry'],LOCL={fridge:'Fridge',freezer:'Freezer',pantry:'Pantry'};
 const R=[
 [/\b(canned|tinned|tetra|condensed|evaporated|coconut (milk|cream)|peanut butter|paste|pur[eé]e|passata|ketchup|sauce|pickles?|achar|jam|honey|stock|broth|spread|vinegar|powder|dried|dry|roasted|bay leaf|bay leaves|black pepper|peppercorns?|noodles?|pasta|spaghetti|macaroni|vermicelli|flour|atta|maida|besan|rice|dals?|lentils?|rajma|chana|chickpeas?|kidney beans|sugar|jaggery|salt|oil|ghee|poha|rava|semolina|sooji|oats|spices?|masala|seeds?|tea|coffee|nuts?|almonds?|cashews?|raisins?|cereal|cornflakes|biscuits?|cookies?|chips|namkeen|papad|turmeric|haldi|cumin|jeera|cardamom|cinnamon)\b/,365,'pantry'],
@@ -22,11 +23,25 @@ const R=[
 [/\b(bananas?|mango\w*|papaya|pineapple|melon|watermelon|chikoo|sapota)\b/,5,'pantry'],
 [/\b(bread|buns?|pav|rotis?|naan|tortillas?|chapatis?|parathas?)\b/,5,'pantry']];
 const F={leafy:[4,'fridge'],herb:[5,'fridge'],produce:[7,'fridge'],dense:[14,'fridge'],protein:[3,'fridge'],fat:[60,'fridge'],liquid:[30,'pantry'],granular:[365,'pantry'],spice:[365,'pantry'],nut:[365,'pantry']};
-export function shelf(name){
+function base(name){
   const n=String(name).toLowerCase();
   for(const [r,d,l] of R)if(r.test(n))return {days:d,loc:l};
   let c;try{c=engine()?.getIngredient(n)?.category}catch{}
   const f=F[c];return f?{days:f[0],loc:f[1]}:{days:30,loc:'pantry'};
+}
+// What this account has taught Prepd: per ingredient, learned shelf life and usual storage place.
+let LRN={};
+export async function loadShelf(){LRN=(await db.appSettings.get('shelfLearn'))?.value||{}}
+export function shelf(name){
+  const b=base(name),p=LRN[nk(name)];
+  return p?{days:Math.max(1,Math.round(p.days??b.days)),loc:p.loc||b.loc}:b;
+}
+export async function learnShelf(name,{days,loc,w=.5}={}){
+  const k=nk(name),b=base(name),p=LRN[k]||{n:0};
+  if(days>0&&isFinite(days)){const cur=p.days??b.days;p.days=Math.min(730,Math.max(1,cur+(days-cur)*w))}
+  if(loc)p.loc=loc;
+  p.n=(p.n||0)+1;LRN[k]=p;
+  await db.appSettings.put({key:'shelfLearn',value:LRN});scheduleAutoBackup();
 }
 export const addD=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return d.toLocaleDateString('sv')};
 export const diffD=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);
