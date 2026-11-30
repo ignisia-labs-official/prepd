@@ -13,17 +13,20 @@ import * as timers from './timers.js';
 import {loadCorrections,learn as learnCorr} from './corrections.js';
 import {UNITS,convertAmount,deductIngredientsFromPantry,checkUpcomingMenuShortages,convertMetricToFractionalUI,restockFromGrocery,groceryText,planScale,isStaple,pkgFor,setPrefs,sizeText,stockIn} from './inventoryEngine.js';
 import * as sv from './saver.js';
-import {stamp,left,status,LOCS,LOCL,backfill} from './shelf.js';
+import {stamp,left,status,LOCS,LOCL,backfill,loadShelf,learnShelf,diffD} from './shelf.js';
+import {ic,ib,badge} from './icons.js';
+import * as pk from './passkey.js';
 let DP=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e});
-addEventListener('appinstalled',()=>{DP=null;toast('Prepd installed 🎉')});
+addEventListener('appinstalled',()=>{DP=null;toast('Prepd installed')});
 const UA=navigator.userAgent,IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 const q1=n=>+(+n).toFixed(1);
 const unitSel=(id,sel='g',extra='',list=UNITS)=>`<select ${id?`id="${id}"`:''} ${extra}>${list.map(u=>`<option value="${u}"${u===sel?' selected':''}>${u==='l'?'L':u}</option>`).join('')}</select>`;
 const $=(s,r=document)=>r.querySelector(s),m=$('#m');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const SLOTS=[['breakfast','Breakfast','--b','🍳'],['lunch','Lunch','--l','🥪'],['dinner','Dinner','--d','🍝']];
+const empty=(i,t,s='')=>`<div class="empty"><span class="ei">${ic(i,32)}</span><b>${t}</b>${s}</div>`;
+const SLOTS=[['breakfast','Breakfast','--b','sun'],['lunch','Lunch','--l','plate'],['dinner','Dinner','--d','moon']];
 const iso=d=>d.toLocaleDateString('sv');
 const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
 const monday=s=>addDays(s,-((new Date(s+'T12:00').getDay()+6)%7));
@@ -34,6 +37,52 @@ let tab='plan',sel=today();
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PERF=/[?&]perf\b/.test(location.search);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Spring physics: x/v are the current value and velocity, tok.dead cancels it (so a new touch can take over mid-motion).
+const spring=(x,v,to,set,tok,r=.38,z=1)=>new Promise(res=>{
+  if(reduce){set(to);return res()}
+  const k=(6.2832/r)**2,c=2*z*Math.sqrt(k);let t0=performance.now();
+  const f=t=>{
+    if(tok.dead)return res();
+    const dt=Math.min(.032,(t-t0)/1000);t0=t;v+=(-k*(x-to)-c*v)*dt;x+=v*dt;set(x);
+    if(Math.abs(x-to)<.002&&Math.abs(v)<.02){set(to);res()}else requestAnimationFrame(f)};
+  requestAnimationFrame(f)});
+const rub=(o,d)=>{const a=Math.abs(o);return Math.sign(o)*(a*d*.55)/(d+.55*a)};
+// Swipeable day strip: follows the finger, the day under the finger shrinks and the edges grow, release projects momentum.
+function swipeStrip(wk,onShift,init){
+  const ds=[...wk.querySelectorAll('.d')];if(!ds.length)return;
+  let x0=0,y0=0,on=0,drag=0,cx=[],W=1,px=0,off=0,amt=0,o0=0,a0=0,hist=[],tok={dead:true};
+  const measure=()=>{const l=wk.getBoundingClientRect().left;W=wk.offsetWidth||1;cx=ds.map(d=>l+(d.offsetLeft-wk.offsetLeft)+d.offsetWidth/2)};
+  const apply=()=>ds.forEach((d,i)=>{const q=(cx[i]+off-px)/W,g=Math.exp(-q*q/.04),s=1+(.2-.4*g)*amt;d.style.transform=off||amt?`translateX(${off}px) scale(${s})`:''});
+  const settle=v=>{
+    tok.dead=true;tok={dead:false};const t=tok;measure();wk.classList.add('g');
+    Promise.all([spring(off,v,0,x=>{off=x;apply()},t),spring(amt,0,0,x=>{amt=x;apply()},t,.3)]).then(()=>{if(!t.dead){off=0;amt=0;apply();wk.classList.remove('g')}});
+  };
+  wk.onpointerdown=e=>{
+    if(e.pointerType==='mouse'&&e.button)return;
+    tok.dead=true;measure();x0=e.clientX;y0=e.clientY;px=e.clientX;on=1;drag=0;hist=[];o0=off;a0=amt;
+  };
+  wk.onpointermove=e=>{
+    if(!on)return;const dx=e.clientX-x0;
+    if(!drag){
+      if(Math.abs(dx)<8)return;
+      if(Math.abs(e.clientY-y0)>Math.abs(dx)){on=0;if(off||amt)settle(0);return}
+      drag=1;wk.classList.add('g');try{wk.setPointerCapture(e.pointerId)}catch{}
+    }
+    px=e.clientX;off=o0+rub(dx,W*1.2);amt=Math.max(a0,Math.min(1,(Math.abs(dx)-8)/24));
+    hist.push([e.timeStamp,e.clientX]);if(hist.length>6)hist.shift();apply();
+  };
+  const end=e=>{
+    if(!on)return;on=0;
+    if(!drag){if(off||amt)settle(0);return}
+    drag=0;if(e.type==='pointercancel')return settle(0);
+    const a=hist[0],b=hist[hist.length-1],v=a&&b&&b[0]>a[0]?(b[1]-a[1])/(b[0]-a[0])*1000:0;
+    const iw=ds[0].offsetWidth||40,p=-(off+(v/1000)*99)/iw,n=Math.abs(p)<.35?0:Math.sign(p)*Math.max(1,Math.round(Math.abs(p)));
+    if(n)onShift(n,{off,amt,v,px});else settle(v);
+  };
+  wk.onpointerup=end;wk.onpointercancel=end;
+  if(init){off=init.off;amt=init.amt;px=init.px;measure();apply();settle(init.v)}
+}
+let CARRY=null;
 let KITCHEN=true;
 async function setKitchen(on){
   KITCHEN=on;await db.appSettings.put({key:'features',value:{kitchen:on}});scheduleAutoBackup();
@@ -42,42 +91,41 @@ async function setKitchen(on){
 const notifState=()=>typeof Notification!=='undefined'?Notification.permission:'denied';
 const askNotif=()=>{try{if(notifState()==='default')Notification.requestPermission()}catch{}};
 const pop=(el,dx=0)=>!reduce&&el.animate([{opacity:0,transform:`translateX(${dx}px) translateY(${dx?0:10}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.9,.3,1)'});
-const EMO=[[/potato|aloo/,'🥔'],[/onion|shallot|scallion/,'🧅'],[/tomato/,'🍅'],[/garlic/,'🧄'],[/ginger/,'🫚'],[/chil+i|capsicum|jalape/,'🌶️'],[/carrot/,'🥕'],[/cauliflower|broccoli|gobi/,'🥦'],[/spinach|palak|kale|lettuce|cabbage|coriander|cilantro|mint|basil|parsley|curry leaf|curry leaves|methi/,'🥬'],[/cucumber|zucchini|courgette/,'🥒'],[/eggplant|brinjal|aubergine|baingan/,'🍆'],[/corn/,'🌽'],[/mushroom/,'🍄'],[/peas|bean|lentil|\bdal\b|chana|rajma|chickpea|moong|toor|urad/,'🫘'],[/rice|poha/,'🍚'],[/atta|flour|maida|besan|semolina|rava|bread|roti|naan/,'🌾'],[/pasta|noodle|spaghetti/,'🍝'],[/milk|cream/,'🥛'],[/curd|yogh?urt|dahi/,'🥣'],[/paneer|cheese/,'🧀'],[/butter|ghee/,'🧈'],[/\beggs?\b/,'🥚'],[/chicken|turkey/,'🍗'],[/beef|mutton|lamb|pork|meat|bacon/,'🥩'],[/fish|salmon|tuna|prawn|shrimp/,'🐟'],[/\boil\b/,'🫒'],[/sugar|jaggery|honey/,'🍯'],[/\bsalt\b/,'🧂'],[/lemon|lime/,'🍋'],[/apple/,'🍎'],[/banana/,'🍌'],[/mango/,'🥭'],[/coconut/,'🥥'],[/nut|almond|cashew|peanut|walnut/,'🥜'],[/\btea\b|coffee/,'☕'],[/cumin|jeera|turmeric|haldi|masala|spice|cardamom|cinnamon|clove|mustard|pepper|powder|seed/,'🌶️']];
-const emojiFor=(n,fb='🥘')=>{n=String(n).toLowerCase();for(const [r,e] of EMO)if(r.test(n))return e;return fb};
 function burst(el){
   if(reduce||!el)return;
-  const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,list=['🍅','🌿','✨','🧅','🥕','⭐','🍅','✨','🌿','🥕'];
-  list.forEach((e,i)=>{const s=document.createElement('span'),a=i/list.length*Math.PI*2,d=50+Math.random()*45;
-    s.className='bp';s.textContent=e;
-    s.style.cssText=`left:${x}px;top:${y}px;--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d-30}px;--r:${(Math.random()-.5)*180}deg`;
-    document.body.append(s);setTimeout(()=>s.remove(),650)});
+  const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,cols=['#ff4d3d','#2fb36b','#ff9f43','#ffd23f','#d6336c'];
+  for(let i=0;i<10;i++){
+    const s=document.createElement('span'),a=i/10*Math.PI*2,d=50+Math.random()*45;
+    s.className='bp';s.style.cssText=`left:${x}px;top:${y}px;background:${cols[i%5]};border-radius:${i%2?'50%':'.2rem'};--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d-30}px;--r:${(Math.random()-.5)*180}deg`;
+    document.body.append(s);setTimeout(()=>s.remove(),650);
+  }
 }
 const who=()=>cloud.username()||localStorage.getItem('prepd_username')||'';
 const SEED=Math.floor(Math.random()*1000);let SOONN=0;
 function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
   const h=new Date().getHours(),meal=h<11?'breakfast':h<16?'lunch':'dinner',done=new Set(todayPlans.map(p=>p.slot));
-  const qs=[`What’s for ${meal} today?`,'Anything tasty on the menu?','Ready to prep something delicious?','Hungry yet? Let’s plan it.','Craving something new today?',`How about a ${meal} you’ll love?`,'What are we cooking next?','Your kitchen is ready when you are.'];
+  const qs=[`What’s for ${meal}?`,`Plan ${meal} yet?`,'What are we cooking?','Anything planned today?',`Got ${meal} figured out?`,'What sounds good today?'];
   const shopDay=habits.usualDays().includes(weekdayOf(Date.now(),habits.get().tz));
-  const line=done.size>=3?['Today’s fully planned. Nicely done! 🎉','Breakfast, lunch and dinner sorted. Chef’s kiss 👌'][SEED%2]:(groceryN>=4||(shopDay&&groceryN>=1))?`Grocery time? ${groceryN} thing${groceryN>1?'s':''} on your list 🛒`:qs[SEED%qs.length];
+  const line=done.size>=3?['All three meals are planned.','Today is fully planned.'][SEED%2]:(groceryN>=4||(shopDay&&groceryN>=1))?`${groceryN} item${groceryN>1?'s':''} on your grocery list.`:qs[SEED%qs.length];
   const wdName=dayName(weekdayOf(Date.now(),habits.get().tz));
-  const line2=nudge&&nudge.send?(nudge.type==='checkin'?'A quick pantry check-in keeps everything accurate 🧺':`It’s ${wdName}, one of your usual planning days. Ready to plan the week? 🗓️`):line;
+  const line2=nudge&&nudge.send?(nudge.type==='checkin'?'Time for a quick pantry check.':`${wdName} is usually a planning day. Plan the week?`):line;
   const next=!done.has(meal)?meal:SLOTS.map(s=>s[0]).find(k=>!done.has(k));
-  const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">🍂 Use soon (${SOONN})</button>`:'',next?`<button class="cp" data-chipadd="${next}">${SLOTS.find(s=>s[0]===next)[3]} Plan ${next}</button>`:'',
-    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">🧺 Pantry check-in</button>`:`<button class="cp" data-go="pantry">🧺 Pantry</button>`,`<button class="cp" data-go="grocery">🛒 Grocery${groceryN?` (${groceryN})`:''}</button>`,
-    cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">☁️ Back up my data</button>`:'',
+  const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">${ib('clock',`Use soon (${SOONN})`)}</button>`:'',next?`<button class="cp" data-chipadd="${next}">${ib(SLOTS.find(s=>s[0]===next)[3],'Plan '+next)}</button>`:'',
+    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">${ib('basket','Pantry check')}</button>`:`<button class="cp" data-go="pantry">${ib('basket','Pantry')}</button>`,`<button class="cp" data-go="grocery">${ib('list',`Grocery${groceryN?` (${groceryN})`:''}`)}</button>`,
+    cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">${ib('cloud','Back up my data')}</button>`:'',
     nudge&&nudge.send?`<button class="cp ghost" data-dismiss="1">Not now</button>`:''].join('');
   const pct=planned?Math.min(100,Math.round(eaten/planned*100)):0;
-  return `<div class="hello"><div class="hi">Hey ${esc(who()||'there')}! <span class="wave">👋</span></div><div class="hq">${line2}</div>${planned?`<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>`:''}<div class="chips">${chips}</div></div>`;
+  return `<div class="hello"><div class="hi">Hey ${esc(who()||'there')} <span class="wave">${ic('spark',22)}</span></div><div class="hq">${line2}</div>${planned?`<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>`:''}<div class="chips">${chips}</div></div>`;
 }
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));setTimeout(()=>{e.classList.remove('on');setTimeout(()=>e.remove(),400)},2600)}
 const head=(t,s='')=>{$('#t').textContent=t;$('#s').textContent=s};
 const sheetStack=[];
 addEventListener('keydown',e=>{if(e.key==='Escape')sheetStack[sheetStack.length-1]?.close()});
-function sheet(html){
+function sheet(html,onclose){
   const sc=document.createElement('div'),sh=document.createElement('div');sc.className='scrim';sh.className='sheet';
   sh.innerHTML=`<div class="grab"><i></i><button class="x" aria-label="Close">✕</button></div><div class="sb">${html}</div>`;document.body.append(sc,sh);
   requestAnimationFrame(()=>requestAnimationFrame(()=>{sc.classList.add('on');sh.classList.add('on')}));
-  let api;const close=()=>{const i=sheetStack.indexOf(api);if(i>=0)sheetStack.splice(i,1);sc.classList.remove('on');sh.classList.remove('on');sh.style.transform='';setTimeout(()=>{sc.remove();sh.remove()},360)};
+  let api,closed=0;const close=()=>{if(closed)return;closed=1;const i=sheetStack.indexOf(api);if(i>=0)sheetStack.splice(i,1);sc.classList.remove('on');sh.classList.remove('on');sh.style.transform='';setTimeout(()=>{sc.remove();sh.remove()},360);onclose&&onclose()};
   sc.onclick=close;const g=$('.grab',sh);let y0,ly,lt,v=0,on=0;
   g.onpointerdown=e=>{if(e.target.closest('.x'))return;g.setPointerCapture(e.pointerId);on=1;y0=ly=e.clientY;lt=e.timeStamp;sh.style.transition='none'};
   g.onpointermove=e=>{if(!on)return;const dy=e.clientY-y0;v=(e.clientY-ly)/(e.timeStamp-lt||1);ly=e.clientY;lt=e.timeStamp;sh.style.transform=`translateY(${dy>0?dy:dy*.25}px)`};
@@ -88,14 +136,14 @@ function sheet(html){
 const busy=(b,on,t)=>{b.disabled=on;b.innerHTML=on?`<span class="sp"></span>${t}`:t};
 function installSheet(){
   const mac=/Macintosh/.test(UA)&&!IOS,ff=/firefox/i.test(UA),saf=/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(UA);
-  const S=IOS?['Open Prepd in Safari (other iPhone browsers work on iOS 16.4+).','Tap the Share button ⬆️.','Scroll down and tap “Add to Home Screen”.','Tap “Add”, then open Prepd from your Home Screen.']
+  const S=IOS?['Open Prepd in Safari (other iPhone browsers work on iOS 16.4+).','Tap the Share button, the square with an arrow.','Scroll down and tap “Add to Home Screen”.','Tap “Add”, then open Prepd from your Home Screen.']
     :/android/i.test(UA)?['Open the browser menu ⋮ (top right).','Tap “Install app” or “Add to Home screen”.','Tap “Install”.','Not listed? Open Prepd in Chrome.']
     :mac&&saf?['Open the File menu in Safari.','Choose “Add to Dock…”.','Click “Add”.']
     :ff?['Firefox on desktop can’t install web apps.','Open Prepd in Chrome or Edge, then use the install icon in the address bar.']
-    :['Look for the install icon ⊕ at the right of the address bar.','Or open the browser menu ⋮ and choose “Install Prepd”.','Click “Install”.'];
-  const sh=sheet(standalone()?'<h3>Prepd is installed ✓</h3><div style="color:var(--mute)">You’re already using the app.</div>'
-    :DP?'<h3>Install Prepd</h3><div style="color:var(--mute);font-size:.92rem;margin-bottom:.9rem">Opens like a normal app, works offline and sends reminders.</div><button id="inst" style="width:100%">Install now</button>'
-    :`<h3>Install Prepd</h3><div style="color:var(--mute);font-size:.92rem;margin-bottom:.9rem">Your browser needs a few taps to do this.</div>${S.map((t,i)=>`<div class="step"><div class="t"><div class="sn">Step ${i+1}</div><p>${t}</p></div></div>`).join('')}`);
+    :['Look for the install icon at the right of the address bar.','Or open the browser menu ⋮ and choose “Install Prepd”.','Click “Install”.'];
+  const sh=sheet(standalone()?'<h3>Prepd is installed</h3><div style="color:var(--mute)">You’re already using the app.</div>'
+    :DP?'<h3>Install Prepd</h3><div class="note">Runs full screen, works offline, can send reminders.</div><button id="inst" style="width:100%">Install now</button>'
+    :`<h3>Install Prepd</h3><div class="note">Your browser needs a few taps for this.</div>${S.map((t,i)=>`<div class="step"><div class="t"><div class="sn">Step ${i+1}</div><p>${t}</p></div></div>`).join('')}`);
   sh.el.onclick=async e=>{
     if(e.target.id!=='inst'||!DP)return;
     const p=DP;DP=null;sh.close();p.prompt();
@@ -115,20 +163,22 @@ async function renderPlan(dx=0){
   const kc=a=>a.reduce((n,p)=>n+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   const nudge=habits.nudge({upcoming3:next3.filter(p=>!p.logged&&recs.has(p.recipeId)).length,pantryCount:KITCHEN?pantryN:0});
   const hello=helloCard(tp,gN,KITCHEN?kc(tp.filter(p=>p.logged)):0,KITCHEN?kc(tp):0,nudge,KITCHEN&&habits.checkinDue(pantryN));
-  m.innerHTML=hello+`<div class="wk"><button class="n" data-wk="-1" aria-label="Previous day">‹</button>${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}<button class="n" data-wk="1" aria-label="Next day">›</button></div><div id="body">${SLOTS.map(([k,l,c,em])=>{
+  m.innerHTML=hello+`<div class="wk" aria-label="Days of the week. Swipe to change day.">${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}</div><div id="body">${SLOTS.map(([k,l,c,ico])=>{
     const ps=dayPlans.filter(x=>x.slot===k);
     return ps.map(p=>{const r=recs.get(p.recipeId);
-      return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${em}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
+      return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
     (ps.length?`<button class="more" style="--c:var(${c})" data-add="${k}">+ Add another ${l.toLowerCase()}</button>`
-    :`<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${em}</span><div class="t"><div class="l">${l}</div><div class="nm">What’s cooking?</div></div><span class="plus">+</span></button>`)}).join('')}</div>`;
+    :`<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="nm">${l}</div></div><span class="plus">+</span></button>`)}).join('')}</div>`;
   if(dx)pop($('#body'),dx*24);
+  const strip=$('.wk');
+  swipeStrip(strip,(n,st)=>{CARRY=st;sel=addDays(sel,n);renderPlan(n>0?1:-1)},CARRY);CARRY=null;
+  strip.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=e.key==='ArrowRight'?1:-1;sel=addDays(sel,n);renderPlan(n)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(d.go){tab=d.go;scrollTo(0,0);m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);render()}
     else if(d.chipadd){sel=today();addSheet(d.chipadd)}
     else if(d.acct)authSheet('signup',{done:()=>render()})
     else if(d.ck)checkinSheet()
     else if(d.dismiss){await habits.dismissNudge();render()}
-    else if(d.wk){sel=addDays(sel,+d.wk);renderPlan(+d.wk>0?1:-1)}
     else if(d.d){const dir=d.d>sel?1:d.d<sel?-1:0;sel=d.d;renderPlan(dir)}
     else if(d.add)addSheet(d.add);else if(d.meal)mealSheet(+d.meal)};
 }
@@ -154,7 +204,7 @@ async function plan(slot,recipeId,portions=1){
   habits.record('plan').catch(()=>{});
   askNotif();
   render();
-  syncSoon().then(r=>{if(r&&r.changed&&r.length)toast(`${r.length} item${r.length>1?'s':''} on your Grocery list`)});
+  syncSoon().then(r=>{if(r&&r.changed&&r.length)toast(`${r.length} item${r.length>1?'s':''} added to your grocery list`)});
 }
 async function basicAddSheet(slot){
   const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),seen=new Set(),recent=[];
@@ -173,12 +223,12 @@ async function basicAddSheet(slot){
 }
 async function basicMealSheet(id){
   const p=await db.mealPlans.get(id),r=p&&await db.recipes.get(p.recipeId);if(!r)return;
-  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><div class="err" id="er"></div><div class="f"><button id="sv">Save</button>${p.logged?'':'<button class="g" id="eat">Mark done ✓</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
+  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><div class="err" id="er"></div><div class="f"><button id="sv">Save</button>${p.logged?'':'<button class="g" id="eat">Mark done</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render()}
-    if(b.id==='eat'){await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast('Done ✓');render()}
+    if(b.id==='eat'){await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast('Done');render()}
     if(b.id==='sv'){const name=sh.q('#nm').value.trim();if(!name)return sh.q('#er').textContent='Give your meal a name.';await db.recipes.update(r.id,{name});sh.close();render()}
   };
 }
@@ -195,9 +245,9 @@ function basicGrocerySheet(){
 async function addSheet(slot,pre){
   if(!KITCHEN)return basicAddSheet(slot);
   const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),saved=await db.recipes.toArray();
-  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre||'')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off"><button class="g" id="find" style="width:100%;margin-bottom:.8rem">🔎 Find recipe online</button><textarea id="tx" placeholder="…or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length?`<h4>Saved meals</h4>${saved.map(r=>`<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}`:''}`);
+  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre||'')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off"><button class="g" id="find" style="width:100%;margin-bottom:.8rem">${ib('search'==='x'?'':'plate','Find recipe online')}</button><textarea id="tx" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length?`<h4>Saved meals</h4>${saved.map(r=>`<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}`:''}`);
   const body=sh.q('.sb'),mainHTML=body.innerHTML;let rv,stash={};if(pre)setTimeout(()=>sh.q('#find').click(),0);
-  const draw=()=>{body.innerHTML=`<h3>Check ingredients</h3><div style="color:var(--mute);font-size:.88rem;margin-bottom:.7rem">From ${rv.url?`<a href="${esc(rv.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(new URL(rv.url).hostname.replace('www.',''))}</a>`:'the Prepd community'} · whole recipe${rv.steps?.length?` · ${rv.steps.length} steps found`:''}. Fix anything that looks off; Prepd learns from your fixes.</div><input id="nm" value="${esc(rv.name)}"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i,k)=>`<div class="row rvr"><div class="t"><input class="ni${i.suspect?' warnb':''}" data-k="${k}" value="${esc(i.name)}" aria-label="Ingredient name">${i.unknown?'<div class="sus">⚠ Not recognised, so calories aren’t counted. Check the name.</div>':i.suspect?'<div class="sus">⚠ This might be wrong. Please check the name.</div>':''}${i.alts?.length&&(i.suspect||i.unknown)?`<div class="alts">${i.alts.map(a=>`<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}<div class="s" style="margin-bottom:.4rem">${esc(i.display||'')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('',i.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
+  const draw=()=>{body.innerHTML=`<h3>Check ingredients</h3><div class="note">From ${rv.url?`<a href="${esc(rv.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(new URL(rv.url).hostname.replace('www.',''))}</a>`:'the Prepd community'} · whole recipe${rv.steps?.length?` · ${rv.steps.length} steps found`:''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" value="${esc(rv.name)}"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i,k)=>`<div class="row rvr"><div class="t"><input class="ni${i.suspect?' warnb':''}" data-k="${k}" value="${esc(i.name)}" aria-label="Ingredient name">${i.unknown?'<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>':i.suspect?'<div class="sus">This might be wrong. Check the name.</div>':''}${i.alts?.length&&(i.suspect||i.unknown)?`<div class="alts">${i.alts.map(a=>`<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}<div class="s" style="margin-bottom:.4rem">${esc(i.display||'')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('',i.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
   sh.el.oninput=e=>{if(rv&&e.target.id==='nm')rv.name=e.target.value};
   sh.el.onchange=e=>{if(!rv)return;const t=e.target;
     if(t.id==='mk')rv.making=Math.max(.25,+t.value||1);
@@ -207,6 +257,7 @@ async function addSheet(slot,pre){
     if(t.classList.contains('ni')){const it=rv.items[+t.dataset.k];it.name=t.value.trim()||it.name;t.value=it.name;it.suspect=false;t.classList.remove('warnb');t.parentElement.querySelector('.sus')?.remove()}};
   const finish=async(name,text,ingredients,sourceUrl,servings=1,portions=1,share=true,steps=[])=>{ingredients=ingredients.map(({orig,suspect,learned,unknown,alts,review,...i})=>i);const id=await db.recipes.add({name,text,ingredients,sourceUrl,servings,steps});
     const on=share&&await shareOn();learn(ingredients,on);if(on)cloud.shareRecipe(name,ingredients,servings,sourceUrl,steps);sh.close();plan(slot,id,portions)};
+  const FIND=ib('plate','Find recipe online');
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const er=sh.q('#er');
     if(b.dataset.r){const pp=Math.max(.25,+sh.q('#pp')?.value||1);sh.close();plan(slot,+b.dataset.r,pp)}
     if(b.dataset.del&&await confirmDel(b)){await delRecipe(+b.dataset.del);sh.q(`[data-row="${b.dataset.del}"]`).remove();render()}
@@ -218,7 +269,7 @@ async function addSheet(slot,pre){
         else{const w=await web;if(w.e)throw w.e;const f=w.f;busy(b,1,'Checking ingredients…');
           const items=await parseIngredients(f.lines.join('\n'));
           stash={nm:name,tx:sh.q('#tx').value};rv={name,url:f.url,yield:f.yield,making:1,removed:[],steps:f.steps||[],items:items.map(i=>({...i,orig:{name:i.name,qty:i.qty,unit:i.unit}}))};draw()}}
-      catch(x){er.textContent=x.message+' Paste the ingredients below instead.';busy(b,0,'🔎 Find recipe online')}}
+      catch(x){er.textContent=x.message+' Paste the ingredients below instead.';busy(b,0,FIND)}}
     if(b.id==='back'){body.innerHTML=mainHTML;sh.q('#nm').value=rv.name;sh.q('#tx').value=stash.tx||'';rv=null}
     if(b.dataset.alt){const [k,nm]=[+b.dataset.alt.split('|')[0],b.dataset.alt.split('|').slice(1).join('|')],it=rv.items[k];Object.assign(it,reprice(it,nm),{suspect:false,unknown:false,alts:[]});draw();return}
     if(b.dataset.rm){rv.removed.push(...rv.items.splice(+b.dataset.rm,1));draw()}
@@ -235,35 +286,40 @@ async function addSheet(slot,pre){
       const serves=Math.max(1,Math.round(+sh.q('#sr').value)||1),portions=Math.max(.25,+sh.q('#pp').value||1);
       try{await finish(name,text,await parseIngredients(text),'',serves,portions,true,splitSteps(sh.q('#stx')?.value||''))}catch(x){er.textContent=x.message;busy(b,0,'Add meal')}}};
 }
+// Pantry check: each tap saves straight away and the row slides out, like ticking off the grocery list.
 async function checkinSheet(){
   if(!KITCHEN)return;
   const items=(await db.pantryItems.toArray()).sort((a,b)=>a.name.localeCompare(b.name));
   if(!items.length)return toast('Your pantry is empty. Add a few items first.');
-  const st=new Map();
-  const sh=sheet(`<h3>Pantry check-in</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">Tap how each item looks. Anything you leave alone stays as it is.</div>${items.map(i=>`<div class="row ck" data-id="${i.id}"><span class="em sm">${emojiFor(i.name)}</span><div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok" class="on" aria-label="Fine">👍</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
+  const by=new Map(items.map(i=>[i.id,i]));let pending=items.length,changed=0,fin=0;
+  const sh=sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i=>`<div class="row ck" data-id="${i.id}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
+  const finish=async()=>{if(fin)return;fin=1;await habits.markCheckin();sh.close();toast(changed?`Pantry updated, ${changed} change${changed>1?'s':''}`:'Check done');render();syncSoon()};
+  const slide=r=>{
+    r.style.pointerEvents='none';r.classList.add('gone');
+    setTimeout(()=>{
+      const h=r.offsetHeight;r.style.overflow='hidden';
+      const a=r.animate([{height:h+'px'},{height:'0px',marginBottom:'0px',paddingTop:'0px',paddingBottom:'0px',borderTopWidth:'0px',borderBottomWidth:'0px'}],{duration:reduce?0:200,easing:'cubic-bezier(.2,.9,.3,1)',fill:'forwards'});
+      a.onfinish=()=>{r.remove();if(!--pending)finish()};
+    },reduce?0:200);
+  };
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.s){const r=b.closest('.ck');r.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));st.set(+r.dataset.id,b.dataset.s);return}
-    if(b.id!=='ckdone')return;
-    busy(b,1,'Saving…');
-    const puts=[],dels=[];
-    for(const i of items){const s=st.get(i.id);
-      if(s==='out')dels.push(i.id);
-      else if(s==='low'){const cap=Math.max(i.capacity||0,i.qty);puts.push({...i,capacity:cap,qty:Math.round(Math.min(i.qty,cap*.15)*100)/100})}}
-    if(dels.length)await db.pantryItems.bulkDelete(dels);
-    if(puts.length)await db.pantryItems.bulkPut(puts);
-    await habits.markCheckin();
-    sh.close();burst(b);toast(dels.length+puts.length?`Pantry updated · ${dels.length+puts.length} change${dels.length+puts.length>1?'s':''}`:'All good! Check-in done ✓');
-    render();syncSoon();
+    if(b.id==='ckdone')return finish();
+    const r=b.closest('.ck');if(!r||!b.dataset.s||r.dataset.busy)return;
+    r.dataset.busy=1;b.classList.add('on');
+    const id=+r.dataset.id,i=by.get(id),s=b.dataset.s;
+    if(s==='out'){await db.pantryItems.delete(id);changed++}
+    else if(s==='low'){const cap=Math.max(i.capacity||0,i.qty);await db.pantryItems.update(id,{capacity:cap,qty:Math.round(Math.min(i.qty,cap*.15)*100)/100});changed++}
+    slide(r);if(s!=='ok')render();
   };
 }
 async function stepsSheet(r,steps){
   await loadEngine();
   const key=(i,k)=>`${r.id}:${i}:${k}`;
-  const sh=sheet(`<h3>${esc(r.name)}</h3><div style="color:var(--mute);font-size:.9rem;margin:-.4rem 0 .9rem">${steps.length} step${steps.length===1?'':'s'} · tap the circle when one is done</div>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">⏱ ${esc(d.label)}</button>`).join('')}</div></div>`).join('')}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
+  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="note">${steps.length} step${steps.length===1?'':'s'} · tap the circle when one is done</div>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14)}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
   const upd=()=>{if(!document.body.contains(sh.el)){off();return}
     sh.el.querySelectorAll('.tm').forEach(b=>{const t=timers.find(b.dataset.tk);b.classList.toggle('run',!!t);
-      b.textContent=t?`⏱ ${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:`⏱ ${b.dataset.lab}`})};
+      b.innerHTML=ic('clock',14)+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
   const off=timers.onTick(upd);upd();
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cl')return sh.close();
@@ -279,15 +335,15 @@ function drawTimers(){
   for(const t of list){
     let c=have.get(t.id);
     if(!c){c=document.createElement('div');c.className='tchip';c.dataset.id=t.id;
-      c.innerHTML='<span></span><button aria-label="Stop timer">✕</button>';c.querySelector('button').dataset.stop=t.id;tb.append(c)}
-    const sp=c.firstElementChild,txt=`⏱ ${t.label} · ${fmtTime(timers.left(t))}`;
+      c.innerHTML=ic('clock',14)+'<span></span><button aria-label="Stop timer">✕</button>';c.querySelector('button').dataset.stop=t.id;tb.append(c)}
+    const sp=c.querySelector('span'),txt=`${t.label} · ${fmtTime(timers.left(t))}`;
     if(sp.textContent!==txt)sp.textContent=txt;
   }
 }
 $('#tb').onclick=e=>{const id=e.target.closest('button')?.dataset.stop;if(id)timers.stop(id)};
 timers.onTick(drawTimers);
 addEventListener('prepd-timer-done',async e=>{
-  const t=e.detail;toast(`⏱ ${t.label} is done!`);drawTimers();
+  const t=e.detail;toast(`${t.label} is done`);drawTimers();
   if(notifState()==='granted'){try{const reg=await navigator.serviceWorker?.ready,o={body:t.label,tag:'timer-'+t.id,icon:'icon-192.png',vibrate:[300,150,300]};
     reg?reg.showNotification('Timer done',o):new Notification('Timer done',o)}catch{}}
 });
@@ -299,12 +355,12 @@ async function mealSheet(id){
   <div class="s" style="color:var(--mute);font-size:.88rem;margin-bottom:1rem">${r.ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${esc(i.name)}`).join(' · ')} — ${kcal(r)} kcal total · ${Math.round(kcal(r)/(r.servings||1))} per serving</div>
   ${r.source_url?`<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(r.source_url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(r.source_title||new URL(r.source_url).hostname.replace('www.',''))}</a></div>`:''}
   <details class="fold" style="margin-bottom:.8rem"><summary>Steps <span class="s" style="font-weight:500">${steps0.length||'none yet'}</span></summary><textarea id="stx" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea></details>
-  <div class="f"><button id="sv">Save changes</button>${p.logged?'':'<button class="g" id="eat">I ate this</button>'}</div>${steps0.length?'<button class="g" id="cook" style="width:100%;margin-top:.5rem">📖 View steps &amp; timers</button>':''}<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button><button class="r" id="dm" style="width:100%">Delete meal from all plans and saved meals</button>`);
+  <div class="f"><button id="sv">Save changes</button>${p.logged?'':'<button class="g" id="eat">I ate this</button>'}</div>${steps0.length?`<button class="g" id="cook" style="width:100%;margin-top:.5rem">${ib('clock','Steps and timers')}</button>`:''}<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button><button class="r" id="dm" style="width:100%">Delete meal from all plans and saved meals</button>`);
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cook')stepsSheet(r,steps0);
     if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render();syncSoon()}
     if(b.id==='dm'&&await confirmDel(b)){await delRecipe(r.id);sh.close();toast('Meal deleted');render();syncSoon()}
-    if(b.id==='eat'){const {missing}=await deductIngredientsFromPantry(r.id,planScale(p,r));await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast(missing.length?`Logged. Pantry was short on ${missing[0].name}`:'Logged. Pantry updated 🎉');render();syncSoon()}
+    if(b.id==='eat'){const {missing}=await deductIngredientsFromPantry(r.id,planScale(p,r));await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast(missing.length?`Logged. Pantry was short on ${missing[0].name}`:'Logged. Pantry updated');render();syncSoon()}
     if(b.id==='sv'){const name=sh.q('#nm').value.trim(),text=sh.q('#tx').value.trim(),er=sh.q('#er');
       if(!name||(!text&&r.ingredients.length))return er.textContent='Name and ingredients can’t be empty.';
       busy(b,1,'Saving…');
@@ -323,20 +379,20 @@ async function renderPantry(){
   const last=habits.daysSinceCheckin(),due=habits.checkinDue(it.length);
   const row=i=>{
     const p=i.capacity?Math.min(1,i.qty/i.capacity):1,st=status(i),l=left(i);
-    const bd=st==='expired'?'<span class="use x">Expired</span>':st==='soon'?`<span class="use">${l===0?'Use today':l===1?'Use tomorrow':'Use in '+l+'d'}</span>`:i.loc==='freezer'?'<span class="use f">❄️ Frozen</span>':'';
-    const inner=`<span class="em sm">${emojiFor(i.name)}</span><div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty,i.capacity)} · ${amt(i)}${i.loc&&i.loc!=='pantry'?' · '+LOCL[i.loc].toLowerCase():''}</span><div class="bt"><div class="bf ${p<.2?'low':''}" style="width:${p*100}%"></div></div>`;
+    const bd=st==='expired'?'<span class="use x">Expired</span>':st==='soon'?`<span class="use">${l===0?'Use today':l===1?'Use tomorrow':'Use in '+l+' days'}</span>`:i.loc==='freezer'?'<span class="use f">Frozen</span>':'';
+    const inner=`${badge(i.name)}<div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty,i.capacity)} · ${amt(i)}${i.loc&&i.loc!=='pantry'?' · '+LOCL[i.loc].toLowerCase():''}</span><div class="bt"><div class="bf ${p<.2?'low':''}" style="width:${p*100}%"></div></div>`;
     if(st==='ok')return `<button class="row" data-i="${i.id}">${inner}</div></button>`;
-    return `<div class="row sx" data-i="${i.id}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${i.id}">✓ Used</button>${i.loc==='freezer'?'':`<button data-q="freeze" data-id="${i.id}">❄️ Freeze</button>`}<button data-q="tossed" data-id="${i.id}">🗑 Tossed</button></div></div></div>`;
+    return `<div class="row sx" data-i="${i.id}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${i.id}">Used</button>${i.loc==='freezer'?'':`<button data-q="freeze" data-id="${i.id}">Freeze</button>`}<button data-q="tossed" data-id="${i.id}">Tossed</button></div></div></div>`;
   };
-  m.innerHTML=(due?`<div class="nudge"><span class="nem">🧺</span><div class="t"><b>Weekly pantry check-in</b><div class="s">${last===null?'Never done':`Last done ${last} day${last===1?'':'s'} ago`}. Takes about a minute.</div></div><button id="ck">Start</button></div>`:'')
-   +(soon.length?`<div class="nudge"><span class="nem">🍂</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0,3).map(i=>esc(i.name)).join(', ')}${soon.length>3?'…':''}</div></div><button id="uc">Cook</button></div>`:'')
-   +`<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">🧾 Scan receipt</button><button class="cp" id="blk">📝 Bulk add</button>${soon.length?`<button class="cp${soonOnly?' on':''}" id="sof">🍂 Use soon (${soon.length})</button>`:''}</div>`
-   +(list.length?list.map(row).join(''):'<div class="empty" data-e="🧺"><b>Your pantry is empty</b>Add what you have, scan a receipt, or tick off groceries to stock it.</div>')
+  m.innerHTML=(due?`<div class="nudge"><span class="nem">${ic('basket',22)}</span><div class="t"><b>Pantry check</b><div class="s">${last===null?'Not done yet':`Last checked ${last} day${last===1?'':'s'} ago`}.</div></div><button id="ck">Start</button></div>`:'')
+   +(soon.length?`<div class="nudge"><span class="nem">${ic('clock',22)}</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0,3).map(i=>esc(i.name)).join(', ')}${soon.length>3?'…':''}</div></div><button id="uc">Cook</button></div>`:'')
+   +`<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">${ib('receipt','Scan receipt')}</button><button class="cp" id="blk">${ib('edit','Bulk add')}</button>${soon.length?`<button class="cp${soonOnly?' on':''}" id="sof">${ib('clock',`Use soon (${soon.length})`)}</button>`:''}</div>`
+   +(list.length?list.map(row).join(''):empty('basket','Pantry is empty','Add items, scan a receipt, or check things off your grocery list.'))
    +'<button class="fab" data-new aria-label="Add item">+</button>';
   m.onclick=async e=>{
     const b=e.target.closest('button');
     if(b){const d=b.dataset;
-      if(d.q){await sv.act(+d.id,d.q);if(d.q==='freeze')toast('Frozen ❄️ · lasts about 3 months');else{burst(b);toast(d.q==='used'?'Nothing wasted ✓':'Tossed')}render();syncSoon();return}
+      if(d.q){await sv.act(+d.id,d.q);if(d.q==='freeze')toast('Frozen. Lasts about 3 months');else{burst(b);toast(d.q==='used'?'Nothing wasted':'Tossed')}render();syncSoon();return}
       if(b.id==='ck')return checkinSheet();
       if(b.id==='uc')return useSheet();
       if(b.id==='rcp')return bulkSheet(true);
@@ -349,12 +405,12 @@ async function renderPantry(){
   };
 }
 async function useSheet(){
-  const sh=sheet('<h3>Use it before you lose it</h3><div class="empty" data-e="🍂"><b>Finding ideas…</b></div>');
+  const sh=sheet('<h3>Use these soon</h3>'+empty('clock','Finding ideas…'));
   const {soon,list}=await sv.recommend(),hr=new Date().getHours(),slot=hr<11?'breakfast':hr<16?'lunch':'dinner',body=sh.q('.sb');
-  const draw=(ideas=[])=>{body.innerHTML=`<h3>Use it before you lose it</h3>`+(soon.length?`<div style="margin-bottom:.6rem">${soon.map(i=>{const l=left(i);return `<span class="chip">${esc(i.name)} · ${l<0?'expired':l===0?'today':l+'d'}</span>`}).join('')}</div>`
-    +(list.length?list.map(r=>`<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins?` · ~${r.mins} min`:''} · you have ${r.cover}%${r.miss.length?`<br>Missing: ${r.miss.slice(0,3).map(esc).join(', ')}${r.miss.length>3?'…':''}`:''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join(''):'<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
+  const draw=(ideas=[])=>{body.innerHTML=`<h3>Use these soon</h3>`+(soon.length?`<div style="margin-bottom:.6rem">${soon.map(i=>{const l=left(i);return `<span class="chip">${esc(i.name)} · ${l<0?'expired':l===0?'today':l+'d'}</span>`}).join('')}</div>`
+    +(list.length?list.map(r=>`<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins?` · about ${r.mins} min`:''} · you have ${r.cover}%${r.miss.length?`<br>Missing: ${r.miss.slice(0,3).map(esc).join(', ')}${r.miss.length>3?'…':''}`:''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join(''):'<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
     +(ideas.length?`<h4>More ideas</h4><div class="chips">${ideas.map(x=>`<button class="cp" data-idea="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>`:'')
-    :'<div class="empty" data-e="🎉"><b>Nothing is about to expire</b>Nice and fresh.</div>')};
+    :empty('check','Nothing is expiring soon','Everything is fresh.')};
   draw();
   if(soon.length)sv.ideas(soon.map(i=>i.name)).then(x=>{if(document.body.contains(sh.el))draw(x)});
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
@@ -362,52 +418,58 @@ async function useSheet(){
     if(b.dataset.idea){sh.close();sel=today();addSheet(slot,b.dataset.idea)}};
 }
 function bulkSheet(scan){
-  const sh=sheet(`<h3>Stock your pantry</h3><div style="color:var(--mute);font-size:.9rem;margin:-.4rem 0 .9rem">Scan a receipt or paste items, one per line. Expiry dates fill in automatically.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">🧾 Scan receipt photo</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
+  const SC=ib('receipt','Scan receipt photo');
+  const sh=sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
   const body=sh.q('.sb'),main=body.innerHTML;let rows=[];
-  const draw=()=>{body.innerHTML=`<h3>Check items</h3><div style="color:var(--mute);font-size:.88rem;margin-bottom:.7rem">${rows.length} item${rows.length===1?'':'s'}. Expiry dates are estimated; change any you like.</div>${rows.map((r,k)=>`<div class="row rvr"><div class="t"><input class="ni${r.warn?' warnb':''}" data-k="${k}" value="${esc(r.name)}" aria-label="Name">${r.warn?'<div class="sus">⚠ Not sure about this one. Check it or remove it.</div>':''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('',r.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===r.loc?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
-  const load=async lines=>{
-    const items=await sv.readLines(lines);if(!items.length)throw new Error('No items found.');
-    rows=items.map(i=>({name:i.name,qty:i.qty,unit:i.unit,warn:!!(i.suspect||i.unknown),...stamp(i.name)}));draw();
+  const draw=()=>{body.innerHTML=`<h3>Check items</h3><div class="note">${rows.length} item${rows.length===1?'':'s'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r,k)=>`<div class="row rvr"><div class="t"><input class="ni${r.warn?' warnb':''}" data-k="${k}" value="${esc(r.name)}" aria-label="Name">${r.warn?`<div class="sus">${r.unread?'Couldn’t read this line. Check the photo and type the name.':'Not sure about this one. Check it or remove it.'}</div>`:''}${r.snap&&(r.warn||r.show)?`<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show?'Hide receipt line':'Show receipt line'}</button>`:''}${r.show&&r.img?`<img class="snip" src="${r.img}" alt="Receipt line">`:''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('',r.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===r.loc?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
+  const load=async entries=>{
+    const items=await sv.readEntries(entries);if(!items.length)throw new Error('No items found.');
+    rows=items.map(i=>{const s=stamp(i.name);return {name:i.name,qty:i.qty,unit:i.unit,warn:!!(i.suspect||i.unknown||i.low||i.unread),unread:!!i.unread,snap:i.src?.snap,est:s.expiry,loc0:s.loc,...s}});draw();
   };
   sh.el.onchange=async e=>{
     const t=e.target,k=+t.dataset.k;
     if(t.id==='rf'){
       const f=t.files[0];if(!f)return;const b=sh.q('#sc'),er=sh.q('#er');er.textContent='';busy(b,1,'Reading…');
-      try{await load((await sv.scan(f,x=>busy(b,1,x))).lines);return}
-      catch(x){busy(b,0,'🧾 Scan receipt photo');er.textContent='Couldn’t read that photo. Paste the items below instead.'}
+      try{await load((await sv.scan(f,x=>busy(b,1,x))).entries);return}
+      catch(x){busy(b,0,SC);er.textContent='Couldn’t read that photo. Paste the items below instead.'}
       t.value='';return}
     const r=rows[k];if(!r)return;
-    if(t.classList.contains('ni')){r.name=t.value.trim()||r.name;Object.assign(r,stamp(r.name));r.warn=false;draw()}
+    if(t.classList.contains('ni')){r.name=t.value.trim()||r.name;Object.assign(r,stamp(r.name));r.est=r.expiry;r.loc0=r.loc;r.warn=false;draw()}
     else if(t.classList.contains('qi'))r.qty=Math.max(0,+t.value||0);
     else if(t.classList.contains('ui'))r.unit=t.value;
-    else if(t.classList.contains('li')){r.loc=t.value;r.expiry=stamp(r.name,{loc:t.value}).expiry;draw()}
+    else if(t.classList.contains('li')){r.loc=t.value;r.expiry=stamp(r.name,{loc:t.value}).expiry;r.est=r.expiry;draw()}
     else if(t.classList.contains('ei'))r.expiry=t.value||r.expiry;
   };
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;const er=sh.q('#er');
     if(b.id==='sc')return sh.q('#rf').click();
     if(b.id==='rd'){const ls=sv.receiptLines(sh.q('#bx').value);if(!ls.length)return er.textContent='Paste at least one item.';
-      busy(b,1,'Reading…');try{await load(ls)}catch(x){er.textContent=x.message;busy(b,0,'Read items')}return}
+      busy(b,1,'Reading…');try{await load(ls.map(line=>({line})))}catch(x){er.textContent=x.message;busy(b,0,'Read items')}return}
+    if(b.dataset.sn){const r=rows[+b.dataset.sn];r.show=!r.show;if(r.show&&r.img===undefined){try{r.img=r.snap()}catch{r.img=null}}if(r.show&&!r.img){r.show=false;r.snap=null}draw();return}
     if(b.dataset.rm){rows.splice(+b.dataset.rm,1);draw();return}
     if(b.id==='back'){body.innerHTML=main;rows=[];return}
     if(b.id==='ok'){
       const it=rows.filter(r=>r.qty>0&&r.name.trim()&&UNITS.includes(r.unit));
       if(!it.length)return er.textContent='Keep at least one item with an amount.';
       busy(b,1,'Adding…');
-      for(const r of it)await stockIn(r.name,r.qty,r.unit,{loc:r.loc,expiry:r.expiry,bought:today()});
-      habits.record('grocery').catch(()=>{});sh.close();burst(b);toast(`${it.length} item${it.length>1?'s':''} added · expiry dates set`);render();syncSoon();
+      for(const r of it){
+        if(r.expiry!==r.est&&r.loc!=='freezer')learnShelf(r.name,{days:diffD(r.expiry,today()),w:.5}).catch(()=>{});
+        if(r.loc!==r.loc0&&r.loc!=='freezer')learnShelf(r.name,{loc:r.loc}).catch(()=>{});
+        await stockIn(r.name,r.qty,r.unit,{loc:r.loc,expiry:r.expiry,bought:today()});
+      }
+      habits.record('grocery').catch(()=>{});sh.close();burst(b);toast(`${it.length} item${it.length>1?'s':''} added`);render();syncSoon();
     }
   };
   if(scan)sh.q('#rf').click();
 }
 function itemSheet(it){
-  const quick=it?`<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">✓ Used</button>${it.loc==='freezer'?'':'<button data-q="freeze">❄️ Freeze</button>'}<button data-q="tossed">🗑 Tossed</button></div>`:'';
-  const sh=sheet(`<h3>${it?'Edit item':'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" value="${it?esc(it.name):''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it?q1(it.qty):''}">${unitSel('u',it?it.unit:'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===(it?.loc||'pantry')?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${it?.expiry||''}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry?'':'Expiry fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it?'Save':'Add item'}</button>${it?'<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>':''}`);
-  let t,touched=!!it;
-  const fill=(loc)=>{const n=sh.q('#nm').value.trim();if(!n)return;const s=stamp(n,{loc});sh.q('#lc').value=s.loc;sh.q('#ex').value=s.expiry;sh.q('#eh').textContent='Estimated expiry. Change it if you like.'};
-  sh.el.oninput=e=>{if(e.target.id!=='nm'||touched)return;clearTimeout(t);t=setTimeout(()=>fill(),150)};
+  const quick=it?`<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">Used</button>${it.loc==='freezer'?'':'<button data-q="freeze">Freeze</button>'}<button data-q="tossed">Tossed</button></div>`:'';
+  const sh=sheet(`<h3>${it?'Edit item':'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" value="${it?esc(it.name):''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it?q1(it.qty):''}">${unitSel('u',it?it.unit:'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===(it?.loc||'pantry')?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${it?.expiry||''}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry?'':'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it?'Save':'Add item'}</button>${it?'<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>':''}`);
+  let t,touched=!!it,estEx=it?.expiry||'',loc0=it?.loc||'pantry';
+  const fill=()=>{const n=sh.q('#nm').value.trim();if(!n)return;const s=stamp(n,{});sh.q('#lc').value=s.loc;sh.q('#ex').value=s.expiry;estEx=s.expiry;loc0=s.loc;sh.q('#eh').textContent='Estimated expiry. Change it if you like.'};
+  sh.el.oninput=e=>{if(e.target.id!=='nm'||touched)return;clearTimeout(t);t=setTimeout(fill,150)};
   sh.el.onchange=e=>{
-    if(e.target.id==='lc'){touched=true;const n=sh.q('#nm').value.trim();if(n)sh.q('#ex').value=stamp(n,{loc:e.target.value}).expiry}
+    if(e.target.id==='lc'){touched=true;const n=sh.q('#nm').value.trim();if(n){estEx=stamp(n,{loc:e.target.value}).expiry;sh.q('#ex').value=estEx}}
     if(e.target.id==='ex')touched=true;
   };
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
@@ -418,12 +480,14 @@ function itemSheet(it){
       let capacity=qty;
       if(it){let cap=it.capacity||0;if(it.unit!==unit&&cap)cap=convertAmount(cap,it.unit,unit,name);capacity=Math.max(cap,qty)}
       const s=stamp(name,{loc,expiry:ex||undefined,bought:it?.bought});
+      if(ex&&ex!==estEx&&loc!=='freezer')learnShelf(name,{days:diffD(ex,s.bought),w:.5}).catch(()=>{});
+      if(loc!==loc0&&loc!=='freezer')learnShelf(name,{loc}).catch(()=>{});
       it?await db.pantryItems.update(it.id,{name,qty,unit,capacity,...s}):await db.pantryItems.add({name,qty,unit,capacity,...s});
       sh.close();render();syncSoon()}};
 }
 const amt=i=>['g','ml','pcs'].includes(i.unit)?sizeText(i.qty,i.unit):`${q1(i.qty)} ${i.unit}`;
 const saveSet=(key,value)=>db.appSettings.put({key,value});
-async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists()]);const [p,s,f]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});KITCHEN=f?.value?.kitchen!==false}
+async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf()]);const [p,s,f]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});KITCHEN=f?.value?.kitchen!==false}
 function packSheet(name){
   const p=name?pkgFor({name,unit:'g'}):null;
   const big=p&&p.size>=1000&&p.size%1000===0&&(p.unit==='g'||p.unit==='ml');
@@ -442,6 +506,7 @@ function packSheet(name){
   };
 }
 let packsOpen=false;
+const pkRow=n=>`<div class="acct"><div class="av">${ic('key',22)}</div><div class="t"><b>${n>0?'Passkey set up':'Passkey'}</b><div class="s">${n>0?'You can reset your password with it.':'Use your fingerprint or Face ID to reset your password if you forget it.'}</div></div><button class="g" id="${n>0?'pkrm':'pkadd'}">${n>0?'Remove':'Set up'}</button></div>`;
 async function renderSettings(){
   head('Settings',KITCHEN?'Account, pack sizes and staples':'Account and reminders');
   const [rs,pi,gl,sv2,sh0]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray(),db.groceryList.toArray(),db.appSettings.get('staples'),shareOn()]);
@@ -449,27 +514,28 @@ async function renderSettings(){
   for(const i of [...rs.flatMap(r=>r.ingredients),...pi,...gl]){const n=(i.name||'').toLowerCase();if(n&&!seen.has(n))seen.set(n,i.unit||'g')}
   const names=[...seen.keys()].filter(n=>!isStaple({name:n})).sort(),note=t=>`<div style="color:var(--mute);font-size:.88rem;margin:.1rem 0 .6rem">${t}</div>`;
   const pst=await push.status(),dd=habits.daysSinceCheckin();
-  const remHtml=`<div class="acct"><div class="av">📅</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Your usual days to plan and shop. Prepd starts with weekends and learns from you.</div></div></div><div class="collapsible kw ${KITCHEN?'':'shut'}"><div><div class="acct"><div class="av">🧺</div><div class="t"><b>Pantry check-in</b><div class="s">${dd===null?'Not done yet':`Last done ${dd} day${dd===1?'':'s'} ago`}</div></div><button class="g" id="ckn">Check in now</button></div></div></div>${pst==='off'||pst==='on'?`<label class="tog"><div><b>Reminder notifications</b><div class="s">An occasional nudge on your usual days, at most twice a week. They stop when you plan.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst==='on'?'checked':''}></label>`:pst==='blocked'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>':pst==='unsupported'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>':''}`;
-  const acct=!cloud.enabled?'<div class="acct"><div class="av">💾</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>'
-    :cloud.signedIn()?`<div class="acct"><div class="av">${esc((who()[0]||'?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically ☁️</div></div></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
-    :`<div class="acct"><div class="av">☁️</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Create an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
-  const featCard=`<div class="feat"><span class="fem">🧺</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Track your pantry, find recipes online, and build grocery lists from your meals.':'Off: a simple meal planner and shopping list. Your pantry and recipes are kept for later.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
-  const instRow=standalone()?'':'<button class="row" id="inst"><span class="em sm">📲</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>';
+  const remHtml=`<div class="acct"><div class="av">${ic('calendar',22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN?'':'shut'}"><div><div class="acct"><div class="av">${ic('basket',22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd===null?'Not done yet':`Last checked ${dd} day${dd===1?'':'s'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst==='off'||pst==='on'?`<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst==='on'?'checked':''}></label>`:pst==='blocked'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>':pst==='unsupported'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>':''}`;
+  const acct=!cloud.enabled?`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
+    :cloud.signedIn()?`<div class="acct"><div class="av">${esc((who()[0]||'?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
+    :`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
+  const featCard=`<div class="feat"><span class="fem">${ic('basket',26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
+  const instRow=standalone()?'':`<button class="row" id="inst"><span class="em sm">${ic('phone',22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
   m.innerHTML=featCard+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
    (names.length?names.map(n=>{const p=pkgFor({name:n,unit:seen.get(n)});
      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
-    :'<div class="empty" data-e="🧺"><b>No ingredients yet</b>Add a meal and its ingredients show up here.</div>')+
+    :empty('basket','No ingredients yet','Add a meal and its ingredients show up here.'))+
    `<button class="g" data-p="" style="width:100%;margin:.2rem 0 .8rem">+ Other item</button></details><h4>Always-available staples</h4>${note('Never added to Grocery or taken from the pantry. Separate several with commas.')}<div><span class="chip">water</span><span class="chip">ice</span>${staples.map(x=>`<span class="chip">${esc(x)}<button data-rs="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div><div class="f" style="margin:.4rem 0 1rem"><input id="st" placeholder="e.g. salt, cooking oil" style="margin:0"><button id="addst" style="flex:none">Add</button></div></div></div>
    <h4>Reminders</h4>${remHtml}
    <h4>Account</h4>${acct}
-   <label class="tog"><div><b>Share recipes anonymously</b><div class="s">Helps everyone get more accurate ingredients. Never includes your name or pantry.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>`;
+   <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>`;
+  if(cloud.signedIn()&&pk.supported())pk.status().then(n=>{const e=$('#pkrow');if(e)e.innerHTML=pkRow(n)});
   $('#pk').ontoggle=e=>{packsOpen=e.target.open};
   $('#kitchen').onchange=async e=>{
     const on=e.target.checked;await setKitchen(on);
     document.querySelectorAll('.kw').forEach(x=>x.classList.toggle('shut',!on));
-    $('#fsub').textContent=on?'Track your pantry, find recipes online, and build grocery lists from your meals.':'Off: a simple meal planner and shopping list. Your pantry and recipes are kept for later.';
+    $('#fsub').textContent=on?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.';
     head('Settings',on?'Account, pack sizes and staples':'Account and reminders');drawNav();
-    toast(on?'Pantry & recipes on':'Simple planner on · your pantry is kept for later');
+    toast(on?'Pantry & recipes on':'Simple planner on. Your pantry is kept.');
   };
   $('#shr').onchange=e=>saveSet('cloud_share',e.target.checked);
   const pt=$('#pushtg');if(pt)pt.onchange=async e=>{
@@ -479,6 +545,8 @@ async function renderSettings(){
     if(b.id==='inst')return installSheet();
     if('p'in d)packSheet(d.p);
     if(b.id==='ckn')checkinSheet();
+    if(b.id==='pkadd'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey set up')}catch(x){toast(x.message)}const n=await pk.status();const el=$('#pkrow');if(el)el.innerHTML=pkRow(n)}
+    if(b.id==='pkrm'){busy(b,1,'Removing…');try{await pk.remove();toast('Passkey removed')}catch(x){toast(x.message)}const n=await pk.status();const el=$('#pkrow');if(el)el.innerHTML=pkRow(n)}
     if(b.id==='retry'){busy(b,1,'Connecting…');await cloud.init();render()}
     if(b.id==='su')authSheet('signup',{done:()=>render()});
     if(b.id==='si')authSheet('signin');
@@ -489,10 +557,25 @@ async function renderSettings(){
       await saveSet('staples',[...new Set([...staples,...add])]);await loadPrefs();
       const gl2=await db.groceryList.toArray();await db.groceryList.bulkDelete(gl2.filter(g=>add.includes(g.name.toLowerCase())).map(g=>g.id));render();syncSoon()}};
 }
+function resetSheet(){
+  const sh=sheet(`<h3>Reset password</h3><div class="note">Confirm with the passkey you set up on your account, then choose a new password.</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><input id="pw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><div class="err" id="er">${pk.supported()?'':'This browser doesn’t support passkeys.'}</div><button id="go" style="width:100%">Continue with passkey</button>`);
+  sh.el.onclick=async e=>{
+    if(e.target.id!=='go')return;
+    const b=e.target,u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
+    if(!pk.supported())return er.textContent='This browser doesn’t support passkeys.';
+    if(!/^[A-Za-z0-9_]{3,20}$/.test(u))return er.textContent='Enter your username.';
+    if(p.length<8)return er.textContent='Use a password with at least 8 characters.';
+    busy(b,1,'Waiting for passkey…');
+    try{await pk.reset(u,p);sh.close();toast('Password changed. Sign in with it.');setTimeout(()=>authSheet('signin'),420)}
+    catch(x){er.textContent=x.message;busy(b,0,'Continue with passkey')}
+  };
+}
 function authSheet(mode='signup',opts={}){
-  let md=mode;
-  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">${md==='signup'?'Pick a username and password. Your data backs up automatically.':'Sign in to bring your data to this device.'}</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}"><div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">This replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button><button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>`;
-  const sh=sheet(html());let t;
+  let md=mode,pending=null,restored=false;
+  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}"><div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button><button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
+  const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
+  const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
+  const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
   sh.el.oninput=e=>{
     if(e.target.id!=='un'||md!=='signup')return;
     clearTimeout(t);const v=e.target.value.trim(),uh=sh.q('#uh');
@@ -504,28 +587,30 @@ function authSheet(mode='signup',opts={}){
   };
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.id==='pkn')return after();
+    if(b.id==='pks'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey set up')}catch(x){toast(x.message)}return after()}
+    if(b.id==='fg'){sh.close();setTimeout(resetSheet,380);return}
     if(b.id==='sw'){md=md==='signup'?'signin':'signup';sh.q('.sb').innerHTML=html();return}
     if(b.id!=='go')return;
     const u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
     if(!u||!p)return er.textContent='Enter a username and password.';
     busy(b,1,md==='signup'?'Creating…':'Signing in…');
     try{
-      let restored=false;
-      if(md==='signup'){await cloud.signUp(u,p);await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}! 🎉`)}
+      if(md==='signup'){await cloud.signUp(u,p);await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
       else{
         await cloud.signIn(u,p);const r=await cloud.pull();
-        if(r?.data){await importUserData(r.data);localStorage.setItem('prepd_pushed',String(Date.parse(r.updated_at)));restored=true;toast('Welcome back! Data restored')}
+        if(r?.data){await importUserData(r.data);localStorage.setItem('prepd_pushed',String(Date.parse(r.updated_at)));restored=true;toast('Welcome back. Data restored')}
         else await cloud.push(await exportUserData());
       }
       await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');
-      sh.close();
-      if(opts.done)opts.done(md,restored);else if(restored)setTimeout(()=>location.reload(),500);else render();
+      const fin=()=>{if(opts.done)opts.done(md,restored);else if(restored)setTimeout(()=>location.reload(),500);else render()};
+      if(md==='signup'&&pk.supported()){pending=fin;offer()}else{sh.close();fin()}
     }catch(x){er.textContent=x.message;busy(b,0,md==='signup'?'Create account':'Sign in')}
   };
 }
 async function deleteFlow(){
   const c=await cloud.sharedCounts();
-  const sh=sheet(`<h3>Delete account</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div><input id="dp" type="password" placeholder="Confirm your password" autocomplete="current-password">${c.total?`<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total>1?'s':''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>`:''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
+  const sh=sheet(`<h3>Delete account</h3><div class="note">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div><input id="dp" type="password" placeholder="Confirm your password" autocomplete="current-password">${c.total?`<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total>1?'s':''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>`:''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b||b.id!=='d1')return;
     const pw=sh.q('#dp').value,er=sh.q('#er'),flag=!!sh.q('#ds')?.checked;er.textContent='';
@@ -534,7 +619,7 @@ async function deleteFlow(){
     try{await cloud.verifyPassword(pw)}catch(x){er.textContent=x.message;return busy(b,0,'Continue')}
     sh.close();
     setTimeout(()=>{
-      const s2=sheet(`<h3>Are you absolutely sure?</h3><div style="color:var(--mute);font-size:.92rem;margin:-.4rem 0 .9rem">This can’t be undone. Type <b>DELETE</b> to confirm.</div><input id="cf" placeholder="DELETE" autocapitalize="characters" autocomplete="off"><div class="err" id="er"></div><button class="danger" id="d2" style="width:100%">Permanently delete account</button><button class="g" id="no" style="width:100%;margin-top:.5rem">Keep my account</button>`);
+      const s2=sheet(`<h3>Are you sure?</h3><div class="note">This can’t be undone. Type <b>DELETE</b> to confirm.</div><input id="cf" placeholder="DELETE" autocapitalize="characters" autocomplete="off"><div class="err" id="er"></div><button class="danger" id="d2" style="width:100%">Delete account for good</button><button class="g" id="no" style="width:100%;margin-top:.5rem">Keep my account</button>`);
       s2.el.onclick=async ev=>{
         const x=ev.target.closest('button');if(!x)return;
         if(x.id==='no')return s2.close();
@@ -542,7 +627,7 @@ async function deleteFlow(){
         if(s2.q('#cf').value.trim()!=='DELETE')return s2.q('#er').textContent='Type DELETE to confirm.';
         busy(x,1,'Deleting…');
         try{await cloud.deleteAccount(pw,flag);s2.close();toast('Account deleted');render()}
-        catch(err){s2.q('#er').textContent=err.message;busy(x,0,'Permanently delete account')}
+        catch(err){s2.q('#er').textContent=err.message;busy(x,0,'Delete account for good')}
       };
     },420);
   };
@@ -551,16 +636,16 @@ function welcome(){
   return new Promise(res=>{
     let full=true;
     const acct=cloud.enabled;
-    const P={plan:['🗓️','Plan your week','Put breakfast, lunch and dinner on a calendar.'],
-      kitchen:['🧺','Your kitchen keeps count','Eat a meal and your pantry updates. Running low? It lands on your grocery list as whole packs.'],
-      cook:['⏱️','Cook with confidence','Follow recipe steps one by one, with timers built in so nothing burns.'],
-      list:['🛒','Shop without the fuss','Add what you need and tick it off as you go. Prepd nudges you when it’s grocery time.']};
-    const page=(k,f)=>`<div class="wslide" data-for="${f}"><div class="big">${P[k][0]}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
+    const P={plan:['calendar','Plan your week','Put breakfast, lunch and dinner on a calendar.'],
+      kitchen:['basket','Your pantry keeps count','Mark a meal as eaten and the pantry updates. Running low? It goes on your grocery list in whole packs.'],
+      cook:['clock','Cook with timers','Go through recipe steps one at a time, with timers built in.'],
+      list:['cart','Shopping list','Add what you need and tick it off as you shop. Prepd reminds you when it’s grocery day.']};
+    const page=(k,f)=>`<div class="wslide" data-for="${f}"><div class="big">${ic(P[k][0],48)}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
     const el=document.createElement('div');el.className='wel';
-    el.innerHTML=`${standalone()?'':'<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">📲 Install</button>'}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
-    <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan','all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this any time in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">🧺</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe finder and a grocery list that builds itself.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">📝</span><div class="t"><b>Simple planner</b><div class="s">Just a meal plan and a shopping list.</div></div></button></div></div>${page('kitchen','full')}${page('cook','full')}${page('list','simple')}${acct?'<div class="wslide" data-for="all"><div class="big">☁️</div><h2>Make it yours</h2><p>Create an account to back up your data and use Prepd on any device. Or skip it and stay on this device.</p></div>':''}</div></div>
+    el.innerHTML=`${standalone()?'':`<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">${ib('phone','Install')}</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
+    <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan','all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this later in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">${ic('basket',24)}</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe search and an automatic grocery list.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">${ic('edit',24)}</span><div class="t"><b>Simple planner</b><div class="s">A meal plan and a shopping list, nothing else.</div></div></button></div></div>${page('kitchen','full')}${page('cook','full')}${page('list','simple')}${acct?`<div class="wslide" data-for="all"><div class="big">${ic('cloud',48)}</div><h2>Save your data</h2><p>Make an account to back up your data and use Prepd on other devices. Or skip it and stay on this device.</p></div>`:''}</div></div>
     <div class="dots" id="wd"></div>
-    <label class="tog" id="wshare" style="display:none"><div><b>Share recipes anonymously</b><div class="s">Helps everyone get more accurate ingredients. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
+    <label class="tog" id="wshare" style="display:none"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
     <div class="wnav" id="wnav"><button class="g" id="wb">‹ Back</button><button id="wn">Next</button></div>
     <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>`;
     document.body.append(el);let i=0;
@@ -638,9 +723,9 @@ async function renderGrocery(){
   head('Grocery',g.length?`${g.length} to buy`:'');
   const row=i=>{
     const t=groceryText(i),food=i.food!==false;
-    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button><span class="em sm">${emojiFor(i.name,food?'🥘':'🛍️')}</span><div class="t"><b>${esc(t.title)}</b>${i.basic?(i.note?`<div class="s">${esc(i.note)}</div>`:''):`<div class="s">${esc(t.sub)}</div>`}${i.auto||i.basic||!KITCHEN?'':`<button class="tag" data-food="${i.id}">${food?'🧺 Goes to pantry':'🧻 Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`};
+    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name,food?'plate':'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic?(i.note?`<div class="s">${esc(i.note)}</div>`:''):`<div class="s">${esc(t.sub)}</div>`}${i.auto||i.basic||!KITCHEN?'':`<button class="tag" data-food="${i.id}">${food?'Goes to pantry':'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`};
   const bar=`<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l=>`<option value="${esc(l.id)}"${l.id===ACTIVE?' selected':''}>${esc(l.name)} (${all.filter(i=>lid(i)===l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
-  m.innerHTML=bar+(g.length?g.map(row).join(''):`<div class="empty" data-e="🛒"><b>Nothing to buy</b>${KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'}</div>`)+'<button class="fab" data-new aria-label="Add item">+</button>';
+  m.innerHTML=bar+(g.length?g.map(row).join(''):empty('cart','Nothing to buy',KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'))+'<button class="fab" data-new aria-label="Add item">+</button>';
   $('#lsel').onchange=async e=>{
     const v=e.target.value;
     if(v==='__new'){e.target.value=ACTIVE;return listSheet()}
@@ -652,7 +737,7 @@ async function renderGrocery(){
       await db.groceryList.update(it.id,{food:now});await setOverride(it.name,now);render();return}
     if(d.buy||d.x){const rowEl=$(`[data-row="${d.buy||d.x}"]`);
       if(d.buy){b.classList.add('on');b.textContent='✓';burst(b);await new Promise(r=>setTimeout(r,220));
-        const r=await restockFromGrocery(+d.buy,{skipPantry:!KITCHEN});habits.record('grocery').catch(()=>{});toast(r&&r.pantry===false?'Checked off ✓':'Moved to pantry')}
+        const r=await restockFromGrocery(+d.buy,{skipPantry:!KITCHEN});habits.record('grocery').catch(()=>{});toast(r&&r.pantry===false?'Checked off':'Moved to pantry')}
       else await db.groceryList.delete(+d.x);
       rowEl.classList.add('gone');setTimeout(render,200)}
     if('new'in d){
@@ -664,7 +749,7 @@ async function renderGrocery(){
         t=setTimeout(()=>{const v=ev.target.value.trim(),fh=sh.q('#fh');if(!fh)return;
           if(!v){fh.textContent='';return}
           const c=classifyFast(v,known);fh.className='uh '+(c.food?'ok':'');
-          fh.textContent=c.food?'🧺 Food · goes to your pantry when bought':'🧻 Looks like a non-food item · stays off your pantry'},150)};
+          fh.textContent=c.food?'Food · goes to your pantry when bought':'Looks like a non-food item · stays off your pantry'},150)};
       sh.el.onclick=async ev=>{if(ev.target.id!=='sv')return;
         const name=sh.q('#nm').value.trim(),qty=+sh.q('#q').value,unit=sh.q('#u').value;
         if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name and an amount greater than 0.';
