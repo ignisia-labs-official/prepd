@@ -1,5 +1,5 @@
 {
   "name": "prepd",
   "private": true,
-  "dependencies": { "web-push": "^3.6.7" }
+  "dependencies": { "web-push": "^3.6.7", "@simplewebauthn/server": "^13.1.1" }
 }
