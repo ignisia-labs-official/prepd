@@ -1,0 +1,38 @@
+import * as cfg from './config.js';
+import * as cloud from './cloud.js';
+export const supported=()=>!!(window.PublicKeyCredential&&navigator.credentials);
+const b2u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const u2b=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer};
+async function call(body,t){
+  const r=await fetch('/api/passkey',{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify({...body,pk:cfg.SUPABASE_ANON_KEY})});
+  let j={};try{j=await r.json()}catch{}
+  if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
+  return j;
+}
+export async function register(){
+  const t=await cloud.token();if(!t)throw new Error('Sign in first.');
+  const {options,token}=await call({a:'reg-options'},t);
+  const o={...options,challenge:u2b(options.challenge),user:{...options.user,id:u2b(options.user.id)},excludeCredentials:(options.excludeCredentials||[]).map(c=>({...c,id:u2b(c.id)}))};
+  let c;
+  try{c=await navigator.credentials.create({publicKey:o})}
+  catch(e){throw new Error(e.name==='InvalidStateError'?'This device already has a passkey for your account.':e.name==='NotAllowedError'?'Cancelled.':'Couldn’t create the passkey.')}
+  const r=c.response;
+  await call({a:'reg-verify',token,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),attestationObject:b2u(r.attestationObject),transports:r.getTransports?.()||[]}}},t);
+}
+export async function reset(username,password){
+  const {options,token}=await call({a:'auth-options',username,password});
+  const o={...options,challenge:u2b(options.challenge),allowCredentials:(options.allowCredentials||[]).map(c=>({...c,id:u2b(c.id)}))};
+  let c;
+  try{c=await navigator.credentials.get({publicKey:o})}
+  catch(e){throw new Error(e.name==='NotAllowedError'?'Cancelled.':'Couldn’t use your passkey.')}
+  const r=c.response;
+  await call({a:'auth-verify',token,username,password,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),authenticatorData:b2u(r.authenticatorData),signature:b2u(r.signature),userHandle:r.userHandle?b2u(r.userHandle):undefined}}});
+}
+export async function status(){
+  const t=await cloud.token();if(!t)return 0;
+  try{return (await call({a:'status'},t)).count||0}catch{return 0}
+}
+export async function remove(){
+  const t=await cloud.token();if(!t)throw new Error('Sign in first.');
+  await call({a:'remove'},t);
+}
