@@ -410,7 +410,7 @@ async function useSheet(){
   const draw=(ideas=[])=>{body.innerHTML=`<h3>Use these soon</h3>`+(soon.length?`<div style="margin-bottom:.6rem">${soon.map(i=>{const l=left(i);return `<span class="chip">${esc(i.name)} · ${l<0?'expired':l===0?'today':l+'d'}</span>`}).join('')}</div>`
     +(list.length?list.map(r=>`<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins?` · about ${r.mins} min`:''} · you have ${r.cover}%${r.miss.length?`<br>Missing: ${r.miss.slice(0,3).map(esc).join(', ')}${r.miss.length>3?'…':''}`:''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join(''):'<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
     +(ideas.length?`<h4>More ideas</h4><div class="chips">${ideas.map(x=>`<button class="cp" data-idea="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>`:'')
-    :empty('check','Nothing is expiring soon','Everything is fresh.')};
+    :empty('check','Nothing is expiring soon','Everything is fresh.'))};
   draw();
   if(soon.length)sv.ideas(soon.map(i=>i.name)).then(x=>{if(document.body.contains(sh.el))draw(x)});
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
