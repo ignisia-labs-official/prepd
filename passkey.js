@@ -19,14 +19,23 @@ export async function register(){
   const r=c.response;
   await call({a:'reg-verify',token,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),attestationObject:b2u(r.attestationObject),transports:r.getTransports?.()||[]}}},t);
 }
+const assertion=c=>{const r=c.response;return {id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),authenticatorData:b2u(r.authenticatorData),signature:b2u(r.signature),userHandle:r.userHandle?b2u(r.userHandle):undefined}}};
+async function ask(options){
+  const o={...options,challenge:u2b(options.challenge),allowCredentials:(options.allowCredentials||[]).map(c=>({...c,id:u2b(c.id)}))};
+  try{return await navigator.credentials.get({publicKey:o})}
+  catch(e){throw new Error(e.name==='NotAllowedError'?'Cancelled.':'Couldn’t use your passkey.')}
+}
 export async function reset(username,password){
   const {options,token}=await call({a:'auth-options',username,password});
-  const o={...options,challenge:u2b(options.challenge),allowCredentials:(options.allowCredentials||[]).map(c=>({...c,id:u2b(c.id)}))};
-  let c;
-  try{c=await navigator.credentials.get({publicKey:o})}
-  catch(e){throw new Error(e.name==='NotAllowedError'?'Cancelled.':'Couldn’t use your passkey.')}
-  const r=c.response;
-  await call({a:'auth-verify',token,username,password,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),authenticatorData:b2u(r.authenticatorData),signature:b2u(r.signature),userHandle:r.userHandle?b2u(r.userHandle):undefined}}});
+  const c=await ask(options);
+  await call({a:'auth-verify',token,username,password,response:assertion(c)});
+}
+// Sign in with a passkey. The username is optional (the device offers its saved passkeys). Returns a one-time token for cloud.signInWithHash.
+export async function login(username){
+  const {options,token}=await call({a:'login-options',username:username||''});
+  const c=await ask(options);
+  const j=await call({a:'login-verify',token,response:assertion(c)});
+  return j.hash;
 }
 export async function status(){
   const t=await cloud.token();if(!t)return 0;
