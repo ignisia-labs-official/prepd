@@ -1,4 +1,4 @@
-// Passkey registration and password reset. A stored passkey proves who you are, then the server sets the new password.
+// Passkey registration, sign-in and password reset. A stored passkey proves who you are; the server then signs you in or sets the new password.
 const crypto=require('crypto');
 const hits=new Map();
 module.exports=async(req,res)=>{
@@ -60,6 +60,32 @@ module.exports=async(req,res)=>{
       const c=v.registrationInfo.credential;
       await rest('passkeys',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({credential_id:c.id,user_id:u.id,username:u.name,public_key:Buffer.from(c.publicKey).toString('base64'),counter:c.counter||0,transports:c.transports||b.response?.response?.transports||[]})});
       return res.status(200).json({ok:true});
+    }
+    if(b.a==='login-options'){
+      const n=String(b.username||'').trim().toLowerCase();let allow;
+      if(/^[a-z0-9_]{3,20}$/.test(n)){
+        const rows=await rest(`passkeys?select=credential_id,transports&username=eq.${enc(n)}`);
+        if(rows.length)allow=rows.map(c=>({id:c.credential_id,transports:c.transports||undefined}));
+      }
+      const o=await sw.generateAuthenticationOptions({rpID,userVerification:'required',...(allow?{allowCredentials:allow}:{})});
+      return res.status(200).json({options:o,token:pack({c:o.challenge,e:Date.now()+3e5,p:'login'})});
+    }
+    if(b.a==='login-verify'){
+      const t=unpack(b.token);
+      if(!t||t.p!=='login')return res.status(400).json({error:'That took too long. Try again.'});
+      const rows=await rest(`passkeys?select=*&credential_id=eq.${enc(String(b.response?.id||''))}`);
+      const row=rows[0];if(!row)return res.status(400).json({error:'No account has that passkey.'});
+      const v=await sw.verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true,
+        credential:{id:row.credential_id,publicKey:new Uint8Array(Buffer.from(row.public_key,'base64')),counter:Number(row.counter)||0,transports:row.transports||undefined}});
+      if(!v.verified)return res.status(400).json({error:'Passkey check failed.'});
+      await rest(`passkeys?credential_id=eq.${enc(row.credential_id)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({counter:v.authenticationInfo.newCounter})});
+      const ur=await fetch(`${SB}/auth/v1/admin/users/${row.user_id}`,{headers:H});
+      const u=ur.ok?await ur.json():null;
+      if(!u?.email)return res.status(502).json({error:'Couldn’t sign you in. Use your password.'});
+      const gl=await fetch(`${SB}/auth/v1/admin/generate_link`,{method:'POST',headers:H,body:JSON.stringify({type:'magiclink',email:u.email})});
+      const g=gl.ok?await gl.json():null,hash=g?.hashed_token||g?.properties?.hashed_token;
+      if(!hash)return res.status(502).json({error:'Couldn’t sign you in. Use your password.'});
+      return res.status(200).json({hash});
     }
     const name=String(b.username||'').trim().toLowerCase();
     if(b.a==='auth-options'){
