@@ -43,6 +43,7 @@ export async function recommend(){
   }
   return {soon:items,list:list.sort((a,b)=>b.score-a.score).slice(0,8)};
 }
+// Online ideas for the expiring items. Each carries its TheMealDB id so the exact recipe can be loaded.
 export async function ideas(names){
   const out=[];
   await Promise.all(names.slice(0,3).map(async n=>{
@@ -51,15 +52,14 @@ export async function ideas(names){
         const c=new AbortController(),t=setTimeout(()=>c.abort(),3500);
         const r=await fetch('https://www.themealdb.com/api/json/v1/1/filter.php?i='+encodeURIComponent(q),{signal:c.signal});clearTimeout(t);
         const m=(await r.json()).meals;
-        if(m?.length){out.push(...m.slice(0,3).map(x=>({name:x.strMeal})));return}
+        if(m?.length){out.push(...m.slice(0,3).map(x=>({name:x.strMeal,id:x.idMeal})));return}
       }catch{}
     }
   }));
-  return out.filter((x,i)=>out.findIndex(y=>y.name===x.name)===i).slice(0,6);
+  return out.filter((x,i)=>out.findIndex(y=>y.id===x.id)===i).slice(0,6);
 }
 const SKIP=/\b(total|subtotal|gst\w*|cgst|sgst|igst|vat|tax|change|cash|card|upi|visa|thank|thanks|invoice|bill|receipt|date|mrp|discount|saved|savings|balance|store|phone|tel|www|http\S*|round\w*|amount|qty|rate|price|hsn|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars)\b/i;
 const U={kg:'kg',g:'g',gm:'g',gms:'g',ml:'ml',l:'l',lt:'l',ltr:'l',pcs:'pcs',pc:'pcs',pkt:'pcs',pack:'pcs'};
-// One receipt line -> "2 kg onion" style text, or null when it is not an item (totals, tax, headers).
 export function receiptLine(raw){
   let l=String(raw).toLowerCase().replace(/[₹$€£|]|\brs\.?/g,' ');
   if(!l.trim()||SKIP.test(l))return null;
@@ -75,7 +75,6 @@ export function receiptLine(raw){
   return u?`${+(n*c).toFixed(2)} ${u} ${name}`:`${+c.toFixed(2)} ${name}`;
 }
 export const receiptLines=t=>String(t).split(/\r?\n/).map(receiptLine).filter(Boolean);
-// entries: [{line, conf?, src?:{snap()}}]. Lines that can't be parsed come back as "unread" rows instead of vanishing.
 export async function readEntries(entries){
   await loadEngine();const out=[];
   for(const e of entries){
@@ -85,7 +84,6 @@ export async function readEntries(entries){
   }
   return out;
 }
-// Cleans the photo for reading and keeps an untouched copy so receipt snippets look natural.
 const prep=f=>new Promise((res,rej)=>{
   const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{
