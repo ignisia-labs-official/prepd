@@ -68,6 +68,13 @@ export async function signIn(name,password){
   if(error)throw new Error(authMsg(error));
   await loadUser(data.user);return user.username;
 }
+// Finishes a passkey sign-in: trades the one-time token from /api/passkey for a session.
+export async function signInWithHash(hash){
+  await init();if(!sb)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
+  const {data,error}=await sb.auth.verifyOtp({token_hash:hash,type:'email'});
+  if(error||!data?.user)throw new Error('Passkey sign-in failed. Use your password.');
+  await loadUser(data.user);return user.username;
+}
 export async function signOut(){
   if(sb)await sb.auth.signOut({scope:'local'}).catch(()=>{});
   user=null;['prepd_username','prepd_pushed','prepd_dirty'].forEach(k=>{try{localStorage.removeItem(k)}catch{}});
