@@ -1,14 +1,10 @@
-// Finds a recipe without a search engine: asks many recipe blogs (grouped by cuisine, see sources.js) through our own
-// /api/fetch proxy (api.allorigins.win as backup), reads the page's schema.org Recipe data (ingredients + steps),
-// and falls back to TheMealDB. Tolerates misspellings ("aloo gobhi" finds "aloo gobi").
 import {regionPlan} from './sources.js';
 const PROXIES=['/api/fetch?url=','https://api.allorigins.win/raw?url='];
+const MDB='https://www.themealdb.com/api/json/v1/1/';
 async function tryFetch(u,ms){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
   try{return await fetch(u,{signal:c.signal})}finally{clearTimeout(t)}
 }
-// Fail fast. Our own proxy answering "not found" or "blocked" is final; only a failure of the proxy itself
-// (network error, timeout, 5xx) is retried through the backup proxy.
 async function get(url,ms=5000){
   try{
     const r=await tryFetch(PROXIES[0]+encodeURIComponent(url),ms);
@@ -20,10 +16,8 @@ async function get(url,ms=5000){
 }
 const dom=h=>new DOMParser().parseFromString(h,'text/html');
 const clean=s=>dom(String(s)).documentElement.textContent.replace(/\s+/g,' ').trim();
-// ---- spelling tolerance
 const STOP=new Set(['recipe','recipes','with','and','the','style','easy','how','to','make','in']);
 export const words=t=>String(t).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));
-// Folds common transliteration variants together: gobhi=gobi, aloo=alu, paneer=panir, dhaal=dal …
 export const fold=w=>w.toLowerCase().replace(/([bdgkjp])h/g,'$1').replace(/([aeiou])h(?=[^aeiou]|$)/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1').replace(/[aeiouy]+$/,'');
 function lev(a,b){
   if(a===b)return 0;const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 3;
@@ -32,18 +26,15 @@ function lev(a,b){
   return p[n];
 }
 export const same=(a,b)=>{const x=fold(a),y=fold(b);if(x===y)return true;const l=Math.min(x.length,y.length);return l>=4&&lev(x,y)<=(l>=8?2:1)};
-// Every hit is checked against the dish name (some sites ignore the search term). Misspellings are allowed.
 export const rel=(q,text)=>{
   const w=words(q),t=String(text).toLowerCase(),tk=words(t);if(!w.length)return true;
   return w.filter(x=>t.includes(x)||tk.some(y=>same(x,y))).length/w.length>=(w.length<=2?1:.66);
 };
 const variants=q=>[...new Set([q.trim(),q.toLowerCase().replace(/([bdgkjp])h(?=[aeiou])/g,'$1').trim()])].filter(Boolean);
-// ---- searching
 async function viaRest(d,q){
   const r=JSON.parse(await get(`https://${d}/wp-json/wp/v2/posts?search=${encodeURIComponent(q)}&per_page=8&_fields=link,title`));
   return r.map(x=>({link:x.link,title:clean(x.title?.rendered||'')}));
 }
-// Plain WordPress search page, for sites with the REST API switched off.
 async function viaHtml(d,q){
   const h=await get(`https://${d}/?s=${encodeURIComponent(q)}`),out=[];
   dom(h).querySelectorAll('a[href]').forEach(a=>{
@@ -62,12 +53,6 @@ async function siteSearch(d,qs,need,html){
   }catch{}}));
   return out;
 }
-async function searchSites(sites,qs,need,html=false){
-  const lists=await Promise.all(sites.map(d=>siteSearch(d,qs,need,html))),out=[];
-  for(let i=0;i<3;i++)for(const l of lists)if(l[i]&&!out.includes(l[i]))out.push(l[i]); // interleave sites
-  return out;
-}
-// ---- reading a recipe page
 function recipeNode(x){
   if(!x||typeof x!=='object')return null;
   if(Array.isArray(x)){for(const i of x){const r=recipeNode(i);if(r)return r}return null}
@@ -92,19 +77,48 @@ function extract(html){
   }
   return null;
 }
+// One TheMealDB meal -> the same shape the site reader returns.
+function fromMeal(m){
+  const lines=[];for(let i=1;i<=20;i++){const n=(m['strIngredient'+i]||'').trim();if(n)lines.push(`${(m['strMeasure'+i]||'').trim()} ${n}`.trim())}
+  const steps=String(m.strInstructions||'').split(/\r?\n+/).map(s=>s.replace(/^(?:step\s*)?\d{1,2}\s*[.):\-–]\s*/i,'').trim()).filter(s=>s.length>2&&!/^step\s*\d+$/i.test(s));
+  return lines.length>=3?{title:m.strMeal,yield:4,lines,steps,url:m.strSource||'https://www.themealdb.com/meal/'+m.idMeal}:null;
+}
+async function mdb(path,ms=6000){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{return await(await fetch(MDB+path,{signal:c.signal})).json()}finally{clearTimeout(t)}
+}
+// Exact recipe by TheMealDB id (used by the "use these soon" ideas).
+export async function mealById(id){
+  try{const m=(await mdb('lookup.php?i='+encodeURIComponent(id))).meals?.[0],r=m&&fromMeal(m);if(r)return r}catch{}
+  throw new Error('Couldn’t load that recipe.');
+}
+// A random meal for "Surprise me". Breakfast slot draws from the Breakfast category; other slots skip desserts.
+export async function randomMeal(slot){
+  try{
+    if(slot==='breakfast'){
+      const l=(await mdb('filter.php?c=Breakfast')).meals||[];
+      for(let i=0;i<3&&l.length;i++){
+        const p=l.splice(Math.floor(Math.random()*l.length),1)[0];
+        try{return await mealById(p.idMeal)}catch{}
+      }
+    }
+    for(let i=0;i<6;i++){
+      const m=(await mdb('random.php')).meals?.[0];
+      if(!m||/dessert/i.test(m.strCategory||''))continue;
+      const r=fromMeal(m);if(r)return r;
+    }
+  }catch{}
+  throw new Error('Couldn’t find a surprise. Check your connection and try again.');
+}
 async function mealDb(name,qs){
   for(const q of qs){try{
-    const m=(await(await fetch('https://www.themealdb.com/api/json/v1/1/search.php?s='+encodeURIComponent(q))).json()).meals?.[0];
+    const m=(await mdb('search.php?s='+encodeURIComponent(q))).meals?.[0];
     if(!m||!rel(name,m.strMeal))continue;
-    const lines=[];for(let i=1;i<=20;i++){const n=(m['strIngredient'+i]||'').trim();if(n)lines.push(`${(m['strMeasure'+i]||'').trim()} ${n}`.trim())}
-    const steps=String(m.strInstructions||'').split(/\r?\n+/).map(s=>s.replace(/^(?:step\s*)?\d{1,2}\s*[.):\-–]\s*/i,'').trim()).filter(s=>s.length>2);
-    if(lines.length>=3)return {title:m.strMeal,yield:4,lines,steps,url:m.strSource||'https://www.themealdb.com/meal/'+m.idMeal};
+    const r=fromMeal(m);if(r)return r;
   }catch{}}
   return null;
 }
 const readPage=async(l,name)=>{const x=extract(await get(l));if(!x||!rel(name,(x.title||'')+' '+l))throw 0;return {...x,url:l}};
-// Asks every site in the list at the same time. The first site whose matching page reads as a recipe wins; sites for
-// the dish's likely cuisine get a short head start so a good local match isn't beaten by a lucky stranger.
 function race(sites,prio,qs,name,html){
   return new Promise(resolve=>{
     let left=sites.length;if(!left)return resolve(null);
@@ -118,7 +132,7 @@ function race(sites,prio,qs,name,html){
 const never=new Promise(()=>{});
 export async function findRecipe(name,onStatus=()=>{}){
   const qs=variants(name),plan=regionPlan(name),prio=new Set(plan.first),all=[...plan.first,...plan.rest];
-  const backup=mealDb(name,qs).then(m=>m?new Promise(res=>setTimeout(()=>res(m),2500)):never); // runs alongside; only wins if the sites are slow
+  const backup=mealDb(name,qs).then(m=>m?new Promise(res=>setTimeout(()=>res(m),2500)):never);
   const deadline=Date.now()+20000;
   const longWords=[...new Set(words(name).filter(w=>w.length>=4))].sort((a,b)=>b.length-a.length).slice(0,2);
   const phases=[
