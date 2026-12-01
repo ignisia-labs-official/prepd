@@ -29,7 +29,6 @@ const empty=(i,t,s='')=>`<div class="empty"><span class="ei">${ic(i,32)}</span><
 const SLOTS=[['breakfast','Breakfast','--b','sun'],['lunch','Lunch','--l','plate'],['dinner','Dinner','--d','moon']];
 const iso=d=>d.toLocaleDateString('sv');
 const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
-const monday=s=>addDays(s,-((new Date(s+'T12:00').getDay()+6)%7));
 const fmt=(s,o)=>new Date(s+'T12:00').toLocaleDateString('en',o);
 const kcal=(r,sc=1)=>Math.round(r.ingredients.reduce((a,i)=>a+i.macros.calories,0)*sc);
 const ICON={plan:'<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',pantry:'<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>',settings:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',grocery:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'};
@@ -37,7 +36,6 @@ let tab='plan',sel=today();
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PERF=/[?&]perf\b/.test(location.search);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-// Spring physics: x/v are the current value and velocity, tok.dead cancels it (so a new touch can take over mid-motion).
 const spring=(x,v,to,set,tok,r=.38,z=1)=>new Promise(res=>{
   if(reduce){set(to);return res()}
   const k=(6.2832/r)**2,c=2*z*Math.sqrt(k);let t0=performance.now();
@@ -47,12 +45,22 @@ const spring=(x,v,to,set,tok,r=.38,z=1)=>new Promise(res=>{
     if(Math.abs(x-to)<.002&&Math.abs(v)<.02){set(to);res()}else requestAnimationFrame(f)};
   requestAnimationFrame(f)});
 const rub=(o,d)=>{const a=Math.abs(o);return Math.sign(o)*(a*d*.55)/(d+.55*a)};
-// Swipeable day strip: follows the finger, the day under the finger shrinks and the edges grow, release projects momentum.
-function swipeStrip(wk,onShift,init){
+// Endless day strip: the selected day always sits in the middle. The day nearest the middle is highlighted live while
+// you drag, and releasing (or tapping) re-centres on it with a spring. onNear(i) reports the highlighted index.
+function swipeStrip(wk,onShift,init,onNear){
   const ds=[...wk.querySelectorAll('.d')];if(!ds.length)return;
-  let x0=0,y0=0,on=0,drag=0,cx=[],W=1,px=0,off=0,amt=0,o0=0,a0=0,hist=[],tok={dead:true};
-  const measure=()=>{const l=wk.getBoundingClientRect().left;W=wk.offsetWidth||1;cx=ds.map(d=>l+(d.offsetLeft-wk.offsetLeft)+d.offsetWidth/2)};
-  const apply=()=>ds.forEach((d,i)=>{const q=(cx[i]+off-px)/W,g=Math.exp(-q*q/.04),s=1+(.2-.4*g)*amt;d.style.transform=off||amt?`translateX(${off}px) scale(${s})`:''});
+  const C=(ds.length-1)/2;
+  let x0=0,y0=0,on=0,drag=0,cx=[],W=1,mid=0,px=0,off=0,amt=0,o0=0,a0=0,hist=[],tok={dead:true},near=C;
+  const measure=()=>{const l=wk.getBoundingClientRect().left;W=wk.offsetWidth||1;mid=l+W/2;cx=ds.map(d=>l+d.offsetLeft+d.offsetWidth/2)};
+  const apply=()=>{
+    let n=C,b=1e9;
+    ds.forEach((d,i)=>{
+      const p=cx[i]+off,q=(p-px)/W,g=Math.exp(-q*q/.04),s=1+(.2-.4*g)*amt;
+      d.style.transform=off||amt?`translateX(${off}px) scale(${s})`:'';
+      const e=Math.abs(p-mid);if(e<b){b=e;n=i}
+    });
+    if(n!==near){near=n;ds.forEach((d,i)=>d.classList.toggle('sel',i===n));onNear&&onNear(n)}
+  };
   const settle=v=>{
     tok.dead=true;tok={dead:false};const t=tok;measure();wk.classList.add('g');
     Promise.all([spring(off,v,0,x=>{off=x;apply()},t),spring(amt,0,0,x=>{amt=x;apply()},t,.3)]).then(()=>{if(!t.dead){off=0;amt=0;apply();wk.classList.remove('g')}});
@@ -68,7 +76,7 @@ function swipeStrip(wk,onShift,init){
       if(Math.abs(e.clientY-y0)>Math.abs(dx)){on=0;if(off||amt)settle(0);return}
       drag=1;wk.classList.add('g');try{wk.setPointerCapture(e.pointerId)}catch{}
     }
-    px=e.clientX;off=o0+rub(dx,W*1.2);amt=Math.max(a0,Math.min(1,(Math.abs(dx)-8)/24));
+    px=e.clientX;off=o0+dx;amt=Math.max(a0,Math.min(1,(Math.abs(dx)-8)/24));
     hist.push([e.timeStamp,e.clientX]);if(hist.length>6)hist.shift();apply();
   };
   const end=e=>{
@@ -76,8 +84,10 @@ function swipeStrip(wk,onShift,init){
     if(!drag){if(off||amt)settle(0);return}
     drag=0;if(e.type==='pointercancel')return settle(0);
     const a=hist[0],b=hist[hist.length-1],v=a&&b&&b[0]>a[0]?(b[1]-a[1])/(b[0]-a[0])*1000:0;
-    const iw=ds[0].offsetWidth||40,p=-(off+(v/1000)*99)/iw,n=Math.abs(p)<.35?0:Math.sign(p)*Math.max(1,Math.round(Math.abs(p)));
-    if(n)onShift(n,{off,amt,v,px});else settle(v);
+    const iw=ds[0].offsetWidth||40,p=-(off+(v/1000)*99)/iw;
+    let n=Math.abs(p)<.35?0:Math.sign(p)*Math.max(1,Math.round(Math.abs(p)));
+    n=Math.max(-6,Math.min(6,n));
+    if(n)onShift(n,{off:off+n*iw,amt,v,px});else settle(v);
   };
   wk.onpointerup=end;wk.onpointercancel=end;
   if(init){off=init.off;amt=init.amt;px=init.px;measure();apply();settle(init.v)}
@@ -110,12 +120,12 @@ function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
   const wdName=dayName(weekdayOf(Date.now(),habits.get().tz));
   const line2=nudge&&nudge.send?(nudge.type==='checkin'?'Time for a quick pantry check.':`${wdName} is usually a planning day. Plan the week?`):line;
   const next=!done.has(meal)?meal:SLOTS.map(s=>s[0]).find(k=>!done.has(k));
-  const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">${ib('clock',`Use soon (${SOONN})`)}</button>`:'',next?`<button class="cp" data-chipadd="${next}">${ib(SLOTS.find(s=>s[0]===next)[3],'Plan '+next)}</button>`:'',
-    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">${ib('basket','Pantry check')}</button>`:`<button class="cp" data-go="pantry">${ib('basket','Pantry')}</button>`,`<button class="cp" data-go="grocery">${ib('list',`Grocery${groceryN?` (${groceryN})`:''}`)}</button>`,
-    cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">${ib('cloud','Back up my data')}</button>`:'',
+  const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">Use soon (${SOONN})</button>`:'',next?`<button class="cp" data-chipadd="${next}">Plan ${next}</button>`:'',
+    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">Pantry check</button>`:`<button class="cp" data-go="pantry">Pantry</button>`,`<button class="cp" data-go="grocery">Grocery${groceryN?` (${groceryN})`:''}</button>`,
+    cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">Back up my data</button>`:'',
     nudge&&nudge.send?`<button class="cp ghost" data-dismiss="1">Not now</button>`:''].join('');
   const pct=planned?Math.min(100,Math.round(eaten/planned*100)):0;
-  return `<div class="hello"><div class="hi">Hey ${esc(who()||'there')} <span class="wave">${ic('spark',22)}</span></div><div class="hq">${line2}</div>${planned?`<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>`:''}<div class="chips">${chips}</div></div>`;
+  return `<div class="hello"><div class="hi">Hey ${esc(who()||'there')}</div><div class="hq">${line2}</div>${planned?`<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>`:''}<div class="chips">${chips}</div></div>`;
 }
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));setTimeout(()=>{e.classList.remove('on');setTimeout(()=>e.remove(),400)},2600)}
 const head=(t,s='')=>{$('#t').textContent=t;$('#s').textContent=s};
@@ -152,34 +162,37 @@ function installSheet(){
 }
 const delRecipe=async id=>{await db.mealPlans.where('recipeId').equals(id).delete();await db.recipes.delete(id)};
 const confirmDel=async b=>{if(b.dataset.armed)return true;const t=b.textContent;b.dataset.armed=1;b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.armed;b.textContent=t},3000);return false};
+const NDAYS=15,CEN=7;
 async function renderPlan(dx=0){
-  const wk=monday(sel),days=[...Array(7)].map((_,i)=>addDays(wk,i));
-  const [plans,allRecipes,todayRows,gN,next3,pantryN]=await Promise.all([db.mealPlans.where('date').between(days[0],days[6],true,true).toArray(),db.recipes.toArray(),db.mealPlans.where('date').equals(today()).toArray(),db.groceryList.count(),db.mealPlans.where('date').between(today(),addDays(today(),2),true,true).toArray(),db.pantryItems.count()]);
+  const days=[...Array(NDAYS)].map((_,i)=>addDays(sel,i-CEN));
+  const [plans,allRecipes,todayRows,gN,next3,pantryN]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.recipes.toArray(),db.mealPlans.where('date').equals(today()).toArray(),db.groceryList.count(),db.mealPlans.where('date').between(today(),addDays(today(),2),true,true).toArray(),db.pantryItems.count()]);
   const recs=new Map(allRecipes.map(r=>[r.id,r]));SOONN=KITCHEN?await sv.soonCount():0;
   const dayPlans=plans.filter(p=>p.date===sel&&recs.has(p.recipeId));
   const total=dayPlans.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   head(sel===today()?'Today':fmt(sel,{weekday:'long'}),fmt(sel,{day:'numeric',month:'long'})+(KITCHEN&&total?` · ${total.toLocaleString()} kcal planned`:''));
+  const t0=$('#t').textContent,s0=$('#s').textContent;
   const tp=todayRows.filter(p=>recs.has(p.recipeId));
   const kc=a=>a.reduce((n,p)=>n+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   const nudge=habits.nudge({upcoming3:next3.filter(p=>!p.logged&&recs.has(p.recipeId)).length,pantryCount:KITCHEN?pantryN:0});
   const hello=helloCard(tp,gN,KITCHEN?kc(tp.filter(p=>p.logged)):0,KITCHEN?kc(tp):0,nudge,KITCHEN&&habits.checkinDue(pantryN));
-  m.innerHTML=hello+`<div class="wk" aria-label="Days of the week. Swipe to change day.">${days.map(d=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}</div><div id="body">${SLOTS.map(([k,l,c,ico])=>{
+  m.innerHTML=hello+`<div class="wk" style="position:relative;overflow:hidden;padding:.35rem 0 .9rem;margin:.05rem -.2rem .1rem;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" aria-label="Days. Swipe to change day."><div class="trk" style="display:flex;flex:none;width:100%;margin-left:-57.1429%">${days.map((d,k)=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}" data-k="${k-CEN}" style="flex:0 0 14.2857%"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}</div></div><div id="body">${SLOTS.map(([k,l,c,ico])=>{
     const ps=dayPlans.filter(x=>x.slot===k);
     return ps.map(p=>{const r=recs.get(p.recipeId);
       return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
     (ps.length?`<button class="more" style="--c:var(${c})" data-add="${k}">+ Add another ${l.toLowerCase()}</button>`
     :`<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="nm">${l}</div></div><span class="plus">+</span></button>`)}).join('')}</div>`;
   if(dx)pop($('#body'),dx*24);
-  const strip=$('.wk');
-  swipeStrip(strip,(n,st)=>{CARRY=st;sel=addDays(sel,n);renderPlan(n>0?1:-1)},CARRY);CARRY=null;
-  strip.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=e.key==='ArrowRight'?1:-1;sel=addDays(sel,n);renderPlan(n)}};
+  const strip=$('.wk'),iw=()=>$('.d')?.offsetWidth||40;
+  swipeStrip(strip,(n,st)=>{CARRY=st;sel=addDays(sel,n);renderPlan(n>0?1:-1)},CARRY,i=>{
+    if(i===CEN)head(t0,s0);else{const d=days[i];head(d===today()?'Today':fmt(d,{weekday:'long'}),fmt(d,{day:'numeric',month:'long'}))}});CARRY=null;
+  strip.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=e.key==='ArrowRight'?1:-1;CARRY={off:n*iw(),amt:0,v:0,px:0};sel=addDays(sel,n);renderPlan(n)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(d.go){tab=d.go;scrollTo(0,0);m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);render()}
     else if(d.chipadd){sel=today();addSheet(d.chipadd)}
     else if(d.acct)authSheet('signup',{done:()=>render()})
     else if(d.ck)checkinSheet()
     else if(d.dismiss){await habits.dismissNudge();render()}
-    else if(d.d){const dir=d.d>sel?1:d.d<sel?-1:0;sel=d.d;renderPlan(dir)}
+    else if(d.d){const k=+d.k;if(k){CARRY={off:k*iw(),amt:0,v:0,px:0};sel=d.d;renderPlan(k>0?1:-1)}}
     else if(d.add)addSheet(d.add);else if(d.meal)mealSheet(+d.meal)};
 }
 let syncBusy=false,syncAgain=false;
@@ -245,7 +258,8 @@ function basicGrocerySheet(){
 async function addSheet(slot,pre){
   if(!KITCHEN)return basicAddSheet(slot);
   const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),saved=await db.recipes.toArray();
-  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre||'')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off"><button class="g" id="find" style="width:100%;margin-bottom:.8rem">${ib('search'==='x'?'':'plate','Find recipe online')}</button><textarea id="tx" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length?`<h4>Saved meals</h4>${saved.map(r=>`<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}`:''}`);
+  const FIND='Find recipe online';
+  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre||'')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off"><button class="g" id="find" style="width:100%;margin-bottom:.8rem">${FIND}</button><textarea id="tx" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length?`<h4>Saved meals</h4>${saved.map(r=>`<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}`:''}`);
   const body=sh.q('.sb'),mainHTML=body.innerHTML;let rv,stash={};if(pre)setTimeout(()=>sh.q('#find').click(),0);
   const draw=()=>{body.innerHTML=`<h3>Check ingredients</h3><div class="note">From ${rv.url?`<a href="${esc(rv.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(new URL(rv.url).hostname.replace('www.',''))}</a>`:'the Prepd community'} · whole recipe${rv.steps?.length?` · ${rv.steps.length} steps found`:''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" value="${esc(rv.name)}"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i,k)=>`<div class="row rvr"><div class="t"><input class="ni${i.suspect?' warnb':''}" data-k="${k}" value="${esc(i.name)}" aria-label="Ingredient name">${i.unknown?'<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>':i.suspect?'<div class="sus">This might be wrong. Check the name.</div>':''}${i.alts?.length&&(i.suspect||i.unknown)?`<div class="alts">${i.alts.map(a=>`<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}<div class="s" style="margin-bottom:.4rem">${esc(i.display||'')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('',i.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
   sh.el.oninput=e=>{if(rv&&e.target.id==='nm')rv.name=e.target.value};
@@ -257,7 +271,6 @@ async function addSheet(slot,pre){
     if(t.classList.contains('ni')){const it=rv.items[+t.dataset.k];it.name=t.value.trim()||it.name;t.value=it.name;it.suspect=false;t.classList.remove('warnb');t.parentElement.querySelector('.sus')?.remove()}};
   const finish=async(name,text,ingredients,sourceUrl,servings=1,portions=1,share=true,steps=[])=>{ingredients=ingredients.map(({orig,suspect,learned,unknown,alts,review,...i})=>i);const id=await db.recipes.add({name,text,ingredients,sourceUrl,servings,steps});
     const on=share&&await shareOn();learn(ingredients,on);if(on)cloud.shareRecipe(name,ingredients,servings,sourceUrl,steps);sh.close();plan(slot,id,portions)};
-  const FIND=ib('plate','Find recipe online');
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const er=sh.q('#er');
     if(b.dataset.r){const pp=Math.max(.25,+sh.q('#pp')?.value||1);sh.close();plan(slot,+b.dataset.r,pp)}
     if(b.dataset.del&&await confirmDel(b)){await delRecipe(+b.dataset.del);sh.q(`[data-row="${b.dataset.del}"]`).remove();render()}
@@ -286,7 +299,6 @@ async function addSheet(slot,pre){
       const serves=Math.max(1,Math.round(+sh.q('#sr').value)||1),portions=Math.max(.25,+sh.q('#pp').value||1);
       try{await finish(name,text,await parseIngredients(text),'',serves,portions,true,splitSteps(sh.q('#stx')?.value||''))}catch(x){er.textContent=x.message;busy(b,0,'Add meal')}}};
 }
-// Pantry check: each tap saves straight away and the row slides out, like ticking off the grocery list.
 async function checkinSheet(){
   if(!KITCHEN)return;
   const items=(await db.pantryItems.toArray()).sort((a,b)=>a.name.localeCompare(b.name));
@@ -316,10 +328,10 @@ async function checkinSheet(){
 async function stepsSheet(r,steps){
   await loadEngine();
   const key=(i,k)=>`${r.id}:${i}:${k}`;
-  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="note">${steps.length} step${steps.length===1?'':'s'} · tap the circle when one is done</div>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14)}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
+  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="note">${steps.length} step${steps.length===1?'':'s'} · tap the circle when one is done</div>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
   const upd=()=>{if(!document.body.contains(sh.el)){off();return}
     sh.el.querySelectorAll('.tm').forEach(b=>{const t=timers.find(b.dataset.tk);b.classList.toggle('run',!!t);
-      b.innerHTML=ic('clock',14)+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
+      b.innerHTML=ic('clock',14,'bi')+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
   const off=timers.onTick(upd);upd();
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cl')return sh.close();
@@ -335,8 +347,8 @@ function drawTimers(){
   for(const t of list){
     let c=have.get(t.id);
     if(!c){c=document.createElement('div');c.className='tchip';c.dataset.id=t.id;
-      c.innerHTML=ic('clock',14)+'<span></span><button aria-label="Stop timer">✕</button>';c.querySelector('button').dataset.stop=t.id;tb.append(c)}
-    const sp=c.querySelector('span'),txt=`${t.label} · ${fmtTime(timers.left(t))}`;
+      c.innerHTML=ic('clock',14)+'<span class="tl"></span><button aria-label="Stop timer">✕</button>';c.querySelector('button').dataset.stop=t.id;tb.append(c)}
+    const sp=c.querySelector('.tl'),txt=`${t.label} · ${fmtTime(timers.left(t))}`;
     if(sp.textContent!==txt)sp.textContent=txt;
   }
 }
@@ -355,7 +367,7 @@ async function mealSheet(id){
   <div class="s" style="color:var(--mute);font-size:.88rem;margin-bottom:1rem">${r.ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${esc(i.name)}`).join(' · ')} — ${kcal(r)} kcal total · ${Math.round(kcal(r)/(r.servings||1))} per serving</div>
   ${r.source_url?`<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(r.source_url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(r.source_title||new URL(r.source_url).hostname.replace('www.',''))}</a></div>`:''}
   <details class="fold" style="margin-bottom:.8rem"><summary>Steps <span class="s" style="font-weight:500">${steps0.length||'none yet'}</span></summary><textarea id="stx" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea></details>
-  <div class="f"><button id="sv">Save changes</button>${p.logged?'':'<button class="g" id="eat">I ate this</button>'}</div>${steps0.length?`<button class="g" id="cook" style="width:100%;margin-top:.5rem">${ib('clock','Steps and timers')}</button>`:''}<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button><button class="r" id="dm" style="width:100%">Delete meal from all plans and saved meals</button>`);
+  <div class="f"><button id="sv">Save changes</button>${p.logged?'':'<button class="g" id="eat">I ate this</button>'}</div>${steps0.length?`<button class="g" id="cook" style="width:100%;margin-top:.5rem">Steps and timers</button>`:''}<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button><button class="r" id="dm" style="width:100%">Delete meal from all plans and saved meals</button>`);
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cook')stepsSheet(r,steps0);
     if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render();syncSoon()}
@@ -386,7 +398,7 @@ async function renderPantry(){
   };
   m.innerHTML=(due?`<div class="nudge"><span class="nem">${ic('basket',22)}</span><div class="t"><b>Pantry check</b><div class="s">${last===null?'Not done yet':`Last checked ${last} day${last===1?'':'s'} ago`}.</div></div><button id="ck">Start</button></div>`:'')
    +(soon.length?`<div class="nudge"><span class="nem">${ic('clock',22)}</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0,3).map(i=>esc(i.name)).join(', ')}${soon.length>3?'…':''}</div></div><button id="uc">Cook</button></div>`:'')
-   +`<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">${ib('receipt','Scan receipt')}</button><button class="cp" id="blk">${ib('edit','Bulk add')}</button>${soon.length?`<button class="cp${soonOnly?' on':''}" id="sof">${ib('clock',`Use soon (${soon.length})`)}</button>`:''}</div>`
+   +`<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">Scan receipt</button><button class="cp" id="blk">Bulk add</button>${soon.length?`<button class="cp${soonOnly?' on':''}" id="sof">Use soon (${soon.length})</button>`:''}</div>`
    +(list.length?list.map(row).join(''):empty('basket','Pantry is empty','Add items, scan a receipt, or check things off your grocery list.'))
    +'<button class="fab" data-new aria-label="Add item">+</button>';
   m.onclick=async e=>{
@@ -418,7 +430,7 @@ async function useSheet(){
     if(b.dataset.idea){sh.close();sel=today();addSheet(slot,b.dataset.idea)}};
 }
 function bulkSheet(scan){
-  const SC=ib('receipt','Scan receipt photo');
+  const SC='Scan receipt photo';
   const sh=sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
   const body=sh.q('.sb'),main=body.innerHTML;let rows=[];
   const draw=()=>{body.innerHTML=`<h3>Check items</h3><div class="note">${rows.length} item${rows.length===1?'':'s'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r,k)=>`<div class="row rvr"><div class="t"><input class="ni${r.warn?' warnb':''}" data-k="${k}" value="${esc(r.name)}" aria-label="Name">${r.warn?`<div class="sus">${r.unread?'Couldn’t read this line. Check the photo and type the name.':'Not sure about this one. Check it or remove it.'}</div>`:''}${r.snap&&(r.warn||r.show)?`<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show?'Hide receipt line':'Show receipt line'}</button>`:''}${r.show&&r.img?`<img class="snip" src="${r.img}" alt="Receipt line">`:''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('',r.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===r.loc?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
@@ -642,7 +654,7 @@ function welcome(){
       list:['cart','Shopping list','Add what you need and tick it off as you shop. Prepd reminds you when it’s grocery day.']};
     const page=(k,f)=>`<div class="wslide" data-for="${f}"><div class="big">${ic(P[k][0],48)}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
     const el=document.createElement('div');el.className='wel';
-    el.innerHTML=`${standalone()?'':`<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">${ib('phone','Install')}</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
+    el.innerHTML=`${standalone()?'':`<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">Install</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
     <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan','all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this later in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">${ic('basket',24)}</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe search and an automatic grocery list.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">${ic('edit',24)}</span><div class="t"><b>Simple planner</b><div class="s">A meal plan and a shopping list, nothing else.</div></div></button></div></div>${page('kitchen','full')}${page('cook','full')}${page('list','simple')}${acct?`<div class="wslide" data-for="all"><div class="big">${ic('cloud',48)}</div><h2>Save your data</h2><p>Make an account to back up your data and use Prepd on other devices. Or skip it and stay on this device.</p></div>`:''}</div></div>
     <div class="dots" id="wd"></div>
     <label class="tog" id="wshare" style="display:none"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
