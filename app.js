@@ -1,3 +1,4 @@
+import './menu.js';
 import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,importUserData,scheduleAutoBackup} from './db.js';
 import {parseIngredients,reprice} from './ingredientParser.js';
 import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
@@ -27,6 +28,7 @@ const $=(s,r=document)=>r.querySelector(s),m=$('#m');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const empty=(i,t,s='')=>`<div class="empty"><span class="ei">${ic(i,32)}</span><b>${t}</b>${s}</div>`;
 const SLOTS=[['breakfast','Breakfast','--b','sun'],['lunch','Lunch','--l','plate'],['dinner','Dinner','--d','moon']];
+const CUIS=[['indian','Indian'],['american','American'],['eastasian','East Asian'],['seasian','Southeast Asian'],['mideast','Middle Eastern'],['latin','Latin American'],['african','African'],['europe','European']];
 const iso=d=>d.toLocaleDateString('sv');
 const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
 const fmt=(s,o)=>new Date(s+'T12:00').toLocaleDateString('en',o);
@@ -44,7 +46,6 @@ const spring=(x,v,to,set,tok,r=.38,z=1)=>new Promise(res=>{
     const dt=Math.min(.032,(t-t0)/1000);t0=t;v+=(-k*(x-to)-c*v)*dt;x+=v*dt;set(x);
     if(Math.abs(x-to)<.002&&Math.abs(v)<.02){set(to);res()}else requestAnimationFrame(f)};
   requestAnimationFrame(f)});
-const rub=(o,d)=>{const a=Math.abs(o);return Math.sign(o)*(a*d*.55)/(d+.55*a)};
 function swipeStrip(wk,onShift,init,onNear){
   const ds=[...wk.querySelectorAll('.d')];if(!ds.length)return;
   const C=(ds.length-1)/2;
@@ -217,25 +218,37 @@ async function plan(slot,recipeId,portions=1){
   render();
   syncSoon().then(r=>{if(r&&r.changed&&r.length)toast(`${r.length} item${r.length>1?'s':''} added to your grocery list`)});
 }
-// Surprise me: a random meal with its ingredients and steps. In full kitchen mode plan() also puts missing ingredients on the grocery list.
+const cuisines=async()=>{const v=(await db.appSettings.get('cuisines'))?.value;return Array.isArray(v)?v:CUIS.map(c=>c[0])};
 async function surprise(slot,b,sh){
-  const er=sh.q('#er'),label=b.textContent;er.textContent='';busy(b,1,'Finding a meal…');
-  try{
-    const f=await randomMeal(slot);
-    await loadEngine();
-    const items=[];
-    for(const line of f.lines){try{items.push(...await parseIngredients(line))}catch{}}
-    if(!items.length)throw new Error('Couldn’t read that recipe. Try again.');
-    const ingredients=items.map(({orig,suspect,learned,unknown,alts,review,...i})=>i);
-    const id=await db.recipes.add({name:f.title,text:ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'),ingredients,sourceUrl:f.url,servings:f.yield,steps:f.steps,surprise:true});
-    sh.close();plan(slot,id,1);
-  }catch(x){er.textContent=x.message||'Couldn’t find a surprise. Try again.';busy(b,0,label)}
+  const body=sh.q('.sb'),html=body.innerHTML,click=sh.el.onclick,lab=b.textContent,er=sh.q('#er');
+  er.textContent='';busy(b,1,'Finding a meal…');
+  let f;
+  try{f=await randomMeal(slot,await cuisines())}catch(x){er.textContent=x.message;busy(b,0,lab);return}
+  const draw=()=>{body.innerHTML=`<h3>${esc(f.title)}</h3><div class="note">${f.url?`From <a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(new URL(f.url).hostname.replace('www.',''))}</a> · `:''}${f.lines.length} ingredients · ${f.steps.length} steps</div><ul style="margin:.2rem 0 .9rem;padding-left:1.2rem;line-height:1.5">${f.lines.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="err" id="er"></div><button id="yes" style="width:100%">Add it</button><button class="g" id="again" style="width:100%;margin-top:.5rem">Show me another</button><button class="r" id="bk" style="width:100%">Back</button>`};
+  draw();
+  sh.el.onclick=async e=>{
+    const x=e.target.closest('button');if(!x)return;const er2=sh.q('#er');
+    if(x.id==='bk'){body.innerHTML=html;sh.el.onclick=click;return}
+    if(x.id==='again'){busy(x,1,'Finding another…');try{f=await randomMeal(slot,await cuisines());draw()}catch(y){er2.textContent=y.message;busy(x,0,'Show me another')}return}
+    if(x.id==='yes'){
+      busy(x,1,'Adding…');
+      try{
+        await loadEngine();
+        const items=[];
+        for(const line of f.lines){try{items.push(...await parseIngredients(line))}catch{}}
+        if(!items.length)throw new Error('Couldn’t read that recipe. Try another.');
+        const ingredients=items.map(({orig,suspect,learned,unknown,alts,review,...i})=>i);
+        const id=await db.recipes.add({name:f.title,text:ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'),ingredients,sourceUrl:f.url,servings:f.yield,steps:f.steps,surprise:true});
+        sh.close();plan(slot,id,1);
+      }catch(y){er2.textContent=y.message||'Couldn’t add that. Try another.';busy(x,0,'Add it')}
+    }
+  };
 }
 async function basicAddSheet(slot){
   const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),seen=new Set(),recent=[];
   for(const r of (await db.recipes.toArray()).reverse()){const k=r.name.trim().toLowerCase();if(!seen.has(k)){seen.add(k);recent.push(r)}if(recent.length>=8)break}
   const sh=sheet(`<h3>Add ${label}</h3><input id="nm" placeholder="What are you having?" autocomplete="off"><div class="err" id="er"></div><button id="go" style="width:100%">Add</button><button class="g" id="sur" style="width:100%;margin-top:.5rem">Surprise me</button>${recent.length?`<h4>Recent meals</h4><div class="chips">${recent.map(r=>`<button class="cp" data-r="${r.id}">${esc(r.name)}</button>`).join('')}</div>`:''}`);
-  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#go').click()};
+  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#go')?.click()};
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.dataset.r){sh.close();plan(slot,+b.dataset.r,1);return}
@@ -537,10 +550,11 @@ function packSheet(name){
   };
 }
 let packsOpen=false;
-const pkRow=n=>`<div class="acct"><div class="av">${ic('key',22)}</div><div class="t"><b>${n>0?'Passkey set up':'Passkey'}</b><div class="s">${n>0?'Sign in or reset your password with it.':'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="${n>0?'pkrm':'pkadd'}">${n>0?'Remove':'Set up'}</button></div>`;
+const pkRow=l=>`<div class="acct"><div class="av">${ic('key',22)}</div><div class="t"><b>Passkeys</b><div class="s">${l.length?'Sign in or reset your password with any of them.':'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="pkadd">${l.length?'Add another':'Set up'}</button></div>${l.map(p=>`<div class="row"><div class="t"><b>${esc(p.label)}</b><div class="s">Added ${new Date(p.at).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'})}</div></div><button class="r" data-pkid="${esc(p.id)}">Remove</button></div>`).join('')}`;
+const pkRefresh=async()=>{const el=$('#pkrow');if(el)el.innerHTML=pkRow(await pk.status())};
 async function renderSettings(){
   head('Settings',KITCHEN?'Account, pack sizes and staples':'Account and reminders');
-  const [rs,pi,gl,sv2,sh0]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray(),db.groceryList.toArray(),db.appSettings.get('staples'),shareOn()]);
+  const [rs,pi,gl,sv2,sh0,cu]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray(),db.groceryList.toArray(),db.appSettings.get('staples'),shareOn(),cuisines()]);
   const staples=sv2?.value||[],seen=new Map();
   for(const i of [...rs.flatMap(r=>r.ingredients),...pi,...gl]){const n=(i.name||'').toLowerCase();if(n&&!seen.has(n))seen.set(n,i.unit||'g')}
   const names=[...seen.keys()].filter(n=>!isStaple({name:n})).sort(),note=t=>`<div style="color:var(--mute);font-size:.88rem;margin:.1rem 0 .6rem">${t}</div>`;
@@ -556,10 +570,11 @@ async function renderSettings(){
      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
     :empty('basket','No ingredients yet','Add a meal and its ingredients show up here.'))+
    `<button class="g" data-p="" style="width:100%;margin:.2rem 0 .8rem">+ Other item</button></details><h4>Always-available staples</h4>${note('Never added to Grocery or taken from the pantry. Separate several with commas.')}<div><span class="chip">water</span><span class="chip">ice</span>${staples.map(x=>`<span class="chip">${esc(x)}<button data-rs="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div><div class="f" style="margin:.4rem 0 1rem"><input id="st" placeholder="e.g. salt, cooking oil" style="margin:0"><button id="addst" style="flex:none">Add</button></div></div></div>
+   <h4>Surprise me cuisines</h4>${note('Surprise me picks from these. None selected means any cuisine.')}<div class="chips" style="margin-bottom:1rem">${CUIS.map(([k,l])=>`<button class="cp${cu.includes(k)?' on':''}" data-cu="${k}">${l}</button>`).join('')}</div>
    <h4>Reminders</h4>${remHtml}
    <h4>Account</h4>${acct}
    <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>`;
-  if(cloud.signedIn()&&pk.supported())pk.status().then(n=>{const e=$('#pkrow');if(e)e.innerHTML=pkRow(n)});
+  if(cloud.signedIn()&&pk.supported())pkRefresh();
   $('#pk').ontoggle=e=>{packsOpen=e.target.open};
   $('#kitchen').onchange=async e=>{
     const on=e.target.checked;await setKitchen(on);
@@ -574,10 +589,11 @@ async function renderSettings(){
     try{on?await push.enable():await push.disable();toast(on?'Reminders on':'Reminders off')}catch(x){e.target.checked=!on;toast(x.message)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='inst')return installSheet();
+    if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);scheduleAutoBackup();b.classList.toggle('on');return}
     if('p'in d)packSheet(d.p);
     if(b.id==='ckn')checkinSheet();
-    if(b.id==='pkadd'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey set up')}catch(x){toast(x.message)}const n=await pk.status();const el=$('#pkrow');if(el)el.innerHTML=pkRow(n)}
-    if(b.id==='pkrm'){busy(b,1,'Removing…');try{await pk.remove();toast('Passkey removed')}catch(x){toast(x.message)}const n=await pk.status();const el=$('#pkrow');if(el)el.innerHTML=pkRow(n)}
+    if(b.id==='pkadd'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey added')}catch(x){toast(x.message)}await pkRefresh()}
+    if(d.pkid&&await confirmDel(b)){busy(b,1,'Removing…');try{await pk.remove(d.pkid);toast('Passkey removed')}catch(x){toast(x.message)}await pkRefresh()}
     if(b.id==='retry'){busy(b,1,'Connecting…');await cloud.init();render()}
     if(b.id==='su')authSheet('signup',{done:()=>render()});
     if(b.id==='si')authSheet('signin');
@@ -589,7 +605,7 @@ async function renderSettings(){
       const gl2=await db.groceryList.toArray();await db.groceryList.bulkDelete(gl2.filter(g=>add.includes(g.name.toLowerCase())).map(g=>g.id));render();syncSoon()}};
 }
 function resetSheet(){
-  const sh=sheet(`<h3>Reset password</h3><div class="note">Confirm with the passkey you set up on your account, then choose a new password.</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><input id="pw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><div class="err" id="er">${pk.supported()?'':'This browser doesn’t support passkeys.'}</div><button id="go" style="width:100%">Continue with passkey</button>`);
+  const sh=sheet(`<h3>Reset password</h3><div class="note">Confirm with a passkey you set up on your account, then choose a new password.</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><input id="pw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><div class="err" id="er">${pk.supported()?'':'This browser doesn’t support passkeys.'}</div><button id="go" style="width:100%">Continue with passkey</button>`);
   sh.el.onclick=async e=>{
     if(e.target.id!=='go')return;
     const b=e.target,u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
@@ -608,7 +624,6 @@ function authSheet(mode='signup',opts={}){
   const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
   const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
   const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
-  // Runs after any successful sign-up or sign-in (password or passkey).
   const complete=async()=>{
     if(md==='signup'){await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
     else{
