@@ -1,4 +1,5 @@
-import {regionPlan} from './sources.js';
+import {regionPlan,REGIONS} from './sources.js';
+import {loadEngine} from './engine.js';
 const PROXIES=['/api/fetch?url=','https://api.allorigins.win/raw?url='];
 const MDB='https://www.themealdb.com/api/json/v1/1/';
 async function tryFetch(u,ms){
@@ -16,6 +17,8 @@ async function get(url,ms=5000){
 }
 const dom=h=>new DOMParser().parseFromString(h,'text/html');
 const clean=s=>dom(String(s)).documentElement.textContent.replace(/\s+/g,' ').trim();
+const tidy=async s=>{try{const E=await loadEngine();return E.stripPreface?E.stripPreface(s):s}catch{return s}};
+const shuf=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
 const STOP=new Set(['recipe','recipes','with','and','the','style','easy','how','to','make','in']);
 export const words=t=>String(t).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));
 export const fold=w=>w.toLowerCase().replace(/([bdgkjp])h/g,'$1').replace(/([aeiou])h(?=[^aeiou]|$)/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1').replace(/[aeiouy]+$/,'');
@@ -72,12 +75,12 @@ function extract(html){
       const y=parseInt([].concat(n.recipeYield||[]).join(' ').match(/\d+/)?.[0]);
       const steps=flat(n.recipeInstructions).flatMap(s=>String(s).split(/\n+/)).map(clean)
         .map(s=>s.replace(/^(?:step\s*)?\d{1,2}\s*[.):\-–]\s*/i,'')).filter(s=>s.length>2);
-      return {title:clean(n.name||''),yield:y>0?y:4,lines,steps};
+      const meta=[].concat(n.recipeCategory||[],n.keywords||[]).join(' ').toLowerCase();
+      return {title:clean(n.name||''),yield:y>0?y:4,lines,steps,meta};
     }
   }
   return null;
 }
-// One TheMealDB meal -> the same shape the site reader returns.
 function fromMeal(m){
   const lines=[];for(let i=1;i<=20;i++){const n=(m['strIngredient'+i]||'').trim();if(n)lines.push(`${(m['strMeasure'+i]||'').trim()} ${n}`.trim())}
   const steps=String(m.strInstructions||'').split(/\r?\n+/).map(s=>s.replace(/^(?:step\s*)?\d{1,2}\s*[.):\-–]\s*/i,'').trim()).filter(s=>s.length>2&&!/^step\s*\d+$/i.test(s));
@@ -87,28 +90,75 @@ async function mdb(path,ms=6000){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
   try{return await(await fetch(MDB+path,{signal:c.signal})).json()}finally{clearTimeout(t)}
 }
-// Exact recipe by TheMealDB id (used by the "use these soon" ideas).
 export async function mealById(id){
-  try{const m=(await mdb('lookup.php?i='+encodeURIComponent(id))).meals?.[0],r=m&&fromMeal(m);if(r)return r}catch{}
+  try{const m=(await mdb('lookup.php?i='+encodeURIComponent(id))).meals?.[0],r=m&&fromMeal(m);if(r){r.steps=await tidy(r.steps);return r}}catch{}
   throw new Error('Couldn’t load that recipe.');
 }
-// A random meal for "Surprise me". Breakfast slot draws from the Breakfast category; other slots skip desserts.
-export async function randomMeal(slot){
+const MQ={breakfast:['breakfast','brunch'],lunch:['lunch','salad','bowl'],dinner:['dinner','main course']};
+const TB=/\b(desserts?|cakes?|cupcakes?|cookies?|brownies?|ice cream|cocktails?|smoothies?|lemonade|puddings?|muffins?|fudge|jam|chutney|pickles?|dips?|cheesecake|candy|halwa|kheer|laddu|ladoo|payasam|drinks?|beverages?)\b/;
+const NOTMEAL=/\b(snacks?|appetizers?|starters?|sauces?|condiments?|sides?|side dish)\b/;
+const BF=/\b(breakfast|brunch|pancakes?|waffles?|omelet+e?s?|frittata|oatmeal|porridge|granola|toast|paratha|poha|upma|idli|dosa|cheela|chilla|crepes?|scrambled?|shakshuka|hash|congee|bhurji|uttapam|muesli|bagels?)\b/;
+const fits=(slot,t,c)=>{
+  t=String(t).toLowerCase();c=String(c).toLowerCase();
+  if(TB.test(t)||/\b(desserts?|drinks?|beverages?|cocktails?)\b/.test(c))return false;
+  if(slot==='breakfast')return /\b(breakfast|brunch)\b/.test(c)||BF.test(t);
+  if(/\b(lunch|dinner|mains?|entree|supper)\b/.test(c))return true;
+  return !NOTMEAL.test(c)&&!/\b(breakfast|brunch)\b/.test(c)&&!BF.test(t);
+};
+const AREAS={indian:['Indian'],american:['American','Canadian'],eastasian:['Chinese','Japanese'],seasian:['Thai','Vietnamese','Malaysian','Filipino'],mideast:['Moroccan','Egyptian','Turkish','Tunisian'],latin:['Mexican'],african:['Kenyan','Egyptian','Tunisian','Moroccan'],europe:['Italian','French','Greek','Spanish','British','Polish','Portuguese','Dutch','Irish','Russian']};
+const seen=new Set();
+async function fromSite(d,slot){
+  const q=encodeURIComponent(MQ[slot][Math.floor(Math.random()*MQ[slot].length)]);
+  let posts;
+  for(const p of [1+Math.floor(Math.random()*3),1]){
+    try{posts=JSON.parse(await get(`https://${d}/wp-json/wp/v2/posts?search=${q}&per_page=20&page=${p}&_fields=link,title`));if(posts.length)break}catch{}
+  }
+  if(!posts?.length)throw 0;
+  const c=shuf(posts).filter(p=>!seen.has(p.link)).slice(0,4);
+  if(!c.length)throw 0;
+  return Promise.any(c.map(async p=>{
+    const x=extract(await get(p.link));
+    if(!x||!fits(slot,x.title||clean(p.title?.rendered||''),x.meta))throw 0;
+    return {...x,url:p.link};
+  }));
+}
+const mealOk=(slot,m)=>slot==='breakfast'?m.strCategory==='Breakfast':!/^(Dessert|Breakfast|Starter|Side)$/i.test(m.strCategory||'')&&!TB.test(String(m.strMeal).toLowerCase());
+async function mealCuisine(slot,keys){
+  if(slot==='breakfast')return null;
+  const areas=shuf(keys.flatMap(k=>AREAS[k]||[])).slice(0,3);
+  for(const a of areas){
+    try{
+      const l=shuf((await mdb('filter.php?a='+a)).meals||[]).slice(0,4);
+      for(const p of l){
+        const m=(await mdb('lookup.php?i='+p.idMeal)).meals?.[0],r=m&&mealOk(slot,m)&&!seen.has(p.idMeal)&&fromMeal(m);
+        if(r)return r;
+      }
+    }catch{}
+  }
+  return null;
+}
+async function mealAny(slot){
   try{
     if(slot==='breakfast'){
-      const l=(await mdb('filter.php?c=Breakfast')).meals||[];
-      for(let i=0;i<3&&l.length;i++){
-        const p=l.splice(Math.floor(Math.random()*l.length),1)[0];
-        try{return await mealById(p.idMeal)}catch{}
-      }
+      const l=shuf((await mdb('filter.php?c=Breakfast')).meals||[]).slice(0,6);
+      for(const p of l){const m=(await mdb('lookup.php?i='+p.idMeal)).meals?.[0],r=m&&fromMeal(m);if(r)return r}
     }
-    for(let i=0;i<6;i++){
-      const m=(await mdb('random.php')).meals?.[0];
-      if(!m||/dessert/i.test(m.strCategory||''))continue;
-      const r=fromMeal(m);if(r)return r;
+    for(let i=0;i<8;i++){
+      const m=(await mdb('random.php')).meals?.[0],r=m&&mealOk(slot,m)&&fromMeal(m);
+      if(r)return r;
     }
   }catch{}
-  throw new Error('Couldn’t find a surprise. Check your connection and try again.');
+  return null;
+}
+export async function randomMeal(slot,cuis){
+  const keys=(cuis&&cuis.length?cuis:Object.keys(REGIONS)).filter(k=>REGIONS[k]);
+  const sites=shuf(keys).slice(0,2).flatMap(k=>shuf(REGIONS[k]).slice(0,4));
+  let r=null;
+  try{r=await Promise.race([Promise.any(sites.map(d=>fromSite(d,slot))),new Promise((_,j)=>setTimeout(j,14000))])}catch{}
+  r=r||await mealCuisine(slot,keys)||await mealAny(slot);
+  if(!r)throw new Error('Couldn’t find a meal. Check your connection and try again.');
+  r.steps=await tidy(r.steps);seen.add(r.url);
+  return r;
 }
 async function mealDb(name,qs){
   for(const q of qs){try{
@@ -147,5 +197,6 @@ export async function findRecipe(name,onStatus=()=>{}){
   }
   r=r||await Promise.race([backup,new Promise(res=>setTimeout(()=>res(null),600))]);
   if(!r)throw new Error('No recipe found for that name.');
+  r.steps=await tidy(r.steps);
   return r;
 }
