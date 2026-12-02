@@ -1,4 +1,3 @@
-// Passkey registration, sign-in and password reset. A stored passkey proves who you are; the server then signs you in or sets the new password.
 const crypto=require('crypto');
 const hits=new Map();
 module.exports=async(req,res)=>{
@@ -36,17 +35,19 @@ module.exports=async(req,res)=>{
     const sw=await import('@simplewebauthn/server'),enc=encodeURIComponent;
     if(b.a==='status'){
       const u=await me();if(!u)return res.status(401).json({error:'Sign in first.'});
-      const rows=await rest(`passkeys?select=credential_id&user_id=eq.${u.id}`);
-      return res.status(200).json({count:rows.length});
+      const rows=await rest(`passkeys?select=credential_id,label,created_at&user_id=eq.${u.id}&order=created_at.asc`);
+      return res.status(200).json({list:rows.map(r=>({id:r.credential_id,label:r.label||'Passkey',at:r.created_at}))});
     }
     if(b.a==='remove'){
       const u=await me();if(!u)return res.status(401).json({error:'Sign in first.'});
-      await rest(`passkeys?user_id=eq.${u.id}`,{method:'DELETE'});
+      if(!b.id)return res.status(400).json({error:'Bad request'});
+      await rest(`passkeys?user_id=eq.${u.id}&credential_id=eq.${enc(String(b.id))}`,{method:'DELETE'});
       return res.status(200).json({ok:true});
     }
     if(b.a==='reg-options'){
       const u=await me();if(!u)return res.status(401).json({error:'Sign in first.'});
       const ex=await rest(`passkeys?select=credential_id,transports&user_id=eq.${u.id}`);
+      if(ex.length>=10)return res.status(400).json({error:'You already have 10 passkeys. Remove one first.'});
       const o=await sw.generateRegistrationOptions({rpName:'Prepd',rpID,userName:u.name,userID:new TextEncoder().encode(u.id),attestationType:'none',
         excludeCredentials:ex.map(c=>({id:c.credential_id,transports:c.transports||undefined})),
         authenticatorSelection:{residentKey:'preferred',userVerification:'required'}});
@@ -58,7 +59,7 @@ module.exports=async(req,res)=>{
       const v=await sw.verifyRegistrationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true});
       if(!v.verified)return res.status(400).json({error:'Couldn’t verify the passkey.'});
       const c=v.registrationInfo.credential;
-      await rest('passkeys',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({credential_id:c.id,user_id:u.id,username:u.name,public_key:Buffer.from(c.publicKey).toString('base64'),counter:c.counter||0,transports:c.transports||b.response?.response?.transports||[]})});
+      await rest('passkeys',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({credential_id:c.id,user_id:u.id,username:u.name,label:String(b.label||'').replace(/[<>]/g,'').slice(0,40)||null,public_key:Buffer.from(c.publicKey).toString('base64'),counter:c.counter||0,transports:c.transports||b.response?.response?.transports||[]})});
       return res.status(200).json({ok:true});
     }
     if(b.a==='login-options'){
