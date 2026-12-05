@@ -1,3 +1,4 @@
+// inventoryEngine.js
 import {db,today} from './db.js';
 import {engine} from './engine.js';
 import {stamp,diffD} from './shelf.js';
@@ -119,15 +120,15 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   }
   shortages.changed=false;
   if(addToGrocery){
-    const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&!g.basic&&(!g.listId||g.listId==='main')),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
+    const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&g.auto&&(!g.listId||g.listId==='main')),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
     for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}
     for(const s of shortages){
       const k=nk(s.name);keep.add(k);
       const row={name:s.name,qty:s.qty,unit:s.unit,pkg:s.pkg||null,packs:s.packs,auto:true,food:true},ex=byName.get(k);
       if(!ex)adds.push({...row,checked:0});
-      else if(ex.qty!==row.qty||ex.unit!==row.unit||ex.packs!==row.packs||!ex.auto||ex.food!==true||JSON.stringify(ex.pkg)!==JSON.stringify(row.pkg))puts.push({...ex,...row});
+      else if(ex.qty!==row.qty||ex.unit!==row.unit||ex.packs!==row.packs||ex.name!==row.name||JSON.stringify(ex.pkg)!==JSON.stringify(row.pkg))puts.push({...ex,...row});
     }
-    for(const [k,g] of byName)if(g.auto&&!keep.has(k))dels.push(g.id);
+    for(const [k,g] of byName)if(!keep.has(k))dels.push(g.id);
     if(adds.length||puts.length||dels.length){
       await db.transaction('rw',db.groceryList,async()=>{
         if(dels.length)await db.groceryList.bulkDelete(dels);
