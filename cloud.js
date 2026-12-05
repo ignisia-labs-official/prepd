@@ -1,7 +1,6 @@
-// Supabase backend: username + password accounts, automatic backup/sync across devices, shared recipes and unit data.
+// cloud.js
 import * as cfg from './config.js';
-import {normalize,mergePayloads,canon} from './sync.js';
-import {mergeUserData,exportUserData,clearUserData} from './db.js';
+import {normalize,mergePayloads,canon,mergeUserData,snapshotUserData,clearUserData} from './db.js';
 export const enabled=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY);
 const domain=()=>cfg.AUTH_EMAIL_DOMAIN||'prepd.app';
 const mail=u=>`${String(u).trim().toLowerCase()}@${domain()}`;
@@ -29,8 +28,6 @@ async function loadUser(u,name){
   let uname=name||u.user_metadata?.username||'';
   if(!uname){const r=await sb.rpc('register_account',{p_username:u.email.split('@')[0]});if(!r.error)uname=r.data}
   user={id:u.id,username:uname||u.email.split('@')[0]};
-  // A different account on this device starts from its own data instead of
-  // carrying the previous account's pantry and plans into it.
   const prev=localStorage.getItem('prepd_owner');
   if(prev&&prev!==user.username)await clearUserData();
   try{localStorage.setItem('prepd_username',user.username);localStorage.setItem('prepd_owner',user.username)}catch{}
@@ -62,7 +59,7 @@ export async function signUp(name,password){
   if(await usernameFree(u)===false)throw new Error('That username is taken. Try another.');
   const {data,error}=await sb.auth.signUp({email:mail(u),password,options:{data:{username:u}}});
   if(error)throw new Error(authMsg(error));
-  if(!data.session){throw new Error('Sign-up needs “Confirm email” switched off in Supabase (Authentication → Sign In / Providers → Email).')}
+  if(!data.session)throw new Error('Sign-up needs “Confirm email” switched off in Supabase (Authentication → Sign In / Providers → Email).');
   const r=await sb.rpc('register_account',{p_username:u});
   if(r.error){await sb.auth.signOut({scope:'local'});throw new Error(/taken/i.test(r.error.message)?'That username is taken. Try another.':hint(r.error))}
   await loadUser(data.user,r.data);return user.username;
@@ -74,7 +71,6 @@ export async function signIn(name,password){
   if(error)throw new Error(authMsg(error));
   await loadUser(data.user);return user.username;
 }
-// Finishes a passkey sign-in: trades the one-time token from /api/passkey for a session.
 export async function signInWithHash(hash){
   await init();if(!sb)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
   const {data,error}=await sb.auth.verifyOtp({token_hash:hash,type:'email'});
@@ -101,38 +97,41 @@ export async function deleteAccount(password,deleteShared){
   if(error)throw new Error(hint(error));
   await signOut();
 }
-export async function push(json,base){
-  if(!user)return false;
-  let local;try{local=JSON.parse(json)}catch{return false}
-  if(local?.app!=='SmartKitchen')return false;
-  // Never replace the cloud copy wholesale. Merge with it first so a stale or
-  // half-loaded device (or an older app version) cannot drop rows another
-  // device saved. Deletions only travel as tombstones.
-  const remote=base!==undefined?base:await pull();
-  const data=remote?.data?mergePayloads(remote.data,local):normalize(local);
-  const ts=new Date().toISOString();
-  const {error}=await sb.from('user_data').upsert({user_id:user.id,data,updated_at:ts});
-  if(error){console.warn('push',error);return false}
-  try{localStorage.removeItem('prepd_dirty')}catch{}
-  return true;
-}
 export async function pull(){
   if(!user)return null;
   const {data,error}=await sb.from('user_data').select('data,updated_at').eq('user_id',user.id).maybeSingle();
-  if(error){console.warn('pull',error);return null}
+  if(error){console.warn('pull',error);return false}
   return data;
 }
-
-// One sync step: pull, merge, then push only what the cloud is missing. The
-// merge is a union, so a stale or half-loaded device can never delete plans or
-// list items saved elsewhere. Returns the same states app.js already handles.
+export async function push(input,base){
+  if(!user)return false;
+  let local=input;
+  if(typeof input==='string')try{local=JSON.parse(input)}catch{return false}
+  if(local?.app!=='SmartKitchen')return false;
+  for(let n=0;n<4;n++){
+    const r=n||base===undefined?await pull():base;
+    if(r===false)return false;
+    const data=r?.data?mergePayloads(r.data,local):normalize(local),ts=new Date().toISOString();
+    if(!r){
+      const {error}=await sb.from('user_data').insert({user_id:user.id,data,updated_at:ts});
+      if(error){if(error.code==='23505')continue;console.warn('push',error);return false}
+    }else{
+      const {data:u,error}=await sb.from('user_data').update({data,updated_at:ts}).eq('user_id',user.id).eq('updated_at',r.updated_at).select('user_id');
+      if(error){console.warn('push',error);return false}
+      if(!u?.length)continue;
+    }
+    try{localStorage.removeItem('prepd_dirty')}catch{}
+    return true;
+  }
+  return false;
+}
 export async function pullIfNewer(){
   if(!user)return 'off';
   const r=await pull();
+  if(r===false)return 'err';
   if(!r?.data)return 'dirty';
-  const changed=await mergeUserData(r.data);
-  const local=await exportUserData();
-  if(canon(JSON.parse(local))!==canon(r.data)&&!await push(local,r))return 'err';
+  const changed=await mergeUserData(r.data),local=await snapshotUserData();
+  if(canon(local)!==canon(normalize(r.data))&&!await push(local,r))return 'err';
   return changed?'pulled':'same';
 }
 export async function shareRecipe(name,ingredients,servings,sourceUrl,steps=[]){
