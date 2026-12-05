@@ -1,4 +1,4 @@
-const O='[meek Singh],E='[oprepd.official@gmail.com],J='[lberta, Canada';
+const E='goprepd.official@gmail.com',J='Alberta, Canada';
 const L=k=>`<a href="#" data-lg="${k}" style="color:var(--acc)">${k==='cookies'?'Cookie Policy':k==='terms'?'Terms':'Privacy Policy'}</a>`;
 export const LEGAL={date:'December 5, 2026',
 privacy:{t:'Privacy Policy',h:`<h4>Who we are</h4><p>Prepd is a meal planning, pantry and grocery app. Contact: ${E}.</p>
