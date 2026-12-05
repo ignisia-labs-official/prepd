@@ -1,7 +1,8 @@
+// app.js
 import './menu.js';
 import {HELP} from './help.js';
 import {LEGAL} from './legal.js';
-import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,importUserData,scheduleAutoBackup,quietly} from './db.js';
+import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,mergeUserData,scheduleAutoBackup} from './db.js';
 import {parseIngredients,reprice,setDetail,getDetail} from './ingredientParser.js';
 import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
 import * as cloud from './cloud.js';
@@ -188,11 +189,28 @@ function ghAdd(name,qty,unit,note){
   if(GH.length>200)GH.length=200;
   saveSet('gHist',GH);scheduleAutoBackup();
 }
-const gSug=q=>{q=lk(q);return q?GH.filter(x=>lk(x.name).includes(q)&&lk(x.name)!==q).sort((a,b)=>(lk(b.name).startsWith(q)-lk(a.name).startsWith(q))||(b.n||0)-(a.n||0)).slice(0,6):[]};
+const gSug=(q,ok)=>q?GH.filter(x=>{const k=lk(x.name);return k.includes(q)&&ok(k)}).sort((a,b)=>(lk(b.name).startsWith(q)-lk(a.name).startsWith(q))||(b.n||0)-(a.n||0)).slice(0,6):[];
 function gAuto(sh){
-  const draw=()=>{const g=sh.q('#sg');if(g)g.innerHTML=gSug(sh.q('#nm').value).map(x=>`<button class="cp" data-gp="${esc(x.name)}">${esc(x.name)}</button>`).join('')};
+  const open=new Set(),done=new Map();
+  const draw=()=>{
+    const g=sh.q('#sg'),n=sh.q('#nm');if(!g||!n)return;const q=lk(n.value);
+    g.innerHTML=gSug(q,k=>!open.has(k)&&(k!==q||done.has(k))).map(x=>`<button class="cp" data-gp="${esc(x.name)}">${esc(x.name)}${done.has(lk(x.name))?' ↺':''}</button>`).join('');
+  };
+  db.groceryList.toArray().then(rs=>{
+    for(const i of rs){
+      if(lid(i)!==ACTIVE)continue;const k=lk(i.name);
+      if(!i.checked)open.add(k);else{const p=done.get(k);if(!p||(i.doneAt||0)>(p.doneAt||0))done.set(k,i)}
+    }
+    draw();
+  }).catch(()=>{});
   holdMenu(sh.el,'[data-gp]','Remove suggestion',c=>{GH=GH.filter(x=>lk(x.name)!==lk(c.dataset.gp));saveSet('gHist',GH);scheduleAutoBackup();draw()});
-  return draw;
+  const tap=name=>{
+    const k=lk(name),it=done.get(k);if(!it||open.has(k))return false;
+    done.delete(k);open.add(k);
+    db.groceryList.update(it.id,{checked:0,doneAt:null}).then(()=>{sh.close();toast(`${name} moved back onto your list`);render()});
+    return true;
+  };
+  return {draw,tap};
 }
 let HSEEN=new Set();
 async function loadHelp(){HSEEN=new Set((await db.appSettings.get('helpSeen'))?.value||[])}
@@ -230,7 +248,7 @@ async function syncNow(){
   try{
     if(!cloud.enabled||!await cloud.init())return 'off';
     if(!cloud.signedIn())return 'anon';
-    const r=await cloud.pullIfNewer(d=>quietly(()=>importUserData(d)));
+    const r=await cloud.pullIfNewer();
     if(r==='pulled')await loadPrefs();
     else if(r==='dirty')await cloud.push(await exportUserData());
     lastPull=Date.now();return r;
@@ -403,12 +421,12 @@ async function basicMealSheet(id){
 }
 function basicGrocerySheet(){
   const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
-  const dg=gAuto(sh);
-  sh.el.oninput=e=>{if(e.target.id==='nm')dg()};
+  const ga=gAuto(sh);
+  sh.el.oninput=e=>{if(e.target.id==='nm')ga.draw()};
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
   sh.el.onclick=async e=>{
     const gp=e.target.closest('[data-gp]');
-    if(gp){const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.note)sh.q('#nt').value=x.note;dg()}return}
+    if(gp){if(ga.tap(gp.dataset.gp))return;const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.note)sh.q('#nt').value=x.note;ga.draw()}return}
     if(e.target.id!=='sv')return;
     const name=sh.q('#nm').value.trim(),note=sh.q('#nt').value.trim();
     if(!name)return sh.q('#er').textContent='What do you need?';
@@ -625,16 +643,17 @@ function bulkSheet(scan){
   const sh=sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
   const body=sh.q('.sb'),main=body.innerHTML;let rows=[];
   const draw=()=>{body.innerHTML=`<h3>Check items</h3><div class="note">${rows.length} item${rows.length===1?'':'s'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r,k)=>`<div class="row rvr"><div class="t"><input class="ni${r.warn?' warnb':''}" data-k="${k}" value="${esc(r.name)}" aria-label="Name">${r.warn?`<div class="sus">${r.unread?'Couldn’t read this line. Check the photo and type the name.':'Not sure about this one. Check it or remove it.'}</div>`:''}${r.snap&&(r.warn||r.show)?`<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show?'Hide receipt line':'Show receipt line'}</button>`:''}${r.show&&r.img?`<img class="snip" src="${r.img}" alt="Receipt line">`:''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('',r.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===r.loc?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
-  const load=async entries=>{
-    const items=await sv.readEntries(entries);if(!items.length)throw new Error('No items found.');
+  const load=async(entries,strict)=>{
+    const items=await sv.readEntries(entries,strict);if(!items.length)throw new Error(strict?'No food items found on that receipt.':'No items found.');
     rows=items.map(i=>{const s=stamp(i.name);return {name:i.name,qty:i.qty,unit:i.unit,warn:!!(i.suspect||i.unknown||i.low||i.unread),unread:!!i.unread,snap:i.src?.snap,est:s.expiry,loc0:s.loc,...s}});draw();
+    if(items.skipped)toast(`Skipped ${items.skipped} non-food line${items.skipped>1?'s':''}`);
   };
   sh.el.onchange=async e=>{
     const t=e.target,k=+t.dataset.k;
     if(t.id==='rf'){
       const f=t.files[0];if(!f)return;const b=sh.q('#sc'),er=sh.q('#er');er.textContent='';busy(b,1,'Reading…');
-      try{await load((await sv.scan(f,x=>busy(b,1,x))).entries);return}
-      catch(x){busy(b,0,SC);er.textContent='Couldn’t read that photo. Paste the items below instead.'}
+      try{await load((await sv.scan(f,x=>busy(b,1,x))).entries,true);return}
+      catch(x){busy(b,0,SC);er.textContent=x.message==='No food items found on that receipt.'?x.message+' Paste the items below instead.':'Couldn’t read that photo. Paste the items below instead.'}
       t.value='';return}
     const r=rows[k];if(!r)return;
     if(t.classList.contains('ni')){r.name=t.value.trim()||r.name;Object.assign(r,stamp(r.name));r.est=r.expiry;r.loc0=r.loc;r.warn=false;draw()}
@@ -786,7 +805,7 @@ function resetSheet(){
 function authSheet(mode='signup',opts={}){
   let md=mode,pending=null,restored=false;
   const PKL='Sign in with passkey';
-  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}">${md==='signup'?'<label class="tog"><div style="color:var(--mute);font-size:.88rem">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>':''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
+  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}">${md==='signup'?'<label class="tog"><div style="color:var(--mute);font-size:.88rem">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>':''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
   const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
   const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
   const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
@@ -794,8 +813,8 @@ function authSheet(mode='signup',opts={}){
     if(md==='signup'){await saveSet('consent',{v:LEGAL.date,at:Date.now()});await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
     else{
       const r=await cloud.pull();
-      if(r?.data){await importUserData(r.data);localStorage.setItem('prepd_pushed',String(Date.parse(r.updated_at)));restored=true;toast('Welcome back. Data restored')}
-      else await cloud.push(await exportUserData());
+      if(r?.data){await mergeUserData(r.data);restored=true;toast('Welcome back. Data restored')}
+      await cloud.push(await exportUserData());
     }
     await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');
     const fin=()=>{if(opts.done)opts.done(md,restored);else if(restored)setTimeout(()=>location.reload(),500);else render()};
@@ -984,16 +1003,16 @@ async function renderGrocery(){
       if(!KITCHEN)return basicGrocerySheet();
       const known=await loadKnown();
       const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u','g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
-      const dg=gAuto(sh);
+      const ga=gAuto(sh);
       let t;sh.el.oninput=ev=>{
-        if(ev.target.id!=='nm')return;dg();clearTimeout(t);
+        if(ev.target.id!=='nm')return;ga.draw();clearTimeout(t);
         t=setTimeout(()=>{const v=ev.target.value.trim(),fh=sh.q('#fh');if(!fh)return;
           if(!v){fh.textContent='';return}
           const c=classifyFast(v,known);fh.className='uh '+(c.food?'ok':'');
           fh.textContent=c.food?'Food · goes to your pantry when bought':'Looks like a non-food item · stays off your pantry'},150)};
       sh.el.onclick=async ev=>{
         const gp=ev.target.closest('[data-gp]');
-        if(gp){const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.qty>0)sh.q('#q').value=q1(x.qty);if(UNITS.includes(x.unit))sh.q('#u').value=x.unit;sh.q('#nm').dispatchEvent(new Event('input',{bubbles:true}))}return}
+        if(gp){if(ga.tap(gp.dataset.gp))return;const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.qty>0)sh.q('#q').value=q1(x.qty);if(UNITS.includes(x.unit))sh.q('#u').value=x.unit;sh.q('#nm').dispatchEvent(new Event('input',{bubbles:true}))}return}
         if(ev.target.id!=='sv')return;
         const name=sh.q('#nm').value.trim(),qty=+sh.q('#q').value,unit=sh.q('#u').value;
         if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name and an amount greater than 0.';
@@ -1055,7 +1074,7 @@ offline();
   if(KITCHEN)loadEngine().then(()=>{Promise.all([healPantry(),backfill()]).then(r=>r.some(Boolean)&&render());return syncSoon()});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!sheetStack.length){cloud.touchOpen();if(!db.isOpen())db.open().catch(()=>{});safeRender();autoSync()}});
   cloud.init().then(async ok=>{if(!ok)return;cloud.touchOpen();
-    const r=await cloud.pullIfNewer(d=>quietly(()=>importUserData(d)));lastPull=Date.now();
+    const r=await cloud.pullIfNewer();lastPull=Date.now();
     if(r==='pulled'){await loadPrefs();render()}else if(r==='dirty')cloud.push(await exportUserData());
     if(tab==='settings')render()}).catch(()=>{});
   setInterval(autoSync,30000);
