@@ -1,4 +1,4 @@
-import './autocomplete.js'; // grocery list autocomplete behaviour
+// menu.js
 const st=document.createElement('style');
 st.textContent=`.dd{position:relative;display:block;width:100%;padding:.8rem 2.2rem .8rem .9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:none;margin-bottom:.6rem;text-align:left;font-weight:500;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s var(--bounce)}
 .dd span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
