@@ -1,6 +1,17 @@
 import './autocomplete.js'; // grocery list autocomplete behaviour
 const st=document.createElement('style');
-st.textContent=`.dd{position:relative;display:block;width:100%;padding:.8rem 2.2rem .8rem .9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:none;margin-bottom:.6rem;text-align:left;font-weight:500;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s var(--bounce)}\n.dd span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.dd:active{transform:scale(.98);box-shadow:none}\n.dd.open{border-color:var(--acc);box-shadow:0 0 0 3px var(--accT)}\n.dd:after{content:\"\";position:absolute;right:.95rem;top:50%;width:.42rem;height:.42rem;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:translateY(-70%) rotate(45deg);transition:transform .32s var(--bounce)}\n.dd.open:after{transform:translateY(-25%) rotate(225deg)}\n.f>.dd{flex:.7}\n.ddm{position:fixed;z-index:90;background:#fff;border:2px solid var(--line);box-shadow:0 12px 32px rgba(120,20,15,.2);border-radius:1.2rem;padding:.3rem;overflow:auto;opacity:0;transform:scale(.9) translateY(-6px);transition:opacity .12s,transform .14s var(--ease)}\n.ddm.on{opacity:1;transform:none;transition:opacity .15s,transform .34s var(--bounce)}\n.ddo{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;background:none;color:var(--ink);box-shadow:none;border-radius:.8rem;padding:.65rem .8rem;font-weight:500;text-align:left;transition:background .15s,transform .15s var(--bounce)}\n.ddo:active{transform:scale(.97);box-shadow:none}\n.ddo.sel{background:var(--accT);color:var(--acc);font-weight:700}`;
+st.textContent=`.dd{position:relative;display:block;width:100%;padding:.8rem 2.2rem .8rem .9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:none;margin-bottom:.6rem;text-align:left;font-weight:500;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s var(--bounce)}
+.dd span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd:active{transform:scale(.98);box-shadow:none}
+.dd.open{border-color:var(--acc);box-shadow:0 0 0 3px var(--accT)}
+.dd:after{content:"";position:absolute;right:.95rem;top:50%;width:.42rem;height:.42rem;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:translateY(-70%) rotate(45deg);transition:transform .32s var(--bounce)}
+.dd.open:after{transform:translateY(-25%) rotate(225deg)}
+.f>.dd{flex:.7}
+.ddm{position:fixed;z-index:90;background:#fff;border:2px solid var(--line);box-shadow:0 12px 32px rgba(120,20,15,.2);border-radius:1.2rem;padding:.3rem;overflow:auto;opacity:0;transform:scale(.9) translateY(-6px);transition:opacity .12s,transform .14s var(--ease)}
+.ddm.on{opacity:1;transform:none;transition:opacity .15s,transform .34s var(--bounce)}
+.ddo{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;background:none;color:var(--ink);box-shadow:none;border-radius:.8rem;padding:.65rem .8rem;font-weight:500;text-align:left;transition:background .15s,transform .15s var(--bounce)}
+.ddo:active{transform:scale(.97);box-shadow:none}
+.ddo.sel{background:var(--accT);color:var(--acc);font-weight:700}`;
 document.head.append(st);
 const setVal=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
 const CHK='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
