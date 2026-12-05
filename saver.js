@@ -1,8 +1,10 @@
+// saver.js
 import {db,today} from './db.js';
 import {loadEngine} from './engine.js';
 import {nk,toGrams,isStaple} from './inventoryEngine.js';
 import {parseIngredients} from './ingredientParser.js';
 import {detectTimers} from './steps.js';
+import {classifyFast} from './foodcheck.js';
 import {left,status,stamp,SOON,diffD,learnShelf} from './shelf.js';
 export const soonCount=async()=>(await db.pantryItems.toArray()).filter(i=>status(i)!=='ok').length;
 export const counts=async()=>(await db.appSettings.get('saver'))?.value||{used:0,tossed:0};
@@ -43,7 +45,6 @@ export async function recommend(){
   }
   return {soon:items,list:list.sort((a,b)=>b.score-a.score).slice(0,8)};
 }
-// Online ideas for the expiring items. Each carries its TheMealDB id so the exact recipe can be loaded.
 export async function ideas(names){
   const out=[];
   await Promise.all(names.slice(0,3).map(async n=>{
@@ -58,11 +59,11 @@ export async function ideas(names){
   }));
   return out.filter((x,i)=>out.findIndex(y=>y.id===x.id)===i).slice(0,6);
 }
-const SKIP=/\b(total|subtotal|gst\w*|cgst|sgst|igst|vat|tax|change|cash|card|upi|visa|thank|thanks|invoice|bill|receipt|date|mrp|discount|saved|savings|balance|store|phone|tel|www|http\S*|round\w*|amount|qty|rate|price|hsn|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars)\b/i;
+const SKIP=/\b(total|subtotal|gst\w*|gstin|cgst|sgst|igst|vat|tax|change|cash|card|upi|txn|visa|thank|thanks|invoice|bill|receipt|date|mrp|discount|saved|savings|balance|store|phone|tel|www|http\S*|round\w*|amount|qty|rate|price|hsn|fssai|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars|carry\s*bag|pos|terminal|barcode|batch|mfg)\b/i;
 const U={kg:'kg',g:'g',gm:'g',gms:'g',ml:'ml',l:'l',lt:'l',ltr:'l',pcs:'pcs',pc:'pcs',pkt:'pcs',pack:'pcs'};
 export function receiptLine(raw){
   let l=String(raw).toLowerCase().replace(/[₹$€£|]|\brs\.?/g,' ');
-  if(!l.trim()||SKIP.test(l))return null;
+  if(!l.trim()||SKIP.test(l)||(l.match(/[a-z]/g)||[]).length<3)return null;
   l=l.replace(/(?:\s+\d+[.,]\d{2}(?:\s+[a-fh-km-z])?)+\s*$/,' ');
   let n=1,u=null,c=1;
   const m=l.match(/(\d+(?:[.,]\d+)?)\s*(kg|gms?|g|ml|ltr|lt|l|pcs|pc|pkt|pack)\b/);
@@ -75,14 +76,16 @@ export function receiptLine(raw){
   return u?`${+(n*c).toFixed(2)} ${u} ${name}`:`${+c.toFixed(2)} ${name}`;
 }
 export const receiptLines=t=>String(t).split(/\r?\n/).map(receiptLine).filter(Boolean);
-export async function readEntries(entries){
-  await loadEngine();const out=[];
+export async function readEntries(entries,strict){
+  await loadEngine();const out=[];let skipped=0;
   for(const e of entries){
+    if(strict&&!classifyFast(e.line,null).food){skipped++;continue}
     let items=null;try{items=await parseIngredients(e.line)}catch{}
     if(items?.length)out.push(...items.map(i=>({...i,src:e.src,low:e.conf!=null&&e.conf<72})));
+    else if(strict)skipped++;
     else out.push({name:e.line.replace(/^[\d.\s]+/,'').trim()||'item',qty:1,unit:'pcs',unknown:true,unread:true,src:e.src});
   }
-  return out;
+  out.skipped=skipped;return out;
 }
 const prep=f=>new Promise((res,rej)=>{
   const im=new Image(),u=URL.createObjectURL(f);
