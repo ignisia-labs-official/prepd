@@ -1,7 +1,7 @@
 import './menu.js';
 import {HELP} from './help.js';
 import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,importUserData,scheduleAutoBackup,quietly} from './db.js';
-import {parseIngredients,reprice} from './ingredientParser.js';
+import {parseIngredients,reprice,setDetail,getDetail} from './ingredientParser.js';
 import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
 import * as cloud from './cloud.js';
 import {resolveUnits,learn,loadProfiles} from './units.js';
@@ -332,14 +332,12 @@ async function basicAddSheet(slot){
 }
 async function basicMealSheet(id){
   const p=await db.mealPlans.get(id),r=p&&await db.recipes.get(p.recipeId);if(!r)return;
-  const ing=r.surprise?(r.ingredients||[]).map(i=>i.display||`${q1(i.qty)} ${i.unit} ${i.name}`):[],st=r.surprise?(r.steps||[]):[];
-  const info=(ing.length?`<h4>Ingredients</h4><ul style="margin:.2rem 0 .8rem;padding-left:1.2rem;line-height:1.5">${ing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'')
-    +(st.length?`<h4>Steps</h4><ol style="margin:.2rem 0 .8rem;padding-left:1.2rem;line-height:1.5">${st.map(x=>`<li style="margin-bottom:.35rem">${esc(x)}</li>`).join('')}</ol><button class="g" id="cook" style="width:100%;margin-bottom:.6rem">Steps and timers</button>`:'');
-  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><div class="err" id="er"></div>${info}<div class="f"><button id="sv">Save</button>${p.logged?'':'<button class="g" id="eat">Mark done</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
+  const st=r.surprise?(r.steps||[]):[],has=r.surprise&&((r.ingredients||[]).length||st.length);
+  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><div class="err" id="er"></div>${has?'<button class="g" id="cook" style="width:100%;margin-bottom:.6rem">Open recipe</button>':''}<div class="f"><button id="sv">Save</button>${p.logged?'':'<button class="g" id="eat">Mark done</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
   sh.el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.id==='cook')return stepsSheet(r,st);
+    if(b.id==='cook')return stepsSheet(r,st,p);
     if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render()}
     if(b.id==='eat'){await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast('Done');render()}
     if(b.id==='sv'){const name=sh.q('#nm').value.trim();if(!name)return sh.q('#er').textContent='Give your meal a name.';await db.recipes.update(r.id,{name});sh.close();render()}
@@ -429,17 +427,21 @@ async function checkinSheet(){
     slide(r);if(s!=='ok')render();
   };
 }
-async function stepsSheet(r,steps){
+async function stepsSheet(r,steps,p){
   await loadEngine();
   firstUse('steps',650);
-  const key=(i,k)=>`${r.id}:${i}:${k}`;
-  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="note">${steps.length} step${steps.length===1?'':'s'} · tap the circle when one is done</div>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
+  const key=(i,k)=>`${r.id}:${i}:${k}`,sv0=r.servings||1,ings=r.ingredients||[];
+  let mk=p?(p.portions??(p.scale||1)*sv0):sv0;
+  const secs=steps.reduce((a,t)=>a+detectTimers(t).reduce((x,d)=>x+d.seconds,0)+120,0),mins=steps.length?Math.max(5,Math.round(secs/300)*5):0,kc=ings.length?Math.round(kcal(r)/sv0):0;
+  const igs=()=>ings.map(i=>`<div class="ig"><span>${esc(i.name)}</span><b>${q1(i.qty*mk/sv0)} ${i.unit}</b></div>`).join('');
+  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins?`<div><b>~${mins} min</b><span>Time</span></div>`:''}<div><b>${sv0}</b><span>Serves</span></div>${kc?`<div><b>${kc}</b><span>kcal each</span></div>`:''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length?`<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>`:''}${steps.length?`<h4>Steps</h4>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}`:''}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
   const upd=()=>{if(!document.body.contains(sh.el)){off();return}
     sh.el.querySelectorAll('.tm').forEach(b=>{const t=timers.find(b.dataset.tk);b.classList.toggle('run',!!t);
       b.innerHTML=ic('clock',14,'bi')+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
   const off=timers.onTick(upd);upd();
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cl')return sh.close();
+    if(b.dataset.sc){mk=Math.max(.5,mk+(+b.dataset.sc)*.5);sh.q('#mk').textContent=q1(mk);const g=sh.q('#ig');if(g)g.innerHTML=igs();return}
     if(b.dataset.done!==undefined){const on=b.closest('.step').classList.toggle('done');b.classList.toggle('on',on);b.textContent=on?'✓':''}
     if(b.dataset.tk){
       if(timers.find(b.dataset.tk))timers.stop(b.dataset.tk);
@@ -467,14 +469,15 @@ addEventListener('prepd-timer-done',async e=>{
 async function mealSheet(id){
   if(!KITCHEN)return basicMealSheet(id);
   const p=await db.mealPlans.get(id),r=await db.recipes.get(p.recipeId);
-  const steps0=r.steps?.length?r.steps:(r.instructions||[]);
-  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><textarea id="tx">${esc(r.text||'')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${r.servings||1}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${p.portions??(p.scale||1)*(r.servings||1)}" style="margin:0"></div><div class="err" id="er"></div>
-  <div class="s" style="color:var(--mute);font-size:.88rem;margin-bottom:1rem">${r.ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${esc(i.name)}`).join(' · ')} — ${kcal(r)} kcal total · ${Math.round(kcal(r)/(r.servings||1))} per serving</div>
-  ${r.source_url?`<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(r.source_url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(r.source_title||new URL(r.source_url).hostname.replace('www.',''))}</a></div>`:''}
-  <details class="fold" style="margin-bottom:.8rem"><summary>Steps <span class="s" style="font-weight:500">${steps0.length||'none yet'}</span></summary><textarea id="stx" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea></details>
-  <div class="f"><button id="sv">Save changes</button>${p.logged?'':'<button class="g" id="eat">I ate this</button>'}</div>${steps0.length?`<button class="g" id="cook" style="width:100%;margin-top:.5rem">Steps and timers</button>`:''}<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button><button class="r" id="dm" style="width:100%">Delete meal from all plans and saved meals</button>`);
+  const steps0=r.steps?.length?r.steps:(r.instructions||[]),srv=r.servings||1,por=p.portions??(p.scale||1)*srv,srcU=r.sourceUrl||r.source_url;
+  const src=srcU?`<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(r.source_title||new URL(srcU).hostname.replace('www.',''))}</a></div>`:'';
+  const view=`<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length?`<div><b>${Math.round(kcal(r)/srv)}</b><span>kcal each</span></div>`:''}</div>${src}${steps0.length||r.ingredients.length?'<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>':''}<div class="f">${p.logged?'':'<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
+  const edit=`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}"><h4>Ingredients</h4><textarea id="tx">${esc(r.text||'')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" style="margin:0"></div><h4>Steps</h4><textarea id="stx" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
+  const sh=sheet(view),body=sh.q('.sb');
   sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.id==='cook')stepsSheet(r,steps0);
+    if(b.id==='cook')stepsSheet(r,steps0,p);
+    if(b.id==='ed')body.innerHTML=edit;
+    if(b.id==='bk')body.innerHTML=view;
     if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render();syncSoon()}
     if(b.id==='dm'&&await confirmDel(b)){await delRecipe(r.id);sh.close();toast('Meal deleted');render();syncSoon()}
     if(b.id==='eat'){const {missing}=await deductIngredientsFromPantry(r.id,planScale(p,r));await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast(missing.length?`Logged. Pantry was short on ${missing[0].name}`:'Logged. Pantry updated');render();syncSoon()}
@@ -606,7 +609,7 @@ function itemSheet(it){
 }
 const amt=i=>['g','ml','pcs'].includes(i.unit)?sizeText(i.qty,i.unit):`${q1(i.qty)} ${i.unit}`;
 const saveSet=(key,value)=>db.appSettings.put({key,value});
-async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf(),loadHelp()]);const [p,s,f]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});KITCHEN=f?.value?.kitchen!==false}
+async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf(),loadHelp()]);const [p,s,f,dt]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features'),db.appSettings.get('detail')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});setDetail(dt?.value);KITCHEN=f?.value?.kitchen!==false}
 function packSheet(name){
   const p=name?pkgFor({name,unit:'g'}):null;
   const big=p&&p.size>=1000&&p.size%1000===0&&(p.unit==='g'||p.unit==='ml');
@@ -627,6 +630,7 @@ function packSheet(name){
 let packsOpen=false;
 const pkRow=l=>`<div class="acct"><div class="av">${ic('key',22)}</div><div class="t"><b>Passkeys</b><div class="s">${l.length?'Sign in or reset your password with any of them.':'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="pkadd">${l.length?'Add another':'Set up'}</button></div>${l.map(p=>`<div class="row"><div class="t"><b>${esc(p.label)}</b><div class="s">Added ${new Date(p.at).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'})}</div></div><button class="r" data-pkid="${esc(p.id)}">Remove</button></div>`).join('')}`;
 const pkRefresh=async()=>{const el=$('#pkrow');if(el)el.innerHTML=pkRow(await pk.status())};
+const DTL=[['low','Low'],['medium','Medium'],['high','High']];
 async function renderSettings(){
   head('Settings',KITCHEN?'Account, pack sizes and staples':'Account and reminders');
   const [rs,pi,gl,sv2,sh0,cu]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray(),db.groceryList.toArray(),db.appSettings.get('staples'),shareOn(),cuisines()]);
@@ -640,7 +644,7 @@ async function renderSettings(){
     :`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
   const featCard=`<div class="feat"><span class="fem">${ic('basket',26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
   const instRow=standalone()?'':`<button class="row" id="inst"><span class="em sm">${ic('phone',22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
-  m.innerHTML=featCard+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
+  m.innerHTML=featCard+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k,l])=>`<button data-dt="${k}"${k===getDetail()?' class="on"':''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
    (names.length?names.map(n=>{const p=pkgFor({name:n,unit:seen.get(n)});
      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
     :empty('basket','No ingredients yet','Add a meal and its ingredients show up here.'))+
@@ -664,6 +668,7 @@ async function renderSettings(){
     try{on?await push.enable():await push.disable();toast(on?'Reminders on':'Reminders off')}catch(x){e.target.checked=!on;toast(x.message)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='inst')return installSheet();
+    if(d.dt){await saveSet('detail',d.dt);setDetail(d.dt);scheduleAutoBackup();document.querySelectorAll('#dtl button').forEach(x=>x.classList.toggle('on',x===b));toast(`Detail: ${d.dt}`);return}
     if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);scheduleAutoBackup();b.classList.toggle('on');return}
     if('p'in d)packSheet(d.p);
     if(b.id==='ckn')checkinSheet();
