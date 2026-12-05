@@ -1,5 +1,6 @@
 import './menu.js';
 import {HELP} from './help.js';
+import {LEGAL} from './legal.js';
 import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,importUserData,scheduleAutoBackup,quietly} from './db.js';
 import {parseIngredients,reprice,setDetail,getDetail} from './ingredientParser.js';
 import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
@@ -24,6 +25,7 @@ addEventListener('appinstalled',()=>{DP=null;toast('Prepd installed')});
 const UA=navigator.userAgent,IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 const q1=n=>+(+n).toFixed(1);
+const lk=s=>String(s||'').trim().toLowerCase();
 const unitSel=(id,sel='g',extra='',list=UNITS)=>`<select ${id?`id="${id}"`:''} ${extra}>${list.map(u=>`<option value="${u}"${u===sel?' selected':''}>${u==='l'?'L':u}</option>`).join('')}</select>`;
 const $=(s,r=document)=>r.querySelector(s),m=$('#m');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -123,7 +125,7 @@ function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
   const line2=nudge&&nudge.send?(nudge.type==='checkin'?'Time for a quick pantry check.':`${wdName} is usually a planning day. Plan the week?`):line;
   const next=!done.has(meal)?meal:SLOTS.map(s=>s[0]).find(k=>!done.has(k));
   const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">Use soon (${SOONN})</button>`:'',next?`<button class="cp" data-chipadd="${next}">Plan ${next}</button>`:'',
-    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">Pantry check</button>`:`<button class="cp" data-go="pantry">Pantry</button>`,`<button class="cp" data-go="grocery">Grocery${groceryN?` (${groceryN})`:''}</button>`,
+    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">Pantry check</button>`:`<button class="cp" data-go="pantry">Pantry</button>`,`<button class="cp" data-go="grocery">Grocery${groceryN?` (${groceryN})`:''}</button>`,`<button class="cp" data-rcp="1">Recipes</button>`,
     cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">Back up my data</button>`:'',
     nudge&&nudge.send?`<button class="cp ghost" data-dismiss="1">Not now</button>`:''].join('');
   const pct=planned?Math.min(100,Math.round(eaten/planned*100)):0;
@@ -146,6 +148,52 @@ function sheet(html,onclose){
   return api;
 }
 const busy=(b,on,t)=>{b.disabled=on;b.innerHTML=on?`<span class="sp"></span>${t}`:t};
+let HM=null;
+addEventListener('pointerdown',e=>{if(HM&&!HM.contains(e.target)){HM.remove();HM=null}},true);
+function holdMenu(root,sel,label,onPick){
+  let t,x0=0,y0=0,fired=0;
+  const stop=()=>clearTimeout(t);
+  root.addEventListener('pointerdown',e=>{
+    fired=0;const c=e.target.closest(sel);if(!c)return;x0=e.clientX;y0=e.clientY;stop();
+    t=setTimeout(()=>{
+      fired=1;navigator.vibrate?.(12);
+      const mn=document.createElement('div');mn.className='ddm';
+      const b=document.createElement('button');b.type='button';b.className='ddo';b.style.color='var(--warn)';b.textContent=label;mn.append(b);document.body.append(mn);HM=mn;
+      const r=c.getBoundingClientRect();mn.style.minWidth='11rem';
+      mn.style.left=Math.max(8,Math.min(r.left,innerWidth-mn.offsetWidth-8))+'px';
+      mn.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-mn.offsetHeight-8))+'px';
+      requestAnimationFrame(()=>mn.classList.add('on'));
+      b.onclick=()=>{mn.remove();HM=null;onPick(c)};
+    },450);
+  });
+  root.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x0,e.clientY-y0)>8)stop()});
+  root.addEventListener('pointerup',stop);root.addEventListener('pointercancel',stop);
+  root.addEventListener('click',e=>{if(fired&&e.target.closest(sel)){fired=0;e.stopPropagation();e.preventDefault()}},true);
+}
+let GH=[],MH=new Set();
+async function loadGH(){
+  const v=(await db.appSettings.get('gHist'))?.value;
+  if(Array.isArray(v))GH=v;
+  else{
+    const seen=new Set();GH=[];
+    for(const i of await db.groceryList.toArray())if(!i.auto&&!seen.has(lk(i.name))){seen.add(lk(i.name));GH.push({name:i.name,qty:i.qty,unit:i.unit,note:i.note||'',n:1})}
+    if(GH.length)await saveSet('gHist',GH);
+  }
+  MH=new Set((await db.appSettings.get('mealHide'))?.value||[]);
+}
+function ghAdd(name,qty,unit,note){
+  const k=lk(name);if(!k)return;
+  const i=GH.findIndex(x=>lk(x.name)===k),e=i>=0?GH.splice(i,1)[0]:{n:0};
+  GH.unshift({name:String(name).trim(),qty,unit,note:note||'',n:(e.n||0)+1});
+  if(GH.length>200)GH.length=200;
+  saveSet('gHist',GH);scheduleAutoBackup();
+}
+const gSug=q=>{q=lk(q);return q?GH.filter(x=>lk(x.name).includes(q)&&lk(x.name)!==q).sort((a,b)=>(lk(b.name).startsWith(q)-lk(a.name).startsWith(q))||(b.n||0)-(a.n||0)).slice(0,6):[]};
+function gAuto(sh){
+  const draw=()=>{const g=sh.q('#sg');if(g)g.innerHTML=gSug(sh.q('#nm').value).map(x=>`<button class="cp" data-gp="${esc(x.name)}">${esc(x.name)}</button>`).join('')};
+  holdMenu(sh.el,'[data-gp]','Remove suggestion',c=>{GH=GH.filter(x=>lk(x.name)!==lk(c.dataset.gp));saveSet('gHist',GH);scheduleAutoBackup();draw()});
+  return draw;
+}
 let HSEEN=new Set();
 async function loadHelp(){HSEEN=new Set((await db.appSettings.get('helpSeen'))?.value||[])}
 const hItem=(k,o)=>`<details class="fold"${o?' open':''}><summary>${HELP[k].t}</summary><ul class="hlp">${HELP[k].b.map(x=>`<li>${x}</li>`).join('')}</ul></details>`;
@@ -166,6 +214,14 @@ function firstUse(key,delay=650,tabLevel=false){
   if(!HELP[key]||HSEEN.has(key)||(tabLevel&&sheetStack.length))return;
   HSEEN.add(key);saveSet('helpSeen',[...HSEEN]);scheduleAutoBackup();
   setTimeout(()=>tipSheet(key),delay);
+}
+function legalSheet(k){
+  const l=LEGAL[k];if(!l)return;
+  const sh=sheet(`<h3>${l.t}</h3><div class="note">Updated ${LEGAL.date}</div><div class="lg">${l.h}</div><button class="g" id="ok" style="width:100%;margin-top:.6rem">Close</button>`);
+  sh.el.onclick=e=>{
+    if(e.target.id==='ok')return sh.close();
+    const a=e.target.closest('[data-lg]');if(a){e.preventDefault();sh.close();setTimeout(()=>legalSheet(a.dataset.lg),380)}
+  };
 }
 const topic=()=>tab==='plan'?(VIEW==='week'?'week':'plan'):tab;
 let lastPull=0,pulling=false;
@@ -225,7 +281,7 @@ async function renderWeek(dx=0){
 async function renderPlan(dx=0){
   if(VIEW==='week')return renderWeek(dx);
   const days=[...Array(NDAYS)].map((_,i)=>addDays(sel,i-CEN));
-  const [plans,allRecipes,todayRows,gN,next3,pantryN]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.recipes.toArray(),db.mealPlans.where('date').equals(today()).toArray(),db.groceryList.count(),db.mealPlans.where('date').between(today(),addDays(today(),2),true,true).toArray(),db.pantryItems.count()]);
+  const [plans,allRecipes,todayRows,gN,next3,pantryN]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.recipes.toArray(),db.mealPlans.where('date').equals(today()).toArray(),db.groceryList.filter(i=>!i.checked).count(),db.mealPlans.where('date').between(today(),addDays(today(),2),true,true).toArray(),db.pantryItems.count()]);
   const recs=new Map(allRecipes.map(r=>[r.id,r]));SOONN=KITCHEN?await sv.soonCount():0;
   const dayPlans=plans.filter(p=>p.date===sel&&recs.has(p.recipeId));
   const total=dayPlans.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
@@ -250,6 +306,7 @@ async function renderPlan(dx=0){
     if(d.v)setView(d.v);
     else if(d.go){tab=d.go;scrollTo(0,0);m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);render()}
     else if(d.chipadd){sel=today();addSheet(d.chipadd)}
+    else if(d.rcp)recipesSheet()
     else if(d.acct)authSheet('signup',{done:()=>render()})
     else if(d.ck)checkinSheet()
     else if(d.dismiss){await habits.dismissNudge();render()}
@@ -311,12 +368,13 @@ async function basicAddSheet(slot){
   const [rs,ps]=await Promise.all([db.recipes.toArray(),db.mealPlans.toArray()]);
   const cnt=new Map(),by=new Map();
   for(const p of ps)cnt.set(p.recipeId,(cnt.get(p.recipeId)||0)+1);
-  for(const r of rs){const k=String(r.name||'').trim().toLowerCase();if(!k)continue;const n=cnt.get(r.id)||0,e=by.get(k);if(e)e.n+=n;else by.set(k,{name:r.name.trim(),n,k})}
+  for(const r of rs){const k=String(r.name||'').trim().toLowerCase();if(!k||MH.has(k))continue;const n=cnt.get(r.id)||0,e=by.get(k);if(e)e.n+=n;else by.set(k,{name:r.name.trim(),n,k})}
   const pool=[...by.values()].sort((a,b)=>b.n-a.n);
   const sug=q=>{q=q.trim().toLowerCase();return (q?pool.filter(x=>x.k.includes(q)&&x.k!==q).sort((a,b)=>(b.k.startsWith(q)-a.k.startsWith(q))||b.n-a.n):pool).slice(0,6)};
   const sh=sheet(`<h3>Add ${label}</h3><input id="nm" placeholder="What are you having?" autocomplete="off"><div class="sg" id="sg"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add</button><button class="g" id="sur" style="width:100%;margin-top:.5rem">Surprise me</button>`);
   const drawSg=()=>{const l=sug(sh.q('#nm').value);sh.q('#sg').innerHTML=l.length?l.map(x=>`<button class="sgr" data-pick="${esc(x.name)}"><b>${esc(x.name)}</b><span>${x.n?`planned ${x.n}×`:'saved'}</span></button>`).join(''):''};
   drawSg();
+  holdMenu(sh.el,'.sgr','Remove suggestion',c=>{MH.add(lk(c.dataset.pick));saveSet('mealHide',[...MH]);scheduleAutoBackup();pool.splice(0,pool.length,...pool.filter(x=>!MH.has(x.k)));drawSg()});
   sh.el.oninput=e=>{if(e.target.id==='nm'&&sh.q('#sg'))drawSg()};
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#go')?.click()};
   sh.el.onclick=async e=>{
@@ -344,13 +402,17 @@ async function basicMealSheet(id){
   };
 }
 function basicGrocerySheet(){
-  const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off"><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
+  const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
+  const dg=gAuto(sh);
+  sh.el.oninput=e=>{if(e.target.id==='nm')dg()};
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
   sh.el.onclick=async e=>{
+    const gp=e.target.closest('[data-gp]');
+    if(gp){const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.note)sh.q('#nt').value=x.note;dg()}return}
     if(e.target.id!=='sv')return;
     const name=sh.q('#nm').value.trim(),note=sh.q('#nt').value.trim();
     if(!name)return sh.q('#er').textContent='What do you need?';
-    await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});sh.close();render();
+    await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});ghAdd(name,1,'pcs',note);sh.close();render();
   };
 }
 async function addSheet(slot,pre,mid){
@@ -427,20 +489,39 @@ async function checkinSheet(){
     slide(r);if(s!=='ok')render();
   };
 }
+function planPick(r,por){
+  const h=new Date().getHours();let slot=['breakfast','lunch','dinner'][h<11?0:h<16?1:2];
+  const sh=sheet(`<h3>Add to meal plan</h3><div class="note">${esc(r.name)}</div><input id="pd" type="date" value="${sel}"><div class="seg w" id="ps" style="margin-bottom:.6rem">${SLOTS.map(([k,l])=>`<button data-sl="${k}"${k===slot?' class="on"':''}>${l}</button>`).join('')}</div><div class="f" style="align-items:center;margin-bottom:.8rem"><span>My portions</span><input id="pp" type="number" min="0.25" step="0.25" value="${q1(por)}" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add to plan</button>`);
+  sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.sl){slot=b.dataset.sl;sh.el.querySelectorAll('#ps button').forEach(x=>x.classList.toggle('on',x===b));return}
+    if(b.id==='go'){const d=sh.q('#pd').value;if(!d)return sh.q('#er').textContent='Pick a date.';
+      sel=d;tab='plan';const pp=Math.max(.25,+sh.q('#pp').value||1);[...sheetStack].forEach(s=>s.close());plan(slot,r.id,pp)}};
+}
+async function recipesSheet(){
+  const st=r=>r.steps?.length?r.steps:(r.instructions||[]);
+  const rs=(await db.recipes.toArray()).filter(r=>(r.ingredients||[]).length||st(r).length).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const row=r=>`<button class="row" data-rv="${r.id}"><div class="t"><b>${esc(r.name)}</b><div class="s">${(r.ingredients||[]).length} ingredients · ${st(r).length} steps</div></div><span style="color:var(--mute)">›</span></button>`;
+  const sh=sheet(`<h3>Recipes</h3>${rs.length?`<input id="rq" placeholder="Search recipes" autocomplete="off"><div id="rl">${rs.map(row).join('')}</div>`:empty('list','No recipes yet','Meals with ingredients or steps show up here.')}`);
+  sh.el.oninput=e=>{if(e.target.id!=='rq')return;const q=lk(e.target.value);sh.q('#rl').innerHTML=rs.filter(r=>lk(r.name).includes(q)).map(row).join('')};
+  sh.el.onclick=e=>{const b=e.target.closest('[data-rv]');if(!b)return;const r=rs.find(x=>x.id===+b.dataset.rv);if(r)stepsSheet(r,st(r))};
+}
 async function stepsSheet(r,steps,p){
   await loadEngine();
   firstUse('steps',650);
-  const key=(i,k)=>`${r.id}:${i}:${k}`,sv0=r.servings||1,ings=r.ingredients||[];
+  const key=(i,k)=>`${r.id}:${i}:${k}`,sv0=r.servings||1,ings=r.ingredients||[],srcU=r.sourceUrl||r.source_url;
   let mk=p?(p.portions??(p.scale||1)*sv0):sv0;
   const secs=steps.reduce((a,t)=>a+detectTimers(t).reduce((x,d)=>x+d.seconds,0)+120,0),mins=steps.length?Math.max(5,Math.round(secs/300)*5):0,kc=ings.length?Math.round(kcal(r)/sv0):0;
   const igs=()=>ings.map(i=>`<div class="ig"><span>${esc(i.name)}</span><b>${q1(i.qty*mk/sv0)} ${i.unit}</b></div>`).join('');
-  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins?`<div><b>~${mins} min</b><span>Time</span></div>`:''}<div><b>${sv0}</b><span>Serves</span></div>${kc?`<div><b>${kc}</b><span>kcal each</span></div>`:''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length?`<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>`:''}${steps.length?`<h4>Steps</h4>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}`:''}<button class="g" id="cl" style="width:100%;margin-top:.4rem">Done</button>`);
+  const txt=()=>`${r.name}\nScaled for ${q1(mk)} portion${mk===1?'':'s'}\n${ings.length?'\nIngredients\n'+ings.map(i=>`- ${q1(i.qty*mk/sv0)} ${i.unit} ${i.name}`).join('\n')+'\n':''}${steps.length?'\nSteps\n'+steps.map((t,i)=>`${i+1}. ${t}`).join('\n')+'\n':''}${srcU?'\nSource: '+srcU+'\n':''}\nShared from Prepd`;
+  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins?`<div><b>~${mins} min</b><span>Time</span></div>`:''}<div><b>${sv0}</b><span>Serves</span></div>${kc?`<div><b>${kc}</b><span>kcal each</span></div>`:''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length?`<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>`:''}${steps.length?`<h4>Steps</h4>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}`:''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button>`);
   const upd=()=>{if(!document.body.contains(sh.el)){off();return}
     sh.el.querySelectorAll('.tm').forEach(b=>{const t=timers.find(b.dataset.tk);b.classList.toggle('run',!!t);
       b.innerHTML=ic('clock',14,'bi')+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
   const off=timers.onTick(upd);upd();
   sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='cl')return sh.close();
+    if(b.id==='rpl')return planPick(r,mk);
+    if(b.id==='rsh'){const t=txt();if(navigator.share)navigator.share({title:r.name,text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Recipe copied'),()=>toast('Couldn’t copy'));return}
     if(b.dataset.sc){mk=Math.max(.5,mk+(+b.dataset.sc)*.5);sh.q('#mk').textContent=q1(mk);const g=sh.q('#ig');if(g)g.innerHTML=igs();return}
     if(b.dataset.done!==undefined){const on=b.closest('.step').classList.toggle('done');b.classList.toggle('on',on);b.textContent=on?'✓':''}
     if(b.dataset.tk){
@@ -609,7 +690,7 @@ function itemSheet(it){
 }
 const amt=i=>['g','ml','pcs'].includes(i.unit)?sizeText(i.qty,i.unit):`${q1(i.qty)} ${i.unit}`;
 const saveSet=(key,value)=>db.appSettings.put({key,value});
-async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf(),loadHelp()]);const [p,s,f,dt]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features'),db.appSettings.get('detail')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});setDetail(dt?.value);KITCHEN=f?.value?.kitchen!==false}
+async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf(),loadHelp(),loadGH()]);const [p,s,f,dt]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features'),db.appSettings.get('detail')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});setDetail(dt?.value);KITCHEN=f?.value?.kitchen!==false}
 function packSheet(name){
   const p=name?pkgFor({name,unit:'g'}):null;
   const big=p&&p.size>=1000&&p.size%1000===0&&(p.unit==='g'||p.unit==='ml');
@@ -643,8 +724,10 @@ async function renderSettings(){
     :cloud.signedIn()?`<div class="acct"><div class="av">${esc((who()[0]||'?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
     :`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
   const featCard=`<div class="feat"><span class="fem">${ic('basket',26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
+  const rcpRow=`<button class="row" id="rcps"><span class="em sm">${ic('list',22)}</span><div class="t"><b>Recipes</b><div class="s">Open, share or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
   const instRow=standalone()?'':`<button class="row" id="inst"><span class="em sm">${ic('phone',22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
-  m.innerHTML=featCard+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k,l])=>`<button data-dt="${k}"${k===getDetail()?' class="on"':''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
+  const lgRows=['privacy','terms','cookies'].map(k=>`<button class="row" data-lg="${k}"><div class="t"><b>${LEGAL[k].t}</b></div><span style="color:var(--mute)">›</span></button>`).join('');
+  m.innerHTML=featCard+rcpRow+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k,l])=>`<button data-dt="${k}"${k===getDetail()?' class="on"':''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
    (names.length?names.map(n=>{const p=pkgFor({name:n,unit:seen.get(n)});
      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
     :empty('basket','No ingredients yet','Add a meal and its ingredients show up here.'))+
@@ -652,7 +735,8 @@ async function renderSettings(){
    <h4>Surprise me cuisines</h4>${note('Surprise me picks from these. None selected means any cuisine.')}<div class="chips" style="margin-bottom:1rem">${CUIS.map(([k,l])=>`<button class="cp${cu.includes(k)?' on':''}" data-cu="${k}">${l}</button>`).join('')}</div>
    <h4>Reminders</h4>${remHtml}
    <h4>Account</h4>${acct}
-   <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>`;
+   <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>
+   <h4>Legal</h4>${lgRows}`;
   if(cloud.signedIn()&&pk.supported())pkRefresh();
   $('#pk').ontoggle=e=>{packsOpen=e.target.open};
   $('#kitchen').onchange=async e=>{
@@ -668,6 +752,8 @@ async function renderSettings(){
     try{on?await push.enable():await push.disable();toast(on?'Reminders on':'Reminders off')}catch(x){e.target.checked=!on;toast(x.message)}};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='inst')return installSheet();
+    if(b.id==='rcps')return recipesSheet();
+    if(d.lg)return legalSheet(d.lg);
     if(d.dt){await saveSet('detail',d.dt);setDetail(d.dt);scheduleAutoBackup();document.querySelectorAll('#dtl button').forEach(x=>x.classList.toggle('on',x===b));toast(`Detail: ${d.dt}`);return}
     if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);scheduleAutoBackup();b.classList.toggle('on');return}
     if('p'in d)packSheet(d.p);
@@ -700,12 +786,12 @@ function resetSheet(){
 function authSheet(mode='signup',opts={}){
   let md=mode,pending=null,restored=false;
   const PKL='Sign in with passkey';
-  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}"><div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
+  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}">${md==='signup'?'<label class="tog"><div style="color:var(--mute);font-size:.88rem">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>':''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in replaces the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
   const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
   const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
   const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
   const complete=async()=>{
-    if(md==='signup'){await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
+    if(md==='signup'){await saveSet('consent',{v:LEGAL.date,at:Date.now()});await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
     else{
       const r=await cloud.pull();
       if(r?.data){await importUserData(r.data);localStorage.setItem('prepd_pushed',String(Date.parse(r.updated_at)));restored=true;toast('Welcome back. Data restored')}
@@ -725,6 +811,7 @@ function authSheet(mode='signup',opts={}){
       uh.textContent=f===null?'':f?'✓ Available':'✗ Already taken';uh.className='uh '+(f===null?'':f?'ok':'bad')},350);
   };
   sh.el.onclick=async e=>{
+    const lg=e.target.closest('[data-lg]');if(lg){e.preventDefault();legalSheet(lg.dataset.lg);return}
     const b=e.target.closest('button');if(!b)return;
     if(b.id==='pkn')return after();
     if(b.id==='pks'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey set up')}catch(x){toast(x.message)}return after()}
@@ -738,6 +825,7 @@ function authSheet(mode='signup',opts={}){
     if(b.id!=='go')return;
     const u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
     if(!u||!p)return er.textContent='Enter a username and password.';
+    if(md==='signup'&&!sh.q('#ag')?.checked)return er.textContent='Agree to the Terms and Privacy Policy to create an account.';
     busy(b,1,md==='signup'?'Creating…':'Signing in…');
     try{
       if(md==='signup')await cloud.signUp(u,p);else await cloud.signIn(u,p);
@@ -784,7 +872,8 @@ function welcome(){
     <div class="dots" id="wd"></div>
     <label class="tog" id="wshare" style="display:none"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
     <div class="wnav" id="wnav"><button class="g" id="wb">‹ Back</button><button id="wn">Next</button></div>
-    <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>`;
+    <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>
+    <p id="wlg" style="display:none;color:var(--mute);font-size:.78rem;text-align:center;margin:.8rem 0 0">By continuing you accept the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</p>`;
     document.body.append(el);let i=0;
     const slides=()=>[...$('#wt',el).children].filter(c=>!c.hidden);
     const draw=()=>{
@@ -799,6 +888,7 @@ function welcome(){
       $('#wnav',el).style.display=onAcct?'none':'flex';
       $('#wact',el).style.display=onAcct?'block':'none';
       $('#wshare',el).style.display=last&&full?'flex':'none';
+      $('#wlg',el).style.display=last?'block':'none';
     };
     const finish=async()=>{
       await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');
@@ -807,7 +897,9 @@ function welcome(){
       el.classList.add('out');setTimeout(()=>{el.remove();res()},300);
     };
     const go=n=>{i=Math.max(0,Math.min(slides().length-1,n));draw()};
-    el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    el.onclick=e=>{
+      const lgA=e.target.closest('[data-lg]');if(lgA){e.preventDefault();legalSheet(lgA.dataset.lg);return}
+      const b=e.target.closest('button');if(!b)return;
       if(b.id==='winst')return installSheet();
       if(b.dataset.mode){full=b.dataset.mode==='full';el.querySelectorAll('.opt').forEach(o=>{const on=o===b;o.classList.toggle('on',on);o.setAttribute('aria-pressed',on)});draw();return}
       if(b.id==='wn')i<slides().length-1?go(i+1):finish();
@@ -855,43 +947,59 @@ function listSheet(l){
       await saveSet('lists',LISTS);await saveSet('device_activeList',ACTIVE);scheduleAutoBackup();sh.close();render();syncSoon()}
   };
 }
+let doneOpen=false;
 async function renderGrocery(){
-  const all=await db.groceryList.toArray(),g=all.filter(i=>lid(i)===ACTIVE),cur=LISTS.find(l=>l.id===ACTIVE);
+  const all=await db.groceryList.toArray(),now=Date.now();
+  const dn0=all.filter(i=>i.checked).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)),dead=new Set(dn0.filter((i,k)=>!i.doneAt||now-i.doneAt>12096e5||k>=60).map(i=>i.id));
+  if(dead.size)db.groceryList.bulkDelete([...dead]);
+  const g=all.filter(i=>!i.checked&&lid(i)===ACTIVE),dn=dn0.filter(i=>!dead.has(i.id)&&lid(i)===ACTIVE),cur=LISTS.find(l=>l.id===ACTIVE);
   head('Grocery',g.length?`${g.length} to buy`:'');
   const row=i=>{
     const t=groceryText(i),food=i.food!==false;
     return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name,food?'plate':'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic?(i.note?`<div class="s">${esc(i.note)}</div>`:''):`<div class="s">${esc(t.sub)}</div>`}${i.auto||i.basic||!KITCHEN?'':`<button class="tag" data-food="${i.id}">${food?'Goes to pantry':'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`};
-  const bar=`<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l=>`<option value="${esc(l.id)}"${l.id===ACTIVE?' selected':''}>${esc(l.name)} (${all.filter(i=>lid(i)===l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
-  m.innerHTML=bar+(g.length?g.map(row).join(''):empty('cart','Nothing to buy',KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'))+'<button class="fab" data-new aria-label="Add item">+</button>';
+  const drow=i=>`<div class="row" data-row="${i.id}">${badge(i.name,i.food!==false?'plate':'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${i.id}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
+  const dsec=dn.length?`<details class="fold" id="gd" style="margin-top:1rem"${doneOpen?' open':''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>`:'';
+  const bar=`<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l=>`<option value="${esc(l.id)}"${l.id===ACTIVE?' selected':''}>${esc(l.name)} (${all.filter(i=>!i.checked&&lid(i)===l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
+  m.innerHTML=bar+(g.length?g.map(row).join(''):empty('cart','Nothing to buy',KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'))+dsec+'<button class="fab" data-new aria-label="Add item">+</button>';
+  const gd=$('#gd');if(gd)gd.ontoggle=e=>{doneOpen=e.target.open};
   $('#lsel').onchange=async e=>{
     const v=e.target.value;
     if(v==='__new'){e.target.value=ACTIVE;return listSheet()}
     ACTIVE=v;await saveSet('device_activeList',v);render()};
   m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.id==='lopt')return listSheet(cur);
+    if(d.undo){await db.groceryList.update(+d.undo,{checked:0,doneAt:null});render();return}
+    if(d.clr){await db.groceryList.bulkDelete(dn.map(i=>i.id));render();return}
     if(d.food){
       const it=await db.groceryList.get(+d.food),now=!(it.food!==false);
       await db.groceryList.update(it.id,{food:now});await setOverride(it.name,now);render();return}
     if(d.buy||d.x){const rowEl=$(`[data-row="${d.buy||d.x}"]`);
-      if(d.buy){b.classList.add('on');b.textContent='✓';burst(b);await new Promise(r=>setTimeout(r,220));
-        const r=await restockFromGrocery(+d.buy,{skipPantry:!KITCHEN});habits.record('grocery').catch(()=>{});toast(r&&r.pantry===false?'Checked off':'Moved to pantry')}
+      if(d.buy){const it0=await db.groceryList.get(+d.buy);b.classList.add('on');b.textContent='✓';burst(b);await new Promise(r=>setTimeout(r,220));
+        const r=await restockFromGrocery(+d.buy,{skipPantry:!KITCHEN});habits.record('grocery').catch(()=>{});
+        if(it0){const {id,...rest}=it0;await db.groceryList.add({...rest,checked:1,doneAt:Date.now()});if(!it0.auto)ghAdd(it0.name,it0.qty,it0.unit,it0.note)}
+        toast(r&&r.pantry===false?'Checked off':'Moved to pantry')}
       else await db.groceryList.delete(+d.x);
       rowEl.classList.add('gone');setTimeout(render,200)}
     if('new'in d){
       if(!KITCHEN)return basicGrocerySheet();
       const known=await loadKnown();
-      const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off"><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u','g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
+      const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u','g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
+      const dg=gAuto(sh);
       let t;sh.el.oninput=ev=>{
-        if(ev.target.id!=='nm')return;clearTimeout(t);
+        if(ev.target.id!=='nm')return;dg();clearTimeout(t);
         t=setTimeout(()=>{const v=ev.target.value.trim(),fh=sh.q('#fh');if(!fh)return;
           if(!v){fh.textContent='';return}
           const c=classifyFast(v,known);fh.className='uh '+(c.food?'ok':'');
           fh.textContent=c.food?'Food · goes to your pantry when bought':'Looks like a non-food item · stays off your pantry'},150)};
-      sh.el.onclick=async ev=>{if(ev.target.id!=='sv')return;
+      sh.el.onclick=async ev=>{
+        const gp=ev.target.closest('[data-gp]');
+        if(gp){const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.qty>0)sh.q('#q').value=q1(x.qty);if(UNITS.includes(x.unit))sh.q('#u').value=x.unit;sh.q('#nm').dispatchEvent(new Event('input',{bubbles:true}))}return}
+        if(ev.target.id!=='sv')return;
         const name=sh.q('#nm').value.trim(),qty=+sh.q('#q').value,unit=sh.q('#u').value;
         if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name and an amount greater than 0.';
-        const c=classifyFast(name,known);
-        const id=await db.groceryList.add({name,qty,unit:!c.food&&(unit==='g'||unit==='ml')?'pcs':unit,checked:0,food:c.food,why:c.why,listId:ACTIVE});
+        const c=classifyFast(name,known),un=!c.food&&(unit==='g'||unit==='ml')?'pcs':unit;
+        const id=await db.groceryList.add({name,qty,unit:un,checked:0,food:c.food,why:c.why,listId:ACTIVE});
+        ghAdd(name,qty,un);
         sh.close();render();
         if(!c.food)classifyCommunity(name).then(async f=>{
           if(f===true){await db.groceryList.update(id,{food:true,why:'saved recipes'});if(!sheetStack.length&&tab==='grocery')render()}})}}};
@@ -914,7 +1022,7 @@ async function render(){
   const t0=performance.now();
   if(!KITCHEN&&tab==='pantry')tab='plan';
   drawNav();
-  const [n]=await Promise.all([db.groceryList.count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
+  const [n]=await Promise.all([db.groceryList.filter(i=>!i.checked).count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
   if(n!==gBadge){gBadge=n;drawNav()}
   firstUse(topic(),450,true);
   if(PERF)console.log(`[perf] ${tab} drawn in ${Math.round(performance.now()-t0)} ms`);
