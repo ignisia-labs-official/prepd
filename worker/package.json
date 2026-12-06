@@ -1,1 +1,1 @@
-{"name":"prepd-api","private":true,"type":"module","dependencies":{"@simplewebauthn/server":"^13.1.1"},"devDependencies":{"wrangler":"^4.0.0"}}
+{"name":"prepd","private":true,"type":"module","dependencies":{"@simplewebauthn/server":"^13.1.1"},"devDependencies":{"wrangler":"^4.0.0"}}

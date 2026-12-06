@@ -1,13 +1,13 @@
 # worker/wrangler.toml
-name = "prepd-api"
+name = "prepd"
 main = "index.js"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "PASTE_DB_NAME"
-database_id = "PASTE_DB_ID"
+database_name = "prepd"
+database_id = "f6584c12-89ab-49d5-9cf8-e06b23653ed6"
 
 [vars]
-ALLOWED_ORIGINS = "https://YOUR-APP-ORIGIN"
+ALLOWED_ORIGINS = "https://go-prepd.vercel.app"
