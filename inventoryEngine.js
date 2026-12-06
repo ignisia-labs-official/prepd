@@ -102,11 +102,11 @@ export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMe
 
 export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=false}={}){
   const end=new Date(Date.now()+forecastHours*36e5).toLocaleDateString('sv');
-  const [planned,recipes,pantry]=await Promise.all([
-    db.mealPlans.where('date').between(today(),end,true,true).toArray(),db.recipes.toArray(),db.pantryItems.toArray()]);
-  const recs=new Map(recipes.map(r=>[r.id,r])),need=new Map(),have=new Map();
-  for(const p of planned){
-    if(p.logged)continue;const r=recs.get(p.recipeId);if(!r)continue;const sc=planScale(p,r);
+  const [planned,pantry]=await Promise.all([db.mealPlans.where('date').between(today(),end,true,true).toArray(),db.pantryItems.toArray()]);
+  const live=planned.filter(p=>!p.logged),ids=[...new Set(live.map(p=>p.recipeId))];
+  const recs=new Map((ids.length?await db.recipes.bulkGet(ids):[]).filter(Boolean).map(r=>[r.id,r])),need=new Map(),have=new Map();
+  for(const p of live){
+    const r=recs.get(p.recipeId);if(!r)continue;const sc=planScale(p,r);
     for(const i of r.ingredients){if(skip(i))continue;const k=nk(i.name);
       const e=need.get(k)||need.set(k,{name:i.name,unit:i.unit,qty:0}).get(k);e.qty+=i.qty*sc*gp(i.unit,i.name)}
   }
@@ -120,7 +120,7 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   }
   shortages.changed=false;
   if(addToGrocery){
-    const open=(await db.groceryList.toArray()).filter(g=>!g.checked&&g.auto&&(!g.listId||g.listId==='main')),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
+    const open=await db.groceryList.where('checked').equals(0).filter(g=>g.auto&&(!g.listId||g.listId==='main')).toArray(),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
     for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}
     for(const s of shortages){
       const k=nk(s.name);keep.add(k);
@@ -158,19 +158,30 @@ export function convertMetricToFractionalUI(remainingQuantity,totalCapacity){
   const t=Math.round(r*10);return t===10?'full':`~${t}/10ths full`;
 }
 
-export async function stockIn(name,qty,unit,o={}){
-  const s=stamp(name,o),k=nk(name),p=(await db.pantryItems.toArray()).find(x=>nk(x.name)===k&&(!x.expiry||Math.abs(diffD(x.expiry,s.expiry))<=2));
-  if(p){const nq=p.qty+qty*gp(unit,name)/gp(p.unit,name);await db.pantryItems.update(p.id,{qty:nq,capacity:Math.max(p.capacity||0,nq),expiry:p.expiry||s.expiry,bought:p.bought||s.bought,loc:p.loc||s.loc})}
-  else await db.pantryItems.add({name,qty,unit,capacity:qty,...s});
+export async function stockInMany(list){
+  if(!list.length)return;
+  const pan=await db.pantryItems.toArray(),by=new Map(),upd=new Map(),adds=[];
+  for(const p of pan){const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
+  for(const {name,qty,unit,o={}} of list){
+    const s=stamp(name,o),k=nk(name),arr=by.get(k)||by.set(k,[]).get(k),p=arr.find(x=>!x.expiry||Math.abs(diffD(x.expiry,s.expiry))<=2);
+    if(p){
+      const nq=p.qty+qty*gp(unit,name)/gp(p.unit,name);
+      Object.assign(p,{qty:nq,capacity:Math.max(p.capacity||0,nq),expiry:p.expiry||s.expiry,bought:p.bought||s.bought,loc:p.loc||s.loc});
+      if(p.id!=null)upd.set(p.id,p);
+    }else{const n={name,qty,unit,capacity:qty,...s};arr.push(n);adds.push(n)}
+  }
+  await db.transaction('rw',db.pantryItems,async()=>{
+    if(upd.size)await db.pantryItems.bulkPut([...upd.values()]);
+    if(adds.length)await db.pantryItems.bulkAdd(adds);
+  });
 }
+export const stockIn=(name,qty,unit,o)=>stockInMany([{name,qty,unit,o}]);
 
 export async function restockFromGrocery(id,opts={}){
   const g=await db.groceryList.get(id);if(!g)return {pantry:false};
   if(g.food===false||opts.skipPantry){await db.groceryList.delete(id);return {pantry:false}}
   const pk=g.pkg&&g.packs,un=pk?(g.pkg.unit||baseUnit(g.unit)):g.unit,amt=pk?g.pkg.size*g.packs:g.qty;
-  await db.transaction('rw',db.groceryList,db.pantryItems,async()=>{
-    await stockIn(g.name,amt,un);
-    await db.groceryList.delete(id);
-  });
+  await stockIn(g.name,amt,un);
+  await db.groceryList.delete(id);
   return {pantry:true};
 }
