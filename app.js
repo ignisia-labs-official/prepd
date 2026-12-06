@@ -2,7 +2,7 @@
 import './menu.js';
 import {HELP} from './help.js';
 import {LEGAL} from './legal.js';
-import {db,today,requestPersistence,autoRestore,setOnBackup,exportUserData,mergeUserData,scheduleAutoBackup} from './db.js';
+import {db,today,requestPersistence,autoRestore,setOnChange,scheduleAutoBackup} from './db.js';
 import {parseIngredients,reprice,setDetail,getDetail} from './ingredientParser.js';
 import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
 import * as cloud from './cloud.js';
@@ -15,7 +15,7 @@ import {dayLabel,dayName,weekdayOf} from './reminders.mjs';
 import {splitSteps,detectTimers,fmtTime} from './steps.js';
 import * as timers from './timers.js';
 import {loadCorrections,learn as learnCorr} from './corrections.js';
-import {UNITS,convertAmount,deductIngredientsFromPantry,checkUpcomingMenuShortages,convertMetricToFractionalUI,restockFromGrocery,groceryText,planScale,isStaple,pkgFor,setPrefs,sizeText,stockIn} from './inventoryEngine.js';
+import {UNITS,convertAmount,deductIngredientsFromPantry,checkUpcomingMenuShortages,convertMetricToFractionalUI,restockFromGrocery,groceryText,planScale,isStaple,pkgFor,setPrefs,sizeText,stockInMany} from './inventoryEngine.js';
 import * as sv from './saver.js';
 import {stamp,left,status,LOCS,LOCL,backfill,loadShelf,learnShelf,diffD} from './shelf.js';
 import {ic,ib,badge} from './icons.js';
@@ -38,6 +38,7 @@ const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);retu
 const monday=s=>addDays(s,-((new Date(s+'T12:00').getDay()+6)%7));
 const fmt=(s,o)=>new Date(s+'T12:00').toLocaleDateString('en',o);
 const kcal=(r,sc=1)=>Math.round(r.ingredients.reduce((a,i)=>a+i.macros.calories,0)*sc);
+const recMap=async ids=>new Map((await db.recipes.bulkGet([...new Set(ids)])).filter(Boolean).map(r=>[r.id,r]));
 const ICON={plan:'<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',pantry:'<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>',settings:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',grocery:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'};
 let tab='plan',sel=today();
 let VIEW=(()=>{try{return localStorage.getItem('prepd_view')==='week'?'week':'day'}catch{return 'day'}})();
@@ -100,7 +101,7 @@ function swipeStrip(wk,onShift,init,onNear){
 let CARRY=null;
 let KITCHEN=true;
 async function setKitchen(on){
-  KITCHEN=on;await db.appSettings.put({key:'features',value:{kitchen:on}});scheduleAutoBackup();
+  KITCHEN=on;await db.appSettings.put({key:'features',value:{kitchen:on}});
   if(on)loadEngine().then(()=>{Promise.all([healPantry(),backfill()]).then(r=>r.some(Boolean)&&tab==='pantry'&&render());syncSoon()});
 }
 const notifState=()=>typeof Notification!=='undefined'?Notification.permission:'denied';
@@ -187,7 +188,7 @@ function ghAdd(name,qty,unit,note){
   const i=GH.findIndex(x=>lk(x.name)===k),e=i>=0?GH.splice(i,1)[0]:{n:0};
   GH.unshift({name:String(name).trim(),qty,unit,note:note||'',n:(e.n||0)+1});
   if(GH.length>200)GH.length=200;
-  saveSet('gHist',GH);scheduleAutoBackup();
+  saveSet('gHist',GH);
 }
 const gSug=(q,ok)=>q?GH.filter(x=>{const k=lk(x.name);return k.includes(q)&&ok(k)}).sort((a,b)=>(lk(b.name).startsWith(q)-lk(a.name).startsWith(q))||(b.n||0)-(a.n||0)).slice(0,6):[];
 function gAuto(sh){
@@ -203,7 +204,7 @@ function gAuto(sh){
     }
     draw();
   }).catch(()=>{});
-  holdMenu(sh.el,'[data-gp]','Remove suggestion',c=>{GH=GH.filter(x=>lk(x.name)!==lk(c.dataset.gp));saveSet('gHist',GH);scheduleAutoBackup();draw()});
+  holdMenu(sh.el,'[data-gp]','Remove suggestion',c=>{GH=GH.filter(x=>lk(x.name)!==lk(c.dataset.gp));saveSet('gHist',GH);draw()});
   const tap=name=>{
     const k=lk(name),it=done.get(k);if(!it||open.has(k))return false;
     done.delete(k);open.add(k);
@@ -230,7 +231,7 @@ function tipSheet(key){
 }
 function firstUse(key,delay=650,tabLevel=false){
   if(!HELP[key]||HSEEN.has(key)||(tabLevel&&sheetStack.length))return;
-  HSEEN.add(key);saveSet('helpSeen',[...HSEEN]);scheduleAutoBackup();
+  HSEEN.add(key);saveSet('helpSeen',[...HSEEN]);
   setTimeout(()=>tipSheet(key),delay);
 }
 function legalSheet(k){
@@ -248,9 +249,8 @@ async function syncNow(){
   try{
     if(!cloud.enabled||!await cloud.init())return 'off';
     if(!cloud.signedIn())return 'anon';
-    const r=await cloud.pullIfNewer();
+    const r=await cloud.sync();
     if(r==='pulled')await loadPrefs();
-    else if(r==='dirty')await cloud.push(await exportUserData());
     lastPull=Date.now();return r;
   }catch{return 'err'}finally{pulling=false}
 }
@@ -282,8 +282,8 @@ function setView(v){if(v===VIEW)return;VIEW=v;try{localStorage.setItem('prepd_vi
 const NDAYS=15,CEN=7;
 async function renderWeek(dx=0){
   const wk=monday(sel),days=[...Array(7)].map((_,i)=>addDays(wk,i));
-  const [plans,allRecipes]=await Promise.all([db.mealPlans.where('date').between(days[0],days[6],true,true).toArray(),db.recipes.toArray()]);
-  const recs=new Map(allRecipes.map(r=>[r.id,r])),ps=plans.filter(p=>recs.has(p.recipeId));
+  const plans=await db.mealPlans.where('date').between(days[0],days[6],true,true).toArray();
+  const recs=await recMap(plans.map(p=>p.recipeId)),ps=plans.filter(p=>recs.has(p.recipeId));
   head(wk===monday(today())?'This week':fmt(days[0],{day:'numeric',month:'short'})+' to '+fmt(days[6],{day:'numeric',month:'short'}),`${ps.length} meal${ps.length===1?'':'s'} planned`);
   m.innerHTML=`<div class="vt">${vt('week')}<div class="wn"><button data-wk="-7" aria-label="Previous week">‹</button><button data-wk="7" aria-label="Next week">›</button></div></div><div id="body">${days.map(d=>{
     const dp=ps.filter(p=>p.date===d),kc=KITCHEN?dp.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0):0;
@@ -298,9 +298,12 @@ async function renderWeek(dx=0){
 }
 async function renderPlan(dx=0){
   if(VIEW==='week')return renderWeek(dx);
-  const days=[...Array(NDAYS)].map((_,i)=>addDays(sel,i-CEN));
-  const [plans,allRecipes,todayRows,gN,next3,pantryN]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.recipes.toArray(),db.mealPlans.where('date').equals(today()).toArray(),db.groceryList.filter(i=>!i.checked).count(),db.mealPlans.where('date').between(today(),addDays(today(),2),true,true).toArray(),db.pantryItems.count()]);
-  const recs=new Map(allRecipes.map(r=>[r.id,r]));SOONN=KITCHEN?await sv.soonCount():0;
+  const days=[...Array(NDAYS)].map((_,i)=>addDays(sel,i-CEN)),t=today(),e3=addDays(t,2),inR=d=>d>=days[0]&&d<=days[NDAYS-1];
+  const [plans,gN,pantry]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.groceryList.where('checked').equals(0).count(),KITCHEN?db.pantryItems.toArray():db.pantryItems.count()]);
+  const todayRows=inR(t)?plans.filter(p=>p.date===t):await db.mealPlans.where('date').equals(t).toArray();
+  const next3=inR(t)&&inR(e3)?plans.filter(p=>p.date>=t&&p.date<=e3):await db.mealPlans.where('date').between(t,e3,true,true).toArray();
+  const recs=await recMap([...plans,...todayRows,...next3].map(p=>p.recipeId)),pantryN=KITCHEN?pantry.length:pantry;
+  SOONN=KITCHEN?pantry.filter(i=>status(i)!=='ok').length:0;
   const dayPlans=plans.filter(p=>p.date===sel&&recs.has(p.recipeId));
   const total=dayPlans.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
   head(sel===today()?'Today':fmt(sel,{weekday:'long'}),fmt(sel,{day:'numeric',month:'long'})+(KITCHEN&&total?` · ${total.toLocaleString()} kcal planned`:''));
@@ -392,7 +395,7 @@ async function basicAddSheet(slot){
   const sh=sheet(`<h3>Add ${label}</h3><input id="nm" placeholder="What are you having?" autocomplete="off"><div class="sg" id="sg"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add</button><button class="g" id="sur" style="width:100%;margin-top:.5rem">Surprise me</button>`);
   const drawSg=()=>{const l=sug(sh.q('#nm').value);sh.q('#sg').innerHTML=l.length?l.map(x=>`<button class="sgr" data-pick="${esc(x.name)}"><b>${esc(x.name)}</b><span>${x.n?`planned ${x.n}×`:'saved'}</span></button>`).join(''):''};
   drawSg();
-  holdMenu(sh.el,'.sgr','Remove suggestion',c=>{MH.add(lk(c.dataset.pick));saveSet('mealHide',[...MH]);scheduleAutoBackup();pool.splice(0,pool.length,...pool.filter(x=>!MH.has(x.k)));drawSg()});
+  holdMenu(sh.el,'.sgr','Remove suggestion',c=>{MH.add(lk(c.dataset.pick));saveSet('mealHide',[...MH]);pool.splice(0,pool.length,...pool.filter(x=>!MH.has(x.k)));drawSg()});
   sh.el.oninput=e=>{if(e.target.id==='nm'&&sh.q('#sg'))drawSg()};
   sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#go')?.click()};
   sh.el.onclick=async e=>{
@@ -401,7 +404,7 @@ async function basicAddSheet(slot){
     if(b.id==='sur')return surprise(slot,b,sh);
     if(b.id!=='go')return;
     const name=sh.q('#nm').value.trim();if(!name)return sh.q('#er').textContent='Give your meal a name.';
-    const same=(await db.recipes.toArray()).find(r=>r.name.trim().toLowerCase()===name.toLowerCase());
+    const same=rs.find(r=>r.name.trim().toLowerCase()===name.toLowerCase());
     const id=same?same.id:await db.recipes.add({name,ingredients:[],servings:1,basic:true,steps:[]});
     sh.close();plan(slot,id,1);
   };
@@ -677,8 +680,8 @@ function bulkSheet(scan){
       for(const r of it){
         if(r.expiry!==r.est&&r.loc!=='freezer')learnShelf(r.name,{days:diffD(r.expiry,today()),w:.5}).catch(()=>{});
         if(r.loc!==r.loc0&&r.loc!=='freezer')learnShelf(r.name,{loc:r.loc}).catch(()=>{});
-        await stockIn(r.name,r.qty,r.unit,{loc:r.loc,expiry:r.expiry,bought:today()});
       }
+      await stockInMany(it.map(r=>({name:r.name,qty:r.qty,unit:r.unit,o:{loc:r.loc,expiry:r.expiry,bought:today()}})));
       habits.record('grocery').catch(()=>{});sh.close();burst(b);toast(`${it.length} item${it.length>1?'s':''} added`);render();syncSoon();
     }
   };
@@ -773,8 +776,8 @@ async function renderSettings(){
     if(b.id==='inst')return installSheet();
     if(b.id==='rcps')return recipesSheet();
     if(d.lg)return legalSheet(d.lg);
-    if(d.dt){await saveSet('detail',d.dt);setDetail(d.dt);scheduleAutoBackup();document.querySelectorAll('#dtl button').forEach(x=>x.classList.toggle('on',x===b));toast(`Detail: ${d.dt}`);return}
-    if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);scheduleAutoBackup();b.classList.toggle('on');return}
+    if(d.dt){await saveSet('detail',d.dt);setDetail(d.dt);document.querySelectorAll('#dtl button').forEach(x=>x.classList.toggle('on',x===b));toast(`Detail: ${d.dt}`);return}
+    if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);b.classList.toggle('on');return}
     if('p'in d)packSheet(d.p);
     if(b.id==='ckn')checkinSheet();
     if(b.id==='pkadd'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey added')}catch(x){toast(x.message)}await pkRefresh()}
@@ -804,17 +807,17 @@ function resetSheet(){
 }
 function authSheet(mode='signup',opts={}){
   let md=mode,pending=null,restored=false;
-  const PKL='Sign in with passkey';
-  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}">${md==='signup'?'<label class="tog"><div style="color:var(--mute);font-size:.88rem">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>':''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
+  const PKL='Sign in with passkey',sm='color:var(--mute);font-size:.88rem';
+  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div><input id="pw" type="password" placeholder="Password${md==='signup'?' (8+ characters)':''}" autocomplete="${md==='signup'?'new-password':'current-password'}">${md==='signup'?`<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>`:''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
   const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
   const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
   const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
   const complete=async()=>{
-    if(md==='signup'){await saveSet('consent',{v:LEGAL.date,at:Date.now()});await cloud.push(await exportUserData());toast(`Welcome, ${cloud.username()}`)}
+    if(md==='signup'){await saveSet('consent',{v:LEGAL.date,at:Date.now(),age13:true});await cloud.sync();toast(`Welcome, ${cloud.username()}`)}
     else{
-      const r=await cloud.pull();
-      if(r?.data){await mergeUserData(r.data);restored=true;toast('Welcome back. Data restored')}
-      await cloud.push(await exportUserData());
+      restored=(await cloud.sync())==='pulled';
+      if(restored)await loadPrefs();
+      toast(restored?'Welcome back. Data restored':'Welcome back');
     }
     await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');
     const fin=()=>{if(opts.done)opts.done(md,restored);else if(restored)setTimeout(()=>location.reload(),500);else render()};
@@ -838,16 +841,19 @@ function authSheet(mode='signup',opts={}){
     if(b.id==='sw'){md=md==='signup'?'signin':'signup';sh.q('.sb').innerHTML=html();return}
     if(b.id==='pkl'){
       const u=sh.q('#un').value.trim(),er=sh.q('#er');er.textContent='';busy(b,1,'Waiting for passkey…');
-      try{const h=await pk.login(u);await cloud.signInWithHash(h);await complete()}
+      try{await cloud.signInWithToken(await pk.login(u));await complete()}
       catch(x){er.textContent=x.message;busy(b,0,PKL)}
       return}
     if(b.id!=='go')return;
     const u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
     if(!u||!p)return er.textContent='Enter a username and password.';
-    if(md==='signup'&&!sh.q('#ag')?.checked)return er.textContent='Agree to the Terms and Privacy Policy to create an account.';
+    if(md==='signup'){
+      if(!sh.q('#a13')?.checked)return er.textContent='You must be 13 or older to create an account.';
+      if(!sh.q('#ag')?.checked)return er.textContent='Agree to the Terms, Privacy Policy and Cookie Policy to create an account.';
+    }
     busy(b,1,md==='signup'?'Creating…':'Signing in…');
     try{
-      if(md==='signup')await cloud.signUp(u,p);else await cloud.signIn(u,p);
+      if(md==='signup')await cloud.signUp(u,p,{age13:true,agree:true,v:LEGAL.date});else await cloud.signIn(u,p);
       await complete();
     }catch(x){er.textContent=x.message;busy(b,0,md==='signup'?'Create account':'Sign in')}
   };
@@ -892,7 +898,7 @@ function welcome(){
     <label class="tog" id="wshare" style="display:none"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
     <div class="wnav" id="wnav"><button class="g" id="wb">‹ Back</button><button id="wn">Next</button></div>
     <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>
-    <p id="wlg" style="display:none;color:var(--mute);font-size:.78rem;text-align:center;margin:.8rem 0 0">By continuing you accept the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a> and <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a>.</p>`;
+    <p id="wlg" style="display:none;color:var(--mute);font-size:.78rem;text-align:center;margin:.8rem 0 0">By continuing you accept the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</p>`;
     document.body.append(el);let i=0;
     const slides=()=>[...$('#wt',el).children].filter(c=>!c.hidden);
     const draw=()=>{
@@ -958,12 +964,12 @@ function listSheet(l){
       if(LISTS.some(x=>x.id!==l?.id&&x.name.toLowerCase()===name.toLowerCase()))return sh.q('#er').textContent='You already have a list with that name.';
       if(l)l.name=name;
       else{const id='l'+Date.now().toString(36);LISTS.push({id,name});ACTIVE=id;await saveSet('device_activeList',id)}
-      await saveSet('lists',LISTS);scheduleAutoBackup();sh.close();render()}
+      await saveSet('lists',LISTS);sh.close();render()}
     if(b.id==='rm'&&await confirmDel(b)){
       const ids=(await db.groceryList.toArray()).filter(i=>lid(i)===l.id).map(i=>i.id);
       await db.groceryList.bulkDelete(ids);
       LISTS=LISTS.filter(x=>x.id!==l.id);ACTIVE=MAIN;
-      await saveSet('lists',LISTS);await saveSet('device_activeList',ACTIVE);scheduleAutoBackup();sh.close();render();syncSoon()}
+      await saveSet('lists',LISTS);await saveSet('device_activeList',ACTIVE);sh.close();render();syncSoon()}
   };
 }
 let doneOpen=false;
@@ -1041,7 +1047,7 @@ async function render(){
   const t0=performance.now();
   if(!KITCHEN&&tab==='pantry')tab='plan';
   drawNav();
-  const [n]=await Promise.all([db.groceryList.filter(i=>!i.checked).count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
+  const [n]=await Promise.all([db.groceryList.where('checked').equals(0).count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
   if(n!==gBadge){gBadge=n;drawNav()}
   firstUse(topic(),450,true);
   if(PERF)console.log(`[perf] ${tab} drawn in ${Math.round(performance.now()-t0)} ms`);
@@ -1066,16 +1072,21 @@ $('#rf').onclick=async e=>{
 offline();
 (async()=>{
   requestPersistence().catch(()=>{});
-  await autoRestore();await loadPrefs();await maybeWelcome();
+  if(await autoRestore())cloud.resetSync();
+  await loadPrefs();await maybeWelcome();
   m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);
-  setOnBackup(async snap=>{if(cloud.isReady())await cloud.push(snap)});
+  setOnChange(async()=>{
+    if(!cloud.isReady())return;
+    const r=await cloud.sync();
+    if(r==='pulled'){await loadPrefs();if(!sheetStack.length)render()}
+  });
   await safeRender();timers.resume();drawTimers();
   if(location.hash)goHash(location.hash);
   if(KITCHEN)loadEngine().then(()=>{Promise.all([healPantry(),backfill()]).then(r=>r.some(Boolean)&&render());return syncSoon()});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!sheetStack.length){cloud.touchOpen();if(!db.isOpen())db.open().catch(()=>{});safeRender();autoSync()}});
-  cloud.init().then(async ok=>{if(!ok)return;cloud.touchOpen();
-    const r=await cloud.pullIfNewer();lastPull=Date.now();
-    if(r==='pulled'){await loadPrefs();render()}else if(r==='dirty')cloud.push(await exportUserData());
+  cloud.init().then(async ok=>{if(!ok||!cloud.signedIn())return;cloud.touchOpen();
+    const r=await cloud.sync();lastPull=Date.now();
+    if(r==='pulled'){await loadPrefs();render()}
     if(tab==='settings')render()}).catch(()=>{});
   setInterval(autoSync,30000);
   if('serviceWorker'in navigator){
