@@ -1,180 +1,120 @@
 // cloud.js
 import * as cfg from './config.js';
-import {normalize,mergePayloads,canon,mergeUserData,snapshotUserData,clearUserData} from './db.js';
-export const enabled=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY);
-const domain=()=>cfg.AUTH_EMAIL_DOMAIN||'prepd.app';
-const mail=u=>`${String(u).trim().toLowerCase()}@${domain()}`;
-let sb=null,user=null,ready=null,lastError='';
+import {collectDelta,applyRemote,clearUserData} from './db.js';
+export const enabled=!!cfg.API_URL;
+const OV=5e6;
+let user=null,lastError='',busy=null,again=false,touched=0;
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null};
 export const isReady=()=>!!user;
 export const signedIn=()=>!!user;
 export const username=()=>user?.username||'';
 export const getError=()=>lastError;
-export async function token(){if(!sb)return null;try{const {data:{session}}=await sb.auth.getSession();return session?.access_token||null}catch{return null}}
+export const token=async()=>ls('prepd_tok');
 const keyOf=n=>String(n||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim().split(' ').map(w=>w.replace(/([bdgkjp])h/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1')).join(' ');
-const hint=e=>{const m=String(e?.message||e||'');
-  if(/register_account|username_available|schema cache|could not find the function|PGRST202/i.test(m))return 'The database is not set up yet. Run supabase.sql in the Supabase SQL Editor.';
-  if(/invalid api key|apikey|jwt/i.test(m))return 'The Supabase URL or key in config.js looks wrong. Use the “anon public” key (starts with eyJ).';
-  if(/failed to fetch|networkerror|load failed|import/i.test(m))return 'Can’t reach Supabase. Check the URL in config.js and your connection.';
-  return m||'Something went wrong. Please try again.';};
-const authMsg=e=>{const m=String(e?.message||'');
-  if(/invalid login|invalid credentials/i.test(m))return 'Wrong username or password.';
-  if(/already|registered/i.test(m))return 'That username is taken. Try another.';
-  if(/email.*(invalid|not allowed)|invalid.*email/i.test(m))return 'Supabase rejected the sign-up address. Set AUTH_EMAIL_DOMAIN in config.js to a domain you own.';
-  if(/rate limit|too many/i.test(m))return 'Too many attempts. Please wait a minute and try again.';
-  if(/weak|password/i.test(m))return 'Choose a stronger password (at least 8 characters).';
-  return hint(e);};
-async function loadUser(u,name){
-  if(!u){user=null;try{localStorage.removeItem('prepd_username')}catch{}return}
-  let uname=name||u.user_metadata?.username||'';
-  if(!uname){const r=await sb.rpc('register_account',{p_username:u.email.split('@')[0]});if(!r.error)uname=r.data}
-  user={id:u.id,username:uname||u.email.split('@')[0]};
-  const prev=localStorage.getItem('prepd_owner');
-  if(prev&&prev!==user.username)await clearUserData();
-  try{localStorage.setItem('prepd_username',user.username);localStorage.setItem('prepd_owner',user.username)}catch{}
+const drop=()=>{ls('prepd_tok',null);ls('prepd_username',null);user=null};
+async function api(path,body,tok=ls('prepd_tok')){
+  let r;
+  try{r=await fetch(cfg.API_URL+path,{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify(body||{}),signal:AbortSignal.timeout(20000)})}
+  catch{throw new Error('Can’t reach the server. Check your connection.')}
+  let j={};try{j=await r.json()}catch{}
+  if(r.status===401&&tok)drop();
+  if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
+  return j;
 }
-export function init(){
-  if(!enabled)return Promise.resolve(false);
-  return ready||(ready=(async()=>{
-    try{
-      lastError='';
-      const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/+esm');
-      sb=createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
-      const {data:{session}}=await sb.auth.getSession();
-      if(session&&session.user.is_anonymous)await sb.auth.signOut({scope:'local'});
-      else if(session)await loadUser(session.user);
-      return true;
-    }catch(e){console.warn('Cloud unavailable',e);ready=null;lastError=hint(e);return false}
-  })());
+const sk=()=>'prepd_sync_'+String(user?.username||ls('prepd_owner')||'').toLowerCase();
+const st=()=>{try{const s=JSON.parse(ls(sk()));if(s&&s.dev)return s}catch{}return {dev:crypto.randomUUID(),pull:0,push:0}};
+export const resetSync=()=>ls(sk(),null);
+async function adopt(r){
+  const name=r.username,prev=ls('prepd_owner');
+  if(prev&&prev.toLowerCase()!==name.toLowerCase()){ls('prepd_sync_'+prev.toLowerCase(),null);await clearUserData()}
+  ls('prepd_tok',r.token);ls('prepd_username',name);ls('prepd_owner',name);user={username:name};
+  return name;
+}
+export async function init(){
+  if(!enabled)return false;
+  const t=ls('prepd_tok'),n=ls('prepd_username');
+  if(t&&n&&!user)user={username:n};
+  return true;
 }
 const checkName=u=>{if(!/^[A-Za-z0-9_]{3,20}$/.test(u))throw new Error('Usernames use 3–20 letters, numbers or underscores.')};
 export async function usernameFree(name){
-  await init();if(!sb)return null;
+  if(!enabled)return null;
   const u=String(name).trim();if(!/^[A-Za-z0-9_]{3,20}$/.test(u))return null;
-  const {data,error}=await sb.rpc('username_available',{p_name:u});return error?null:!!data;
+  try{return (await api('/auth/available',{u},null)).free}catch{return null}
 }
-export async function signUp(name,password){
-  await init();if(!sb)throw new Error('Accounts need the cloud backend, which isn’t set up.');
+export async function signUp(name,password,c){
+  if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
   if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
-  if(await usernameFree(u)===false)throw new Error('That username is taken. Try another.');
-  const {data,error}=await sb.auth.signUp({email:mail(u),password,options:{data:{username:u}}});
-  if(error)throw new Error(authMsg(error));
-  if(!data.session)throw new Error('Sign-up needs “Confirm email” switched off in Supabase (Authentication → Sign In / Providers → Email).');
-  const r=await sb.rpc('register_account',{p_username:u});
-  if(r.error){await sb.auth.signOut({scope:'local'});throw new Error(/taken/i.test(r.error.message)?'That username is taken. Try another.':hint(r.error))}
-  await loadUser(data.user,r.data);return user.username;
+  return adopt(await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||''},null));
 }
 export async function signIn(name,password){
-  await init();if(!sb)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
+  if(!enabled)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
-  const {data,error}=await sb.auth.signInWithPassword({email:mail(u),password:String(password)});
-  if(error)throw new Error(authMsg(error));
-  await loadUser(data.user);return user.username;
+  return adopt(await api('/auth/signin',{u,p:String(password)},null));
 }
-export async function signInWithHash(hash){
-  await init();if(!sb)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
-  const {data,error}=await sb.auth.verifyOtp({token_hash:hash,type:'email'});
-  if(error||!data?.user)throw new Error('Passkey sign-in failed. Use your password.');
-  await loadUser(data.user);return user.username;
-}
+export const signInWithToken=r=>{if(!r?.token)throw new Error('Passkey sign-in failed. Use your password.');return adopt(r)};
 export async function signOut(){
-  if(sb)await sb.auth.signOut({scope:'local'}).catch(()=>{});
-  user=null;['prepd_username','prepd_pushed','prepd_dirty'].forEach(k=>{try{localStorage.removeItem(k)}catch{}});
+  if(user)try{await api('/auth/signout')}catch{}
+  drop();
 }
-export async function verifyPassword(password){
-  if(!user)throw new Error('You’re not signed in.');
-  const {error}=await sb.auth.signInWithPassword({email:mail(user.username),password:String(password)});
-  if(error)throw new Error('Wrong password.');
-}
+export const verifyPassword=async p=>{if(!user)throw new Error('You’re not signed in.');await api('/auth/verify',{p:String(p)})};
 export async function sharedCounts(){
   if(!user)return {total:0,unused:0};
-  const {data,error}=await sb.rpc('my_shared_counts');if(error)return {total:0,unused:0};
-  const r=Array.isArray(data)?data[0]:data;return {total:r?.total||0,unused:r?.unused||0};
+  try{return await api('/shared/counts')}catch{return {total:0,unused:0}}
 }
 export async function deleteAccount(password,deleteShared){
-  await verifyPassword(password);
-  const {error}=await sb.rpc('delete_my_account',{p_delete_shared:!!deleteShared});
-  if(error)throw new Error(hint(error));
-  await signOut();
+  await api('/auth/delete',{p:String(password),shared:!!deleteShared});
+  resetSync();drop();
 }
-export async function pull(){
-  if(!user)return null;
-  const {data,error}=await sb.from('user_data').select('data,updated_at').eq('user_id',user.id).maybeSingle();
-  if(error){console.warn('pull',error);return false}
-  return data;
-}
-export async function push(input,base){
-  if(!user)return false;
-  let local=input;
-  if(typeof input==='string')try{local=JSON.parse(input)}catch{return false}
-  if(local?.app!=='SmartKitchen')return false;
-  for(let n=0;n<4;n++){
-    const r=n||base===undefined?await pull():base;
-    if(r===false)return false;
-    const data=r?.data?mergePayloads(r.data,local):normalize(local),ts=new Date().toISOString();
-    if(!r){
-      const {error}=await sb.from('user_data').insert({user_id:user.id,data,updated_at:ts});
-      if(error){if(error.code==='23505')continue;console.warn('push',error);return false}
-    }else{
-      const {data:u,error}=await sb.from('user_data').update({data,updated_at:ts}).eq('user_id',user.id).eq('updated_at',r.updated_at).select('user_id');
-      if(error){console.warn('push',error);return false}
-      if(!u?.length)continue;
-    }
-    try{localStorage.removeItem('prepd_dirty')}catch{}
-    return true;
+async function run(){
+  const s=st(),t0=Date.now(),{rows,commit}=await collectDelta(s.push),q=[];
+  let cur=[],sz=0;
+  for(const r of rows){const n=JSON.stringify(r).length;if(cur.length&&(cur.length>=300||sz+n>4e5)){q.push(cur);cur=[];sz=0}cur.push(r);sz+=n}
+  if(cur.length)q.push(cur);
+  let since=Math.max(0,s.pull-OV),top=s.pull,pulled=0;
+  for(let i=0;;i++){
+    const r=await api('/sync',{dev:s.dev,since,rows:q[i]||[]});
+    if(r.rows.length){pulled+=await applyRemote(r.rows);since=r.cursor;top=Math.max(top,r.cursor)}
+    if(i>=q.length-1&&!r.more)break;
   }
-  return false;
+  commit();s.pull=top;s.push=t0-1;ls(sk(),JSON.stringify(s));
+  return pulled?'pulled':rows.length?'dirty':'same';
 }
-export async function pullIfNewer(){
-  if(!user)return 'off';
-  const r=await pull();
-  if(r===false)return 'err';
-  if(!r?.data)return 'dirty';
-  const changed=await mergeUserData(r.data),local=await snapshotUserData();
-  if(canon(local)!==canon(normalize(r.data))&&!await push(local,r))return 'err';
-  return changed?'pulled':'same';
+export function sync(){
+  if(!user)return Promise.resolve('off');
+  if(busy){again=true;return busy}
+  busy=run().catch(()=>'err').finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
+  return busy;
 }
 export async function shareRecipe(name,ingredients,servings,sourceUrl,steps=[]){
   if(!user||!name||ingredients.length<2||ingredients.length>60)return;
   const slim=ingredients.map(i=>({name:i.name,qty:i.qty,unit:i.unit,macros:i.macros,taste:!!i.taste,d:i.d??null,pc:i.pc??null}));
-  const row={name:name.slice(0,80),name_key:keyOf(name),ingredients:slim,servings:servings||1,source_url:sourceUrl||null,created_by:user.id};
-  const r=await sb.from('recipes_public').insert({...row,steps:(steps||[]).slice(0,60)});
-  if(r.error)await sb.from('recipes_public').insert(row);
+  try{await api('/recipes/share',{name,key:keyOf(name),ingredients:slim,servings:servings||1,url:sourceUrl||null,steps:(steps||[]).slice(0,60)})}catch{}
 }
 export async function findCommunity(name){
-  if(!sb)return null;
-  const key=keyOf(name);
-  let q=await sb.from('recipes_public').select('id,name,ingredients,servings,steps').eq('name_key',key).order('created_at',{ascending:false}).limit(5);
-  if(q.error)q=await sb.from('recipes_public').select('id,name,ingredients,servings').eq('name_key',key).order('created_at',{ascending:false}).limit(5);
-  const r=(q.data||[]).find(x=>Array.isArray(x.ingredients)&&x.ingredients.length>=3);
-  return r?{id:r.id,title:r.name,yield:r.servings||1,steps:Array.isArray(r.steps)?r.steps:[],items:r.ingredients.map(i=>({...i,staple:false,display:`${i.qty} ${i.unit} ${i.name}`}))}:null;
+  if(!user)return null;
+  try{
+    const {r}=await api('/recipes/find',{key:keyOf(name)});
+    return r?{id:r.id,title:r.name,yield:r.servings||1,steps:Array.isArray(r.steps)?r.steps:[],items:r.ingredients.map(i=>({...i,staple:false,display:`${i.qty} ${i.unit} ${i.name}`}))}:null;
+  }catch{return null}
 }
-export async function useRecipe(id){if(user&&id)try{await sb.rpc('use_recipe',{p_id:id})}catch{}}
-export async function contributeCorrection(line,result){if(user)try{await sb.rpc('contribute_correction',{p_line:line,p_result:result})}catch{}}
+export async function useRecipe(id){if(user&&id)try{await api('/recipes/use',{id})}catch{}}
+export async function contributeCorrection(line,result){if(user)try{await api('/corrections/put',{line,result})}catch{}}
 export async function getCorrections(keys){
-  if(!sb||!keys.length)return {};
-  const {data,error}=await sb.from('parse_corrections').select('line_key,result,n').in('line_key',keys.slice(0,60)).gte('n',2).order('n',{ascending:false});
-  if(error)return {};
-  const out={};for(const r of data||[])if(!out[r.line_key])out[r.line_key]=r.result;
-  return out;
+  if(!user||!keys.length)return {};
+  try{return (await api('/corrections/get',{keys:keys.slice(0,60)})).map||{}}catch{return {}}
 }
 export async function getProfile(key){
-  if(!sb)return null;
-  const {data}=await sb.from('unit_profiles').select('pc,d').eq('name_key',key).maybeSingle();
-  return data&&(data.pc||data.d)?{pc:data.pc?+data.pc:null,d:data.d?+data.d:null,src:'community'}:null;
+  if(!user)return null;
+  try{const {p}=await api('/profile/get',{key});return p&&(p.pc||p.d)?{pc:p.pc?+p.pc:null,d:p.d?+p.d:null,src:'community'}:null}catch{return null}
 }
-export async function contributeProfile(key,pc,d){if(user)try{await sb.rpc('contribute_profile',{p_key:key,p_pc:pc||null,p_d:d||null})}catch{}}
+export async function contributeProfile(key,pc,d){if(user)try{await api('/profile/put',{key,pc:pc||null,d:d||null})}catch{}}
 export async function ingredientKnown(name){
-  if(!sb)return null;
+  if(!user)return null;
   const base=String(name).trim().toLowerCase(),sing=base.replace(/ies$/,'y').replace(/(es|s)$/,'');
-  const rs=await Promise.all([...new Set([base,sing])].map(v=>sb.from('recipes_public').select('id').contains('ingredients',[{name:v}]).limit(1)));
-  if(rs.some(r=>r.data&&r.data.length))return true;
-  return rs.every(r=>r.error)?null:false;
+  try{return (await api('/ingredient/known',{names:[...new Set([base,sing])]})).known}catch{return null}
 }
-export async function savePushSub(sub,tz){
-  if(!user)return false;
-  const {error}=await sb.from('push_subs').upsert({endpoint:sub.endpoint,user_id:user.id,sub,tz:tz||null});
-  return !error;
-}
-export async function deletePushSub(endpoint){if(user)try{await sb.from('push_subs').delete().eq('endpoint',endpoint)}catch{}}
-export async function touchOpen(){if(user)try{await sb.rpc('touch_open')}catch{}}
+export async function savePushSub(sub,tz){if(!user)return false;try{await api('/push/save',{sub,tz:tz||null});return true}catch{return false}}
+export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
+export async function touchOpen(){if(!user||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
