@@ -1,9 +1,9 @@
-// api/remind.js
-const webpush=require('web-push');
+const webpush=require('web-push'),crypto=require('crypto');
+const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 module.exports=async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
   const secret=process.env.CRON_SECRET,A=process.env.CF_ACCOUNT_ID,D=process.env.CF_D1_ID,T=process.env.CF_API_TOKEN;
-  const auth=req.headers.authorization===`Bearer ${secret}`||(req.query&&req.query.key===secret);
-  if(!secret||!auth)return res.status(401).json({error:'Unauthorized'});
+  if(!secret||!eq(req.headers.authorization||'',`Bearer ${secret}`))return res.status(401).json({error:'Unauthorized'});
   const missing=['CF_ACCOUNT_ID','CF_D1_ID','CF_API_TOKEN','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY'].filter(k=>!process.env[k]);
   if(missing.length)return res.status(500).json({error:'Reminders are not configured yet.',missing,hint:'Add these in Vercel → Settings → Environment Variables (tick Production), then redeploy.'});
   const dry=req.query&&req.query.dry==='1';
@@ -16,11 +16,10 @@ module.exports=async(req,res)=>{
     webpush.setVapidDetails(process.env.VAPID_SUBJECT||'mailto:admin@example.com',process.env.VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
     const {decide,settleIgnored,dateKey}=await import('../reminders.mjs');
     const now=Date.now();
-    if(!dry){
-      await q('DELETE FROM sessions WHERE exp<?',[now]);
-      await q("DELETE FROM sync_rows WHERE del=1 AND u<?",[now-120*864e5]);
-      await q('DELETE FROM rl WHERE w<?',[Math.floor(now/6e4)-5]);
-    }
+    if(!dry)await Promise.all([
+      q('DELETE FROM sessions WHERE exp<?',[now]),
+      q('DELETE FROM sync_rows WHERE del=1 AND u<?',[now-120*864e5]),
+      q('DELETE FROM rl WHERE w<?',[Math.floor(now/6e4)-5])]);
     const subs=await q('SELECT endpoint,user_id,sub,tz FROM push_subs');
     const byUser=new Map();for(const s of subs){if(!byUser.has(s.user_id))byUser.set(s.user_id,[]);byUser.get(s.user_id).push(s)}
     if(!byUser.size)return res.status(200).json({users:0,sent:0});
