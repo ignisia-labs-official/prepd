@@ -1,0 +1,216 @@
+// worker/index.js
+import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
+const SESS=90*864e5,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']);
+const enc=new TextEncoder(),dec=new TextDecoder();
+class E extends Error{constructor(m,s=400){super(m);this.s=s}}
+const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...h}});
+const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const sha=async s=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))));
+const rnd=n=>b64(crypto.getRandomValues(new Uint8Array(n)));
+const first=(env,sql,...p)=>env.DB.prepare(sql).bind(...p).first();
+const run=(env,sql,...p)=>env.DB.prepare(sql).bind(...p).run();
+const all=async(env,sql,...p)=>(await env.DB.prepare(sql).bind(...p).all()).results;
+async function hashPw(p,salt=crypto.getRandomValues(new Uint8Array(16))){
+  const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveBits']);
+  const h=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:100000},k,256));
+  return b64(salt)+'.'+b64(h);
+}
+async function checkPw(p,s){
+  const x=await hashPw(p,unb(s.split('.')[0]));let d=x.length^s.length;
+  for(let i=0;i<x.length&&i<s.length;i++)d|=x.charCodeAt(i)^s.charCodeAt(i);
+  return d===0;
+}
+const hk=(env,u)=>crypto.subtle.importKey('raw',enc.encode(env.TOKEN_SECRET),{name:'HMAC',hash:'SHA-256'},false,u);
+const sign=async(env,s)=>b64(new Uint8Array(await crypto.subtle.sign('HMAC',await hk(env,['sign']),enc.encode(s))));
+const pack=async(env,o)=>{const p=b64(enc.encode(JSON.stringify(o)));return p+'.'+await sign(env,p)};
+async function unpack(env,t){
+  const [p,s]=String(t||'').split('.');if(!p||!s)return null;
+  try{
+    if(!await crypto.subtle.verify('HMAC',await hk(env,['verify']),unb(s),enc.encode(p)))return null;
+    const o=JSON.parse(dec.decode(unb(p)));return o.e>Date.now()?o:null;
+  }catch{return null}
+}
+const SC=new Map();
+async function newSession(env,uid){const t=rnd(32);await run(env,'INSERT INTO sessions(h,user_id,exp) VALUES(?,?,?)',await sha(t),uid,Date.now()+SESS);return t}
+async function who({env,req}){
+  const t=(req.headers.get('Authorization')||'').slice(7);if(!t)throw new E('Sign in first.',401);
+  const h=await sha(t),n=Date.now(),c=SC.get(h);
+  if(c&&c.t>n)return c.u;
+  const r=await first(env,'SELECT s.user_id id,u.username name,s.exp FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.h=?',h);
+  if(!r||r.exp<n)throw new E('Sign in first.',401);
+  if(r.exp-n<SESS/2)await run(env,'UPDATE sessions SET exp=? WHERE h=?',n+SESS,h);
+  if(SC.size>500)SC.clear();
+  const u={id:r.id,name:r.name,h};SC.set(h,{u,t:n+6e4});return u;
+}
+async function limit({env,req},k,max){
+  const w=Math.floor(Date.now()/6e4),r=await first(env,'INSERT INTO rl(k,n,w) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN w<excluded.w THEN 1 ELSE n+1 END,w=excluded.w RETURNING n',k+':'+(req.headers.get('CF-Connecting-IP')||'x'),w);
+  if(r.n>max)throw new E('Too many attempts. Wait a minute and try again.',429);
+}
+const INS="INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,json_extract(value,'$.t'),json_extract(value,'$.id'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.v'),?2+key,?3 FROM json_each(?4) WHERE true ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))";
+const H={};
+H['/auth/available']=async({env,b})=>{const u=String(b.u||'').trim();if(!NAME.test(u))return {free:null};return {free:!await first(env,'SELECT 1 x FROM users WHERE uk=?',u.toLowerCase())}};
+H['/auth/signup']=async c=>{
+  const {env,b}=c;await limit(c,'su',10);
+  const u=String(b.u||'').trim(),p=String(b.p||'');
+  if(!NAME.test(u))throw new E('Usernames use 3–20 letters, numbers or underscores.');
+  if(p.length<8||p.length>200)throw new E('Use a password with at least 8 characters.');
+  if(!b.age13)throw new E('You must be 13 or older to create an account.');
+  if(!b.agree)throw new E('Agree to the Terms, Privacy Policy and Cookie Policy to create an account.');
+  const id=crypto.randomUUID(),n=Date.now();
+  try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,String(b.v||'').slice(0,40))}
+  catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
+  return {token:await newSession(env,id),username:u};
+};
+H['/auth/signin']=async c=>{
+  const {env,b}=c;await limit(c,'si',10);
+  const u=String(b.u||'').trim().toLowerCase(),p=String(b.p||''),r=await first(env,'SELECT id,username,pw FROM users WHERE uk=?',u);
+  if(!r){await hashPw(p);throw new E('Wrong username or password.',401)}
+  if(!await checkPw(p,r.pw))throw new E('Wrong username or password.',401);
+  return {token:await newSession(env,r.id),username:r.username};
+};
+H['/auth/signout']=async c=>{const u=await who(c);await run(c.env,'DELETE FROM sessions WHERE h=?',u.h);SC.delete(u.h);return {ok:1}};
+H['/auth/verify']=async c=>{
+  const u=await who(c);await limit(c,'vp',10);
+  const r=await first(c.env,'SELECT pw FROM users WHERE id=?',u.id);
+  if(!r||!await checkPw(String(c.b.p||''),r.pw))throw new E('Wrong password.',401);
+  return {ok:1};
+};
+H['/auth/delete']=async c=>{
+  const {env,b}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
+  if(b.shared){
+    st.push(env.DB.prepare('DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=? AND uses=0)').bind(id));
+    st.push(env.DB.prepare('DELETE FROM recipes_public WHERE created_by=? AND uses=0').bind(id));
+  }
+  st.push(env.DB.prepare('UPDATE recipes_public SET created_by=NULL WHERE created_by=?').bind(id));
+  for(const t of ['sync_rows','sessions','passkeys','push_subs','push_state','corr_votes'])st.push(env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id));
+  st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
+  await env.DB.batch(st);SC.clear();return {ok:1};
+};
+H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);return {ok:1}};
+H['/sync']=async c=>{
+  const {env,b}=c,u=await who(c),dev=String(b.dev||'').slice(0,40),since=Math.max(0,+b.since||0);
+  if(!dev)throw new E('Bad request');
+  const rows=[];
+  for(const r of Array.isArray(b.rows)?b.rows.slice(0,500):[]){
+    if(!r||!TBL.has(r.t)||r.id==null||String(r.id).length>60)continue;
+    const d=r.d?1:0;if(!d&&(!r.v||typeof r.v!=='object'))continue;
+    rows.push({t:r.t,id:String(r.id),u:Math.max(0,Math.floor(+r.u)||0),d,v:d?null:r.v});
+  }
+  const sel=env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(u.id,since,dev);
+  let out;
+  if(rows.length)out=(await env.DB.batch([env.DB.prepare(INS).bind(u.id,Date.now()*1000,dev,JSON.stringify(rows)),sel]))[1].results;
+  else out=(await sel.all()).results;
+  const more=out.length>500;if(more)out.length=500;
+  return {rows:out,more,cursor:out.length?out[out.length-1].st:since};
+};
+H['/shared/counts']=async c=>{const u=await who(c);const r=await first(c.env,'SELECT COUNT(*) total,COALESCE(SUM(uses=0),0) unused FROM recipes_public WHERE created_by=?',u.id);return {total:r.total||0,unused:r.unused||0}};
+H['/recipes/share']=async c=>{
+  const {env,b}=c,u=await who(c),name=String(b.name||'').slice(0,80),key=String(b.key||'').slice(0,100),ing=Array.isArray(b.ingredients)?b.ingredients:[];
+  if(!name||!key||ing.length<2||ing.length>60)return {ok:0};
+  const ij=JSON.stringify(ing);if(ij.length>40000)return {ok:0};
+  if(await first(env,'SELECT 1 x FROM recipes_public WHERE created_by=? AND name_key=?',u.id,key))return {ok:0};
+  const id=crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO recipes_public(id,name,name_key,ingredients,servings,source_url,steps,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,name,key,ij,Math.max(1,Math.round(+b.servings)||1),b.url?String(b.url).slice(0,500):null,JSON.stringify((Array.isArray(b.steps)?b.steps:[]).slice(0,60)),u.id,Date.now()),
+    env.DB.prepare("INSERT OR IGNORE INTO recipe_ings(name,recipe_id) SELECT DISTINCT lower(trim(json_extract(value,'$.name'))),?1 FROM json_each(?2) WHERE json_extract(value,'$.name') IS NOT NULL").bind(id,ij)]);
+  return {ok:1};
+};
+H['/recipes/find']=async c=>{
+  await who(c);const key=String(c.b.key||'').slice(0,100);if(!key)return {r:null};
+  for(const r of await all(c.env,'SELECT id,name,ingredients,servings,steps FROM recipes_public WHERE name_key=? ORDER BY created DESC LIMIT 5',key)){
+    let ing=[];try{ing=JSON.parse(r.ingredients)}catch{}
+    if(ing.length>=3){let st=[];try{st=JSON.parse(r.steps||'[]')}catch{}return {r:{id:r.id,name:r.name,servings:r.servings,ingredients:ing,steps:st}}}
+  }
+  return {r:null};
+};
+H['/recipes/use']=async c=>{await who(c);if(c.b.id)await run(c.env,'UPDATE recipes_public SET uses=uses+1 WHERE id=?',String(c.b.id));return {ok:1}};
+H['/ingredient/known']=async c=>{
+  await who(c);const n=(Array.isArray(c.b.names)?c.b.names:[]).slice(0,4).map(x=>String(x).slice(0,80));if(!n.length)return {known:false};
+  return {known:!!await first(c.env,`SELECT 1 x FROM recipe_ings WHERE name IN (${n.map(()=>'?').join(',')}) LIMIT 1`,...n)};
+};
+H['/corrections/put']=async c=>{
+  const u=await who(c),line=String(c.b.line||'').slice(0,200),res=JSON.stringify(c.b.result||{});
+  if(!line||res.length>3000)return {ok:0};
+  await run(c.env,'INSERT OR IGNORE INTO corr_votes(line_key,rh,user_id,result) VALUES(?,?,?,?)',line,await sha(res),u.id,res);return {ok:1};
+};
+H['/corrections/get']=async c=>{
+  await who(c);const k=(Array.isArray(c.b.keys)?c.b.keys:[]).slice(0,60).map(x=>String(x).slice(0,200));if(!k.length)return {map:{}};
+  const rs=await all(c.env,`SELECT line_key,result,COUNT(*) n FROM corr_votes WHERE line_key IN (${k.map(()=>'?').join(',')}) GROUP BY line_key,rh HAVING n>=2 ORDER BY n DESC`,...k),map={};
+  for(const r of rs)if(!map[r.line_key])try{map[r.line_key]=JSON.parse(r.result)}catch{}
+  return {map};
+};
+H['/profile/get']=async c=>{await who(c);const r=await first(c.env,'SELECT pc,d FROM unit_profiles WHERE name_key=?',String(c.b.key||'').slice(0,80));return {p:r&&(r.pc||r.d)?r:null}};
+H['/profile/put']=async c=>{
+  await who(c);const k=String(c.b.key||'').slice(0,80),pc=+c.b.pc>0&&+c.b.pc<5000?+c.b.pc:null,d=+c.b.d>0&&+c.b.d<20?+c.b.d:null;
+  if(k&&(pc||d))await run(c.env,'INSERT INTO unit_profiles(name_key,pc,d) VALUES(?,?,?) ON CONFLICT(name_key) DO UPDATE SET pc=COALESCE(unit_profiles.pc,excluded.pc),d=COALESCE(unit_profiles.d,excluded.d)',k,pc,d);
+  return {ok:1};
+};
+H['/push/save']=async c=>{
+  const u=await who(c),s=c.b.sub;if(!s?.endpoint)throw new E('Bad request');
+  await run(c.env,'INSERT INTO push_subs(endpoint,user_id,sub,tz) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,sub=excluded.sub,tz=excluded.tz',String(s.endpoint).slice(0,600),u.id,JSON.stringify(s),c.b.tz?String(c.b.tz).slice(0,60):null);
+  return {ok:1};
+};
+H['/push/delete']=async c=>{const u=await who(c);await run(c.env,'DELETE FROM push_subs WHERE endpoint=? AND user_id=?',String(c.b.endpoint||''),u.id);return {ok:1}};
+H['/passkey']=async c=>{
+  const {env,b}=c,o=c.req.headers.get('Origin')||'',rpID=new URL(o).hostname,a=b.a,tj=x=>{try{return JSON.parse(x||'[]')}catch{return[]}};
+  if(a==='status'){const u=await who(c);return {list:(await all(env,'SELECT credential_id,label,created FROM passkeys WHERE user_id=? ORDER BY created',u.id)).map(r=>({id:r.credential_id,label:r.label||'Passkey',at:r.created}))}}
+  if(a==='remove'){const u=await who(c);if(!b.id)throw new E('Bad request');await run(env,'DELETE FROM passkeys WHERE user_id=? AND credential_id=?',u.id,String(b.id));return {ok:1}}
+  if(a==='reg-options'){
+    const u=await who(c),ex=await all(env,'SELECT credential_id,transports FROM passkeys WHERE user_id=?',u.id);
+    if(ex.length>=10)throw new E('You already have 10 passkeys. Remove one first.');
+    const op=await generateRegistrationOptions({rpName:'Prepd',rpID,userName:u.name,userID:enc.encode(u.id),attestationType:'none',excludeCredentials:ex.map(x=>({id:x.credential_id,transports:tj(x.transports)})),authenticatorSelection:{residentKey:'preferred',userVerification:'required'}});
+    return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'reg',u:u.id})};
+  }
+  if(a==='reg-verify'){
+    const u=await who(c),t=await unpack(env,b.token);
+    if(!t||t.p!=='reg'||t.u!==u.id)throw new E('That took too long. Try again.');
+    let v;try{v=await verifyRegistrationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true})}catch{throw new E('Couldn’t verify the passkey.')}
+    if(!v.verified)throw new E('Couldn’t verify the passkey.');
+    const k=v.registrationInfo.credential;
+    await run(env,'INSERT INTO passkeys(credential_id,user_id,username,label,public_key,counter,transports,created) VALUES(?,?,?,?,?,?,?,?)',k.id,u.id,u.name.toLowerCase(),String(b.label||'').replace(/[<>]/g,'').slice(0,40)||null,b64(k.publicKey),k.counter||0,JSON.stringify(k.transports||b.response?.response?.transports||[]),Date.now());
+    return {ok:1};
+  }
+  if(a==='login-options'){
+    await limit(c,'pk',20);const n=String(b.username||'').trim().toLowerCase();let allow;
+    if(NAME.test(n)){const rs=await all(env,'SELECT credential_id,transports FROM passkeys WHERE username=?',n);if(rs.length)allow=rs.map(x=>({id:x.credential_id,transports:tj(x.transports)}))}
+    const op=await generateAuthenticationOptions({rpID,userVerification:'required',...(allow?{allowCredentials:allow}:{})});
+    return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'login'})};
+  }
+  if(a==='login-verify'||a==='auth-verify'){
+    await limit(c,'pk',20);const t=await unpack(env,b.token),pw=String(b.password||''),n=String(b.username||'').trim().toLowerCase(),reset=a==='auth-verify';
+    if(!t||t.p!==(reset?'auth':'login')||(reset&&(t.u!==n||t.h!==await sign(env,'pw'+pw)||pw.length<8)))throw new E('That took too long. Try again.');
+    const row=await first(env,reset?'SELECT * FROM passkeys WHERE credential_id=? AND username=?':'SELECT * FROM passkeys WHERE credential_id=?',...(reset?[String(b.response?.id||''),n]:[String(b.response?.id||'')]));
+    if(!row)throw new E(reset?'That passkey doesn’t match this account.':'No account has that passkey.');
+    let v;try{v=await verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true,credential:{id:row.credential_id,publicKey:unb(row.public_key),counter:row.counter||0,transports:tj(row.transports)}})}catch{throw new E('Passkey check failed.')}
+    if(!v.verified)throw new E('Passkey check failed.');
+    await run(env,'UPDATE passkeys SET counter=? WHERE credential_id=?',v.authenticationInfo.newCounter||0,row.credential_id);
+    if(reset){await env.DB.batch([env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(await hashPw(pw),row.user_id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(row.user_id)]);SC.clear();return {ok:1}}
+    const u=await first(env,'SELECT id,username FROM users WHERE id=?',row.user_id);
+    if(!u)throw new E('Couldn’t sign you in. Use your password.');
+    return {token:await newSession(env,u.id),username:u.username};
+  }
+  if(a==='auth-options'){
+    await limit(c,'pk',20);const n=String(b.username||'').trim().toLowerCase(),pw=String(b.password||'');
+    if(!NAME.test(n)||pw.length<8)throw new E('Enter your username and a new password with at least 8 characters.');
+    const rs=await all(env,'SELECT credential_id,transports FROM passkeys WHERE username=?',n);
+    if(!rs.length)throw new E('No passkey is set up for that username.',404);
+    const op=await generateAuthenticationOptions({rpID,userVerification:'required',allowCredentials:rs.map(x=>({id:x.credential_id,transports:tj(x.transports)}))});
+    return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'auth',u:n,h:await sign(env,'pw'+pw)})};
+  }
+  throw new E('Bad request');
+};
+export default{
+  async fetch(req,env,ctx){
+    const o=req.headers.get('Origin')||'',ok=env.ALLOWED_ORIGINS.split(',').map(s=>s.trim()).includes(o);
+    const cors=ok?{'Access-Control-Allow-Origin':o,'Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400',Vary:'Origin'}:{};
+    if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+    if(req.method!=='POST')return J({error:'POST only'},405,cors);
+    const h=H[new URL(req.url).pathname];
+    if(!h)return J({error:'Not found'},404,cors);
+    if(!ok)return J({error:'Origin not allowed'},403,cors);
+    if(+req.headers.get('content-length')>1.5e6)return J({error:'Too large'},413,cors);
+    try{return J(await h({env,req,ctx,b:await req.json().catch(()=>({}))}),200,cors)}
+    catch(e){if(!(e instanceof E))console.error(e);return J({error:e instanceof E?e.message:'Something went wrong. Please try again.'},e instanceof E?e.s:500,cors)}
+  }
+};
