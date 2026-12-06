@@ -1,3 +1,4 @@
+// passkey.js
 import * as cfg from './config.js';
 import * as cloud from './cloud.js';
 export const supported=()=>!!(window.PublicKeyCredential&&navigator.credentials);
@@ -5,7 +6,9 @@ export const deviceLabel=()=>{const u=navigator.userAgent;return /iphone/i.test(
 const b2u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const u2b=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer};
 async function call(body,t){
-  const r=await fetch('/api/passkey',{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify({...body,pk:cfg.SUPABASE_ANON_KEY})});
+  let r;
+  try{r=await fetch(cfg.API_URL+'/passkey',{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
+  catch{throw new Error('Can’t reach the server. Check your connection.')}
   let j={};try{j=await r.json()}catch{}
   if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
   return j;
@@ -34,8 +37,7 @@ export async function reset(username,password){
 export async function login(username){
   const {options,token}=await call({a:'login-options',username:username||''});
   const c=await ask(options);
-  const j=await call({a:'login-verify',token,response:assertion(c)});
-  return j.hash;
+  return call({a:'login-verify',token,response:assertion(c)});
 }
 export async function status(){
   const t=await cloud.token();if(!t)return [];
