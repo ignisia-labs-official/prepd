@@ -1,11 +1,31 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']);
 const WEAK=new Set(['password','password1','passw0rd','12345678','123456789','1234567890','qwertyuiop','qwerty123','iloveyou','11111111','00000000','abcd1234','prepd123','letmein1']);
+const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
 const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map(),SC=new Map();
 const enc=new TextEncoder(),dec=new TextDecoder();
 class E extends Error{constructor(m,s=400){super(m);this.s=s}}
 const SEC={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=63072000','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
 const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...SEC,...h}});
+const BAD=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+const cs=(s,max=80)=>String(s??'').normalize('NFC').replace(BAD,'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
+const num=(v,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):null};
+function cleanIng(i){
+  const name=cs(i?.name,60).toLowerCase(),qty=num(i?.qty,0,100000),unit=String(i?.unit||'');
+  if(!name||qty==null||!UNITS.has(unit))return null;
+  const m=i.macros||{};
+  return {name,qty,unit,macros:{calories:num(m.calories,0,100000)||0,protein:num(m.protein,0,100000)||0,carbs:num(m.carbs,0,100000)||0,fat:num(m.fat,0,100000)||0},taste:!!i.taste,d:num(i.d,0,20),pc:num(i.pc,0,5000)};
+}
+function cleanCorr(r){
+  if(!r||typeof r!=='object')return null;
+  const items=(Array.isArray(r.items)?r.items:[]).slice(0,20).map(x=>{
+    const name=cs(x?.name,60).toLowerCase(),from=cs(x?.from,60).toLowerCase(),qty=num(x?.qty,0,100000),unit=String(x?.unit||'');
+    if(!name||qty==null||!UNITS.has(unit))return null;
+    return {from,name,qty,unit,scale:num(x?.scale,0,100)??1};
+  }).filter(Boolean);
+  const drop=(Array.isArray(r.drop)?r.drop:[]).slice(0,20).map(x=>cs(x,60).toLowerCase()).filter(Boolean);
+  return items.length||drop.length?{items,drop}:null;
+}
 const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const sha=async s=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))));
@@ -71,7 +91,7 @@ H['/auth/signup']=async c=>{
   if(!b.age13)throw new E('You must be 13 or older to create an account.');
   if(!b.agree)throw new E('Agree to the Terms, Privacy Policy and Cookie Policy to create an account.');
   const id=crypto.randomUUID(),n=Date.now();
-  try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,String(b.v||'').slice(0,40))}
+  try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,cs(b.v,40))}
   catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
   return {token:await newSession(env,id),username:u};
 };
@@ -126,13 +146,13 @@ H['/sync']=async c=>{
 H['/shared/counts']=async c=>{const u=await who(c);const r=await first(c.env,'SELECT COUNT(*) total,COALESCE(SUM(uses=0),0) unused FROM recipes_public WHERE created_by=?',u.id);return {total:r.total||0,unused:r.unused||0}};
 H['/recipes/share']=async c=>{
   const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
-  const name=String(b.name||'').trim().slice(0,80),key=String(b.key||'').slice(0,100),ing=Array.isArray(b.ingredients)?b.ingredients:[];
-  if(!name||!key||ing.length<2||ing.length>60)return {ok:0};
+  const name=cs(b.name,80),key=cs(b.key,100),ing=(Array.isArray(b.ingredients)?b.ingredients:[]).slice(0,60).map(cleanIng).filter(Boolean);
+  if(!name||!key||ing.length<2)return {ok:0};
   const ij=JSON.stringify(ing);if(ij.length>40000)return {ok:0};
   if(await first(env,'SELECT 1 x FROM recipes_public WHERE created_by=? AND name_key=?',u.id,key))return {ok:0};
-  const id=crypto.randomUUID(),url=/^https?:\/\//i.test(String(b.url||''))?String(b.url).slice(0,500):null;
+  const id=crypto.randomUUID(),url=/^https?:\/\//i.test(String(b.url||''))?cs(b.url,500).replace(/\s/g,''):null;
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO recipes_public(id,name,name_key,ingredients,servings,source_url,steps,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,name,key,ij,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),url,JSON.stringify((Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>String(s).slice(0,1000))),u.id,Date.now()),
+    env.DB.prepare('INSERT INTO recipes_public(id,name,name_key,ingredients,servings,source_url,steps,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,name,key,ij,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),url,JSON.stringify((Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>cs(s,1000)).filter(Boolean)),u.id,Date.now()),
     env.DB.prepare("INSERT OR IGNORE INTO recipe_ings(name,recipe_id) SELECT DISTINCT lower(trim(json_extract(value,'$.name'))),?1 FROM json_each(?2) WHERE json_extract(value,'$.name') IS NOT NULL").bind(id,ij)]);
   return {ok:1};
 };
@@ -151,8 +171,9 @@ H['/ingredient/known']=async c=>{
 };
 H['/corrections/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
-  const line=String(c.b.line||'').slice(0,200),res=JSON.stringify(c.b.result||{});
-  if(!line||res.length>3000)return {ok:0};
+  const line=cs(c.b.line,200).toLowerCase(),r=cleanCorr(c.b.result);
+  if(!line||!r)return {ok:0};
+  const res=JSON.stringify(r);
   await run(c.env,'INSERT OR IGNORE INTO corr_votes(line_key,rh,user_id,result) VALUES(?,?,?,?)',line,await sha(res),u.id,res);return {ok:1};
 };
 H['/corrections/get']=async c=>{
@@ -164,7 +185,7 @@ H['/corrections/get']=async c=>{
 H['/profile/get']=async c=>{await who(c);const r=await first(c.env,'SELECT pc,d FROM unit_profiles WHERE name_key=?',String(c.b.key||'').slice(0,80));return {p:r&&(r.pc||r.d)?r:null}};
 H['/profile/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
-  const k=String(c.b.key||'').slice(0,80),pc=+c.b.pc>0&&+c.b.pc<5000?+c.b.pc:null,d=+c.b.d>0&&+c.b.d<20?+c.b.d:null;
+  const k=cs(c.b.key,80),pc=+c.b.pc>0&&+c.b.pc<5000?+c.b.pc:null,d=+c.b.d>0&&+c.b.d<20?+c.b.d:null;
   if(k&&(pc||d))await run(c.env,'INSERT INTO unit_profiles(name_key,pc,d) VALUES(?,?,?) ON CONFLICT(name_key) DO UPDATE SET pc=COALESCE(unit_profiles.pc,excluded.pc),d=COALESCE(unit_profiles.d,excluded.d)',k,pc,d);
   return {ok:1};
 };
@@ -172,7 +193,7 @@ H['/push/save']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
   const s=c.b.sub;if(!s?.endpoint||!/^https:\/\//.test(String(s.endpoint)))throw new E('Bad request');
   const j=JSON.stringify(s);if(j.length>4000)throw new E('Bad request');
-  await run(c.env,'INSERT INTO push_subs(endpoint,user_id,sub,tz) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,sub=excluded.sub,tz=excluded.tz',String(s.endpoint).slice(0,600),u.id,j,c.b.tz?String(c.b.tz).slice(0,60):null);
+  await run(c.env,'INSERT INTO push_subs(endpoint,user_id,sub,tz) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,sub=excluded.sub,tz=excluded.tz',String(s.endpoint).slice(0,600),u.id,j,c.b.tz?cs(c.b.tz,60):null);
   return {ok:1};
 };
 H['/push/delete']=async c=>{const u=await who(c);await run(c.env,'DELETE FROM push_subs WHERE endpoint=? AND user_id=?',String(c.b.endpoint||''),u.id);return {ok:1}};
@@ -193,7 +214,7 @@ H['/passkey']=async c=>{
     let v;try{v=await verifyRegistrationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true})}catch{throw new E('Couldn’t verify the passkey.')}
     if(!v.verified)throw new E('Couldn’t verify the passkey.');
     const k=v.registrationInfo.credential;
-    await run(env,'INSERT INTO passkeys(credential_id,user_id,username,label,public_key,counter,transports,created) VALUES(?,?,?,?,?,?,?,?)',k.id,u.id,u.name.toLowerCase(),String(b.label||'').replace(/[<>]/g,'').slice(0,40)||null,b64(k.publicKey),k.counter||0,JSON.stringify(k.transports||b.response?.response?.transports||[]),Date.now());
+    await run(env,'INSERT INTO passkeys(credential_id,user_id,username,label,public_key,counter,transports,created) VALUES(?,?,?,?,?,?,?,?)',k.id,u.id,u.name.toLowerCase(),cs(b.label,40)||null,b64(k.publicKey),k.counter||0,JSON.stringify(k.transports||b.response?.response?.transports||[]),Date.now());
     return {ok:1};
   }
   if(a==='login-options'){
@@ -246,7 +267,8 @@ export default{
       return J(await h(c),200,cors);
     }catch(e){
       if(!(e instanceof E))console.error(e);
-      return J({error:e instanceof E?e.message:'Something went wrong. Please try again.'},e instanceof E?e.s:500,cors);
+      const s=e instanceof E?e.s:500;
+      return J({error:e instanceof E?e.message:'Something went wrong. Please try again.'},s,s===429?{...cors,'Retry-After':'60'}:cors);
     }
   }
 };
