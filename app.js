@@ -1,1216 +1,1319 @@
 import './menu.js';
-import {HELP} from './help.js';
-import {LEGAL} from './legal.js';
-import {db,today,requestPersistence,autoRestore,setOnChange,scheduleAutoBackup} from './db.js';
-import {parseIngredients,reprice,setDetail,getDetail} from './ingredientParser.js';
-import {findRecipe,mealById,randomMeal} from './recipeFinder.js';
+import { HELP } from './help.js';
+import { LEGAL } from './legal.js';
+import { db, today, requestPersistence, autoRestore, setOnChange, scheduleAutoBackup } from './db.js';
+import { parseIngredients, reprice, setDetail, getDetail } from './ingredientParser.js';
+import { findRecipe, mealById, randomMeal } from './recipeFinder.js';
 import * as cloud from './cloud.js';
-import {resolveUnits,learn,loadProfiles} from './units.js';
-import {loadEngine} from './engine.js';
+import { resolveUnits, learn, loadProfiles } from './units.js';
+import { loadEngine } from './engine.js';
 import * as habits from './habits.js';
-import {classifyFast,classifyCommunity,loadKnown,loadOverrides,setOverride} from './foodcheck.js';
+import { classifyFast, classifyCommunity, loadKnown, loadOverrides, setOverride } from './foodcheck.js';
 import * as push from './push.js';
-import {dayLabel,dayName,weekdayOf} from './reminders.mjs';
-import {splitSteps,detectTimers,fmtTime} from './steps.js';
+import { dayLabel, dayName, weekdayOf } from './reminders.mjs';
+import { splitSteps, detectTimers, fmtTime } from './steps.js';
 import * as timers from './timers.js';
-import {loadCorrections,learn as learnCorr} from './corrections.js';
-import {UNITS,convertAmount,deductIngredientsFromPantry,checkUpcomingMenuShortages,convertMetricToFractionalUI,restockFromGrocery,groceryText,planScale,isStaple,pkgFor,setPrefs,sizeText,stockInMany} from './inventoryEngine.js';
+import { loadCorrections, learn as learnCorr } from './corrections.js';
+import { UNITS, convertAmount, deductIngredientsFromPantry, checkUpcomingMenuShortages, convertMetricToFractionalUI, restockFromGrocery, groceryText, planScale, isStaple, pkgFor, setPrefs, sizeText, stockInMany } from './inventoryEngine.js';
 import * as sv from './saver.js';
-import {stamp,left,status,LOCS,LOCL,backfill,loadShelf,learnShelf,diffD} from './shelf.js';
-import {ic,ib,badge} from './icons.js';
+import { stamp, left, status, LOCS, LOCL, backfill, loadShelf, learnShelf, diffD } from './shelf.js';
+import { ic, ib, badge } from './icons.js';
 import * as pk from './passkey.js';
 import * as diet from './diet.js';
-import {clean,cleanText} from './sanitize.js';
-let DP=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e});
-addEventListener('appinstalled',()=>{DP=null;toast('Prepd installed')});
-const UA=navigator.userAgent,IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
-const q1=n=>+(+n).toFixed(1);
-const lk=s=>String(s||'').trim().toLowerCase();
-const unitSel=(id,sel='g',extra='',list=UNITS)=>`<select ${id?`id="${id}"`:''} ${extra}>${list.map(u=>`<option value="${u}"${u===sel?' selected':''}>${u==='l'?'L':u}</option>`).join('')}</select>`;
-const $=(s,r=document)=>r.querySelector(s),m=$('#m');
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const safeUrl=u=>/^https?:\/\//i.test(String(u||'').trim())?String(u).trim():'';
-const hostOf=u=>{try{return new URL(u).hostname.replace('www.','')}catch{return ''}};
-const link=u=>{u=safeUrl(u);return u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(hostOf(u))}</a>`:''};
-const pwField=(id,ph,ac)=>`<div style="position:relative"><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="128" style="padding-right:3rem"><button type="button" class="r" data-pv="1" aria-label="Show password" aria-pressed="false" style="position:absolute;right:.3rem;top:.25rem;padding:.55rem .6rem;color:var(--mute)">${ic('eye',20)}</button></div>`;
-document.addEventListener('click',e=>{
-  const b=e.target.closest&&e.target.closest('[data-pv]');if(!b)return;
+import { clean, cleanText } from './sanitize.js';
+import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto } from './i18n.js'; import { combo } from './combo.js'; import * as preppy from './preppy.js';
+let DP = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); DP = e });
+addEventListener('appinstalled', () => { DP = null; toast('Prepd installed') });
+const UA = navigator.userAgent, IOS = /iphone|ipad|ipod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone === true;
+const q1 = n => +(+n).toFixed(1);
+const lk = s => String(s || '').trim().toLowerCase();
+const unitSel = (id, sel = 'g', extra = '', list = UNITS) => `<select ${id ? `id="${id}"` : ''} ${extra}>${list.map(u => `<option value="${u}"${u === sel ? ' selected' : ''}>${u === 'l' ? 'L' : u}</option>`).join('')}</select>`;
+const $ = (s, r = document) => r.querySelector(s), m = $('#m');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+const hostOf = u => { try { return new URL(u).hostname.replace('www.', '') } catch { return '' } };
+const link = u => { u = safeUrl(u); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(hostOf(u))}</a>` : '' };
+const pwField = (id, ph, ac) => `<div style="position:relative"><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="128" style="padding-right:3rem"><button type="button" class="r" data-pv="1" aria-label="Show password" aria-pressed="false" style="position:absolute;right:.3rem;top:.25rem;padding:.55rem .6rem;color:var(--mute)">${ic('eye', 20)}</button></div>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-pv]'); if (!b) return;
   e.stopPropagation();
-  const i=b.previousElementSibling;if(!i||i.tagName!=='INPUT')return;
-  const show=i.type==='password';
-  i.type=show?'text':'password';
-  b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',show?'Hide password':'Show password');
-  b.innerHTML=ic(show?'eye-off':'eye',20);
-  try{i.focus({preventScroll:true})}catch{}
-},true);
-let errs=[],errShown=0;
-function errorScreen(title,msg){
-  if(errShown)return;errShown=1;
-  const el=document.createElement('div');el.className='wel';el.style.zIndex='95';
-  el.innerHTML=`<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><div class="wslide" style="flex:none"><div class="big">${ic('triangle-alert',48)}</div><h2>${esc(title)}</h2><p>${esc(msg)}</p></div><button id="e1" style="width:100%">Reload</button><button class="g" id="e2" style="width:100%;margin-top:.5rem">Clear app cache and reload</button><p style="color:var(--mute);font-size:.8rem;text-align:center;margin:.8rem 0 0">Your meals, pantry and lists stay on this device. Clearing the cache doesn’t delete them.</p>`;
+  const i = b.previousElementSibling; if (!i || i.tagName !== 'INPUT') return;
+  const show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  b.innerHTML = ic(show ? 'eye-off' : 'eye', 20);
+  try { i.focus({ preventScroll: true }) } catch { }
+}, true);
+let errs = [], errShown = 0;
+function errorScreen(title, msg) {
+  if (errShown) return; errShown = 1;
+  const el = document.createElement('div'); el.className = 'wel'; el.style.zIndex = '95';
+  el.innerHTML = `<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><div class="wslide" style="flex:none"><div class="big">${ic('triangle-alert', 48)}</div><h2>${esc(title)}</h2><p>${esc(msg)}</p></div><button id="e1" style="width:100%">Reload</button><button class="g" id="e2" style="width:100%;margin-top:.5rem">Clear app cache and reload</button><p style="color:var(--mute);font-size:.8rem;text-align:center;margin:.8rem 0 0">Your meals, pantry and lists stay on this device. Clearing the cache doesn’t delete them.</p>`;
   document.body.append(el);
-  el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='e1')return location.reload();
-    if(b.id==='e2'){
-      b.disabled=true;b.textContent='Clearing…';
-      try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch{}
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'e1') return location.reload();
+    if (b.id === 'e2') {
+      b.disabled = true; b.textContent = 'Clearing…';
+      try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k) } catch { }
       location.reload();
     }
   };
 }
-const soft=e=>/fetch|network|load failed|abort|ResizeObserver|Script error|timed? ?out/i.test(String(e?.message||e||''));
-const bump=e=>{
-  console.error(e);if(soft(e))return;
-  const n=Date.now();errs=errs.filter(t=>n-t<30000);errs.push(n);
-  if(errs.length>=3)errorScreen('Something went wrong','Prepd hit a problem it couldn’t recover from. Reloading usually fixes it.');
+const soft = e => /fetch|network|load failed|abort|ResizeObserver|Script error|timed? ?out/i.test(String(e?.message || e || ''));
+const bump = e => {
+  console.error(e); if (soft(e)) return;
+  const n = Date.now(); errs = errs.filter(t => n - t < 30000); errs.push(n);
+  if (errs.length >= 3) errorScreen('Something went wrong', 'Prepd hit a problem it couldn’t recover from. Reloading usually fixes it.');
 };
-addEventListener('error',e=>{if(e.target&&e.target!==window)return;bump(e.error||e.message)});
-addEventListener('unhandledrejection',e=>bump(e.reason));
-const empty=(i,t,s='')=>`<div class="empty"><span class="ei">${ic(i,32)}</span><b>${t}</b>${s}</div>`;
-const SLOTS=[['breakfast','Breakfast','--b','sun'],['lunch','Lunch','--l','plate'],['dinner','Dinner','--d','moon']];
-const CUIS=[['indian','Indian'],['american','American'],['eastasian','East Asian'],['seasian','Southeast Asian'],['mideast','Middle Eastern'],['latin','Latin American'],['african','African'],['europe','European']];
-const iso=d=>d.toLocaleDateString('sv');
-const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
-const monday=s=>addDays(s,-((new Date(s+'T12:00').getDay()+6)%7));
-const fmt=(s,o)=>new Date(s+'T12:00').toLocaleDateString('en',o);
-const kcal=(r,sc=1)=>Math.round(r.ingredients.reduce((a,i)=>a+i.macros.calories,0)*sc);
-const recMap=async ids=>new Map((await db.recipes.bulkGet([...new Set(ids)])).filter(Boolean).map(r=>[r.id,r]));
-const ICON={plan:'<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',pantry:'<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>',settings:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',grocery:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'};
-let tab='plan',sel=today();
-let VIEW=(()=>{try{return localStorage.getItem('prepd_view')==='week'?'week':'day'}catch{return 'day'}})();
-const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const PERF=/[?&]perf\b/.test(location.search);
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const spring=(x,v,to,set,tok,r=.38,z=1)=>new Promise(res=>{
-  if(reduce){set(to);return res()}
-  const k=(6.2832/r)**2,c=2*z*Math.sqrt(k);let t0=performance.now();
-  const f=t=>{
-    if(tok.dead)return res();
-    const dt=Math.min(.032,(t-t0)/1000);t0=t;v+=(-k*(x-to)-c*v)*dt;x+=v*dt;set(x);
-    if(Math.abs(x-to)<.002&&Math.abs(v)<.02){set(to);res()}else requestAnimationFrame(f)};
-  requestAnimationFrame(f)});
-function swipeStrip(wk,onShift,init,onNear){
-  const ds=[...wk.querySelectorAll('.d')];if(!ds.length)return;
-  const C=(ds.length-1)/2;
-  let x0=0,y0=0,on=0,drag=0,cx=[],W=1,mid=0,px=0,off=0,amt=0,o0=0,a0=0,hist=[],tok={dead:true},near=C;
-  const measure=()=>{const l=wk.getBoundingClientRect().left;W=wk.offsetWidth||1;mid=l+W/2;cx=ds.map(d=>l+d.offsetLeft+d.offsetWidth/2)};
-  const apply=()=>{
-    let n=C,b=1e9;
-    ds.forEach((d,i)=>{
-      const p=cx[i]+off,q=(p-px)/W,g=Math.exp(-q*q/.04),s=1+(.2-.4*g)*amt;
-      d.style.transform=off||amt?`translateX(${off}px) scale(${s})`:'';
-      const e=Math.abs(p-mid);if(e<b){b=e;n=i}
+addEventListener('error', e => { if (e.target && e.target !== window) return; bump(e.error || e.message) });
+addEventListener('unhandledrejection', e => bump(e.reason));
+const empty = (i, t, s = '') => `<div class="empty"><span class="ei">${ic(i, 32)}</span><b>${t}</b>${s}</div>`;
+const SLOTS = [['breakfast', 'Breakfast', '--b', 'sun'], ['lunch', 'Lunch', '--l', 'plate'], ['dinner', 'Dinner', '--d', 'moon']];
+const CUIS = [['indian', 'Indian'], ['american', 'American'], ['eastasian', 'East Asian'], ['seasian', 'Southeast Asian'], ['mideast', 'Middle Eastern'], ['latin', 'Latin American'], ['african', 'African'], ['europe', 'European']];
+const iso = d => d.toLocaleDateString('sv');
+const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d) };
+const monday = s => addDays(s, -((new Date(s + 'T12:00').getDay() + 6) % 7));
+const fmt = (s, o) => new Date(s + 'T12:00').toLocaleDateString(curLang(), o);
+const kcal = (r, sc = 1) => Math.round(r.ingredients.reduce((a, i) => a + i.macros.calories, 0) * sc);
+const recMap = async ids => new Map((await db.recipes.bulkGet([...new Set(ids)])).filter(Boolean).map(r => [r.id, r]));
+const ICON = { plan: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>', pantry: '<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>', settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', grocery: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' };
+let tab = 'plan', sel = today();
+let VIEW = (() => { try { return localStorage.getItem('prepd_view') === 'week' ? 'week' : 'day' } catch { return 'day' } })();
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const PERF = /[?&]perf\b/.test(location.search);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const spring = (x, v, to, set, tok, r = .38, z = 1) => new Promise(res => {
+  if (reduce) { set(to); return res() }
+  const k = (6.2832 / r) ** 2, c = 2 * z * Math.sqrt(k); let t0 = performance.now();
+  const f = t => {
+    if (tok.dead) return res();
+    const dt = Math.min(.032, (t - t0) / 1000); t0 = t; v += (-k * (x - to) - c * v) * dt; x += v * dt; set(x);
+    if (Math.abs(x - to) < .002 && Math.abs(v) < .02) { set(to); res() } else requestAnimationFrame(f)
+  };
+  requestAnimationFrame(f)
+});
+function swipeStrip(wk, onShift, init, onNear) {
+  const ds = [...wk.querySelectorAll('.d')]; if (!ds.length) return;
+  const C = (ds.length - 1) / 2;
+  let x0 = 0, y0 = 0, on = 0, drag = 0, cx = [], W = 1, mid = 0, px = 0, off = 0, amt = 0, o0 = 0, a0 = 0, hist = [], tok = { dead: true }, near = C;
+  const measure = () => { const l = wk.getBoundingClientRect().left; W = wk.offsetWidth || 1; mid = l + W / 2; cx = ds.map(d => l + d.offsetLeft + d.offsetWidth / 2) };
+  const apply = () => {
+    let n = C, b = 1e9;
+    ds.forEach((d, i) => {
+      const p = cx[i] + off, q = (p - px) / W, g = Math.exp(-q * q / .04), s = 1 + (.2 - .4 * g) * amt;
+      d.style.transform = off || amt ? `translateX(${off}px) scale(${s})` : '';
+      const e = Math.abs(p - mid); if (e < b) { b = e; n = i }
     });
-    if(n!==near){near=n;ds.forEach((d,i)=>d.classList.toggle('sel',i===n));onNear&&onNear(n)}
+    if (n !== near) { near = n; ds.forEach((d, i) => d.classList.toggle('sel', i === n)); onNear && onNear(n) }
   };
-  const settle=v=>{
-    tok.dead=true;tok={dead:false};const t=tok;measure();wk.classList.add('g');
-    Promise.all([spring(off,v,0,x=>{off=x;apply()},t),spring(amt,0,0,x=>{amt=x;apply()},t,.3)]).then(()=>{if(!t.dead){off=0;amt=0;apply();wk.classList.remove('g')}});
+  const settle = v => {
+    tok.dead = true; tok = { dead: false }; const t = tok; measure(); wk.classList.add('g');
+    Promise.all([spring(off, v, 0, x => { off = x; apply() }, t), spring(amt, 0, 0, x => { amt = x; apply() }, t, .3)]).then(() => { if (!t.dead) { off = 0; amt = 0; apply(); wk.classList.remove('g') } });
   };
-  wk.onpointerdown=e=>{
-    if(e.pointerType==='mouse'&&e.button)return;
-    tok.dead=true;measure();x0=e.clientX;y0=e.clientY;px=e.clientX;on=1;drag=0;hist=[];o0=off;a0=amt;
+  wk.onpointerdown = e => {
+    if (e.pointerType === 'mouse' && e.button) return;
+    tok.dead = true; measure(); x0 = e.clientX; y0 = e.clientY; px = e.clientX; on = 1; drag = 0; hist = []; o0 = off; a0 = amt;
   };
-  wk.onpointermove=e=>{
-    if(!on)return;const dx=e.clientX-x0;
-    if(!drag){
-      if(Math.abs(dx)<8)return;
-      if(Math.abs(e.clientY-y0)>Math.abs(dx)){on=0;if(off||amt)settle(0);return}
-      drag=1;wk.classList.add('g');try{wk.setPointerCapture(e.pointerId)}catch{}
+  wk.onpointermove = e => {
+    if (!on) return; const dx = e.clientX - x0;
+    if (!drag) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(e.clientY - y0) > Math.abs(dx)) { on = 0; if (off || amt) settle(0); return }
+      drag = 1; wk.classList.add('g'); try { wk.setPointerCapture(e.pointerId) } catch { }
     }
-    px=e.clientX;off=o0+dx;amt=Math.max(a0,Math.min(1,(Math.abs(dx)-8)/24));
-    hist.push([e.timeStamp,e.clientX]);if(hist.length>6)hist.shift();apply();
+    px = e.clientX; off = o0 + dx; amt = Math.max(a0, Math.min(1, (Math.abs(dx) - 8) / 24));
+    hist.push([e.timeStamp, e.clientX]); if (hist.length > 6) hist.shift(); apply();
   };
-  const end=e=>{
-    if(!on)return;on=0;
-    if(!drag){if(off||amt)settle(0);return}
-    drag=0;if(e.type==='pointercancel')return settle(0);
-    const a=hist[0],b=hist[hist.length-1],v=a&&b&&b[0]>a[0]?(b[1]-a[1])/(b[0]-a[0])*1000:0;
-    const iw=ds[0].offsetWidth||40,p=-(off+(v/1000)*99)/iw;
-    let n=Math.abs(p)<.35?0:Math.sign(p)*Math.max(1,Math.round(Math.abs(p)));
-    n=Math.max(-6,Math.min(6,n));
-    if(n)onShift(n,{off:off+n*iw,amt,v,px});else settle(v);
+  const end = e => {
+    if (!on) return; on = 0;
+    if (!drag) { if (off || amt) settle(0); return }
+    drag = 0; if (e.type === 'pointercancel') return settle(0);
+    const a = hist[0], b = hist[hist.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0;
+    const iw = ds[0].offsetWidth || 40, p = -(off + (v / 1000) * 99) / iw;
+    let n = Math.abs(p) < .35 ? 0 : Math.sign(p) * Math.max(1, Math.round(Math.abs(p)));
+    n = Math.max(-6, Math.min(6, n));
+    if (n) onShift(n, { off: off + n * iw, amt, v, px }); else settle(v);
   };
-  wk.onpointerup=end;wk.onpointercancel=end;
-  if(init){off=init.off;amt=init.amt;px=init.px;measure();apply();settle(init.v)}
+  wk.onpointerup = end; wk.onpointercancel = end;
+  if (init) { off = init.off; amt = init.amt; px = init.px; measure(); apply(); settle(init.v) }
 }
-let CARRY=null;
-let KITCHEN=true;
-async function setKitchen(on){
-  KITCHEN=on;await db.appSettings.put({key:'features',value:{kitchen:on}});
-  if(on)loadEngine().then(()=>{Promise.all([healPantry(),backfill()]).then(r=>r.some(Boolean)&&tab==='pantry'&&render());syncSoon()});
+let CARRY = null;
+let KITCHEN = true;
+async function setKitchen(on) {
+  KITCHEN = on; await db.appSettings.put({ key: 'features', value: { kitchen: on } });
+  if (on) loadEngine().then(() => { Promise.all([healPantry(), backfill()]).then(r => r.some(Boolean) && tab === 'pantry' && render()); syncSoon() });
 }
-const notifState=()=>typeof Notification!=='undefined'?Notification.permission:'denied';
-const askNotif=()=>{try{if(notifState()==='default')Notification.requestPermission()}catch{}};
-const pop=(el,dx=0)=>!reduce&&el.animate([{opacity:0,transform:`translateX(${dx}px) translateY(${dx?0:10}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.9,.3,1)'});
-function burst(el){
-  if(reduce||!el)return;
-  const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,cols=['#ff4d3d','#2fb36b','#ff9f43','#ffd23f','#d6336c'];
-  for(let i=0;i<10;i++){
-    const s=document.createElement('span'),a=i/10*Math.PI*2,d=50+Math.random()*45;
-    s.className='bp';s.style.cssText=`left:${x}px;top:${y}px;background:${cols[i%5]};border-radius:${i%2?'50%':'.2rem'};--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d-30}px;--r:${(Math.random()-.5)*180}deg`;
-    document.body.append(s);setTimeout(()=>s.remove(),650);
+const notifState = () => typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+const askNotif = () => { try { if (notifState() === 'default') Notification.requestPermission() } catch { } };
+const pop = (el, dx = 0) => !reduce && el.animate([{ opacity: 0, transform: `translateX(${dx}px) translateY(${dx ? 0 : 10}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1)' });
+function burst(el) {
+  if (reduce || !el) return;
+  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, cols = ['#ff4d3d', '#2fb36b', '#ff9f43', '#ffd23f', '#d6336c'];
+  for (let i = 0; i < 10; i++) {
+    const s = document.createElement('span'), a = i / 10 * Math.PI * 2, d = 50 + Math.random() * 45;
+    s.className = 'bp'; s.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % 5]};border-radius:${i % 2 ? '50%' : '.2rem'};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 30}px;--r:${(Math.random() - .5) * 180}deg`;
+    document.body.append(s); setTimeout(() => s.remove(), 650);
   }
 }
-const who=()=>cloud.username()||localStorage.getItem('prepd_username')||'';
-const SEED=Math.floor(Math.random()*1000);let SOONN=0;
-function helloCard(todayPlans,groceryN,eaten,planned,nudge,checkDue){
-  const h=new Date().getHours(),meal=h<11?'breakfast':h<16?'lunch':'dinner',done=new Set(todayPlans.map(p=>p.slot));
-  const qs=[`What’s for ${meal}?`,`Plan ${meal} yet?`,'What are we cooking?','Anything planned today?',`Got ${meal} figured out?`,'What sounds good today?'];
-  const shopDay=habits.usualDays().includes(weekdayOf(Date.now(),habits.get().tz));
-  const line=done.size>=3?['All three meals are planned.','Today is fully planned.'][SEED%2]:(groceryN>=4||(shopDay&&groceryN>=1))?`${groceryN} item${groceryN>1?'s':''} on your grocery list.`:qs[SEED%qs.length];
-  const wdName=dayName(weekdayOf(Date.now(),habits.get().tz));
-  const line2=nudge&&nudge.send?(nudge.type==='checkin'?'Time for a quick pantry check.':`${wdName} is usually a planning day. Plan the week?`):line;
-  const next=!done.has(meal)?meal:SLOTS.map(s=>s[0]).find(k=>!done.has(k));
-  const chips=[SOONN&&KITCHEN?`<button class="cp" data-go="pantry">Use soon (${SOONN})</button>`:'',next?`<button class="cp" data-chipadd="${next}">Plan ${next}</button>`:'',
-    !KITCHEN?'':checkDue?`<button class="cp" data-ck="1">Pantry check</button>`:`<button class="cp" data-go="pantry">Pantry</button>`,`<button class="cp" data-go="grocery">Grocery${groceryN?` (${groceryN})`:''}</button>`,`<button class="cp" data-rcp="1">Recipes</button>`,
-    cloud.enabled&&!cloud.signedIn()?`<button class="cp" data-acct="1">Back up my data</button>`:'',
-    nudge&&nudge.send?`<button class="cp ghost" data-dismiss="1">Not now</button>`:''].join('');
-  const pct=planned?Math.min(100,Math.round(eaten/planned*100)):0;
-  return `<div class="hello"><div class="hi">Hey ${esc(who()||'there')}</div><div class="hq">${line2}</div>${planned?`<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>`:''}<div class="chips">${chips}</div></div>`;
+const who = () => cloud.username() || localStorage.getItem('prepd_username') || '';
+const SEED = Math.floor(Math.random() * 1000); let SOONN = 0;
+function helloCard(todayPlans, groceryN, eaten, planned, nudge, checkDue) {
+  const h = new Date().getHours(), meal = h < 11 ? 'breakfast' : h < 16 ? 'lunch' : 'dinner', done = new Set(todayPlans.map(p => p.slot));
+  const qs = [`What’s for ${meal}?`, `Plan ${meal} yet?`, 'What are we cooking?', 'Anything planned today?', `Got ${meal} figured out?`, 'What sounds good today?'];
+  const shopDay = habits.usualDays().includes(weekdayOf(Date.now(), habits.get().tz));
+  const line = done.size >= 3 ? ['All three meals are planned.', 'Today is fully planned.'][SEED % 2] : (groceryN >= 4 || (shopDay && groceryN >= 1)) ? `${groceryN} item${groceryN > 1 ? 's' : ''} on your grocery list.` : qs[SEED % qs.length];
+  const wdName = dayName(weekdayOf(Date.now(), habits.get().tz));
+  const line2 = nudge && nudge.send ? (nudge.type === 'checkin' ? 'Time for a quick pantry check.' : `${wdName} is usually a planning day. Plan the week?`) : line;
+  const next = !done.has(meal) ? meal : SLOTS.map(s => s[0]).find(k => !done.has(k));
+  const chips = [SOONN && KITCHEN ? `<button class="cp" data-go="pantry">Use soon (${SOONN})</button>` : '', next ? `<button class="cp" data-chipadd="${next}">Plan ${next}</button>` : '',
+  !KITCHEN ? '' : checkDue ? `<button class="cp" data-ck="1">Pantry check</button>` : `<button class="cp" data-go="pantry">Pantry</button>`, `<button class="cp" data-go="grocery">Grocery${groceryN ? ` (${groceryN})` : ''}</button>`, `<button class="cp" data-rcp="1">Recipes</button>`,
+  cloud.enabled && !cloud.signedIn() ? `<button class="cp" data-acct="1">Back up my data</button>` : '',
+  nudge && nudge.send ? `<button class="cp ghost" data-dismiss="1">Not now</button>` : ''].join('');
+  const pct = planned ? Math.min(100, Math.round(eaten / planned * 100)) : 0;
+  return `<div class="hello"><div class="hi">Hey ${esc(who() || 'there')}</div><div class="hq">${line2}</div>${planned ? `<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>` : ''}<div class="chips">${chips}</div></div>`;
 }
-function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));setTimeout(()=>{e.classList.remove('on');setTimeout(()=>e.remove(),400)},2600)}
-const head=(t,s='')=>{$('#t').textContent=t;$('#s').textContent=s};
-const sheetStack=[];
-addEventListener('keydown',e=>{if(e.key==='Escape')sheetStack[sheetStack.length-1]?.close()});
-function sheet(html,onclose){
-  const sc=document.createElement('div'),sh=document.createElement('div');sc.className='scrim';sh.className='sheet';
-  sh.innerHTML=`<div class="grab"><i></i><button class="x" aria-label="Close">✕</button></div><div class="sb">${html}</div>`;document.body.append(sc,sh);
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{sc.classList.add('on');sh.classList.add('on')}));
-  let api,closed=0;const close=()=>{if(closed)return;closed=1;const i=sheetStack.indexOf(api);if(i>=0)sheetStack.splice(i,1);sc.classList.remove('on');sh.classList.remove('on');sh.style.transform='';setTimeout(()=>{sc.remove();sh.remove()},360);onclose&&onclose()};
-  sc.onclick=close;const g=$('.grab',sh);let y0,ly,lt,v=0,on=0;
-  g.onpointerdown=e=>{if(e.target.closest('.x'))return;g.setPointerCapture(e.pointerId);on=1;y0=ly=e.clientY;lt=e.timeStamp;sh.style.transition='none'};
-  g.onpointermove=e=>{if(!on)return;const dy=e.clientY-y0;v=(e.clientY-ly)/(e.timeStamp-lt||1);ly=e.clientY;lt=e.timeStamp;sh.style.transform=`translateY(${dy>0?dy:dy*.25}px)`};
-  g.onpointerup=e=>{if(!on)return;on=0;sh.style.transition='';const dy=e.clientY-y0;(dy+v*99>140)?close():sh.style.transform=''};
-  api={el:sh,close,q:s=>$(s,sh)};sheetStack.push(api);$('.x',sh).onclick=close;
+function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.add('on'))); setTimeout(() => { e.classList.remove('on'); setTimeout(() => e.remove(), 400) }, 2600) }
+const head = (t, s = '') => { $('#t').textContent = t; $('#s').textContent = s };
+const sheetStack = [];
+addEventListener('keydown', e => { if (e.key === 'Escape') sheetStack[sheetStack.length - 1]?.close() });
+function sheet(html, onclose) {
+  const sc = document.createElement('div'), sh = document.createElement('div'); sc.className = 'scrim'; sh.className = 'sheet';
+  sh.innerHTML = `<div class="grab"><i></i><button class="x" aria-label="Close">✕</button></div><div class="sb">${html}</div>`; document.body.append(sc, sh);
+  requestAnimationFrame(() => requestAnimationFrame(() => { sc.classList.add('on'); sh.classList.add('on') }));
+  let api, closed = 0; const close = () => { if (closed) return; closed = 1; const i = sheetStack.indexOf(api); if (i >= 0) sheetStack.splice(i, 1); sc.classList.remove('on'); sh.classList.remove('on'); sh.style.transform = ''; setTimeout(() => { sc.remove(); sh.remove() }, 360); onclose && onclose() };
+  sc.onclick = close; const g = $('.grab', sh); let y0, ly, lt, v = 0, on = 0;
+  g.onpointerdown = e => { if (e.target.closest('.x')) return; g.setPointerCapture(e.pointerId); on = 1; y0 = ly = e.clientY; lt = e.timeStamp; sh.style.transition = 'none' };
+  g.onpointermove = e => { if (!on) return; const dy = e.clientY - y0; v = (e.clientY - ly) / (e.timeStamp - lt || 1); ly = e.clientY; lt = e.timeStamp; sh.style.transform = `translateY(${dy > 0 ? dy : dy * .25}px)` };
+  g.onpointerup = e => { if (!on) return; on = 0; sh.style.transition = ''; const dy = e.clientY - y0; (dy + v * 99 > 140) ? close() : sh.style.transform = '' };
+  api = { el: sh, close, q: s => $(s, sh) }; sheetStack.push(api); $('.x', sh).onclick = close;
   return api;
 }
-const busy=(b,on,t)=>{b.disabled=on;b.innerHTML=on?`<span class="sp"></span>${t}`:t};
-let HM=null;
-addEventListener('pointerdown',e=>{if(HM&&!HM.contains(e.target)){HM.remove();HM=null}},true);
-function holdMenu(root,sel,label,onPick){
-  let t,x0=0,y0=0,fired=0;
-  const stop=()=>clearTimeout(t);
-  root.addEventListener('pointerdown',e=>{
-    fired=0;const c=e.target.closest(sel);if(!c)return;x0=e.clientX;y0=e.clientY;stop();
-    t=setTimeout(()=>{
-      fired=1;navigator.vibrate?.(12);
-      const mn=document.createElement('div');mn.className='ddm';
-      const b=document.createElement('button');b.type='button';b.className='ddo';b.style.color='var(--warn)';b.textContent=label;mn.append(b);document.body.append(mn);HM=mn;
-      const r=c.getBoundingClientRect();mn.style.minWidth='11rem';
-      mn.style.left=Math.max(8,Math.min(r.left,innerWidth-mn.offsetWidth-8))+'px';
-      mn.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-mn.offsetHeight-8))+'px';
-      requestAnimationFrame(()=>mn.classList.add('on'));
-      b.onclick=()=>{mn.remove();HM=null;onPick(c)};
-    },450);
+const busy = (b, on, t) => { b.disabled = on; b.innerHTML = on ? `<span class="sp"></span>${t}` : t };
+let HM = null;
+addEventListener('pointerdown', e => { if (HM && !HM.contains(e.target)) { HM.remove(); HM = null } }, true);
+function holdMenu(root, sel, label, onPick) {
+  let t, x0 = 0, y0 = 0, fired = 0;
+  const stop = () => clearTimeout(t);
+  root.addEventListener('pointerdown', e => {
+    fired = 0; const c = e.target.closest(sel); if (!c) return; x0 = e.clientX; y0 = e.clientY; stop();
+    t = setTimeout(() => {
+      fired = 1; navigator.vibrate?.(12);
+      const mn = document.createElement('div'); mn.className = 'ddm';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ddo'; b.style.color = 'var(--warn)'; b.textContent = label; mn.append(b); document.body.append(mn); HM = mn;
+      const r = c.getBoundingClientRect(); mn.style.minWidth = '11rem';
+      mn.style.left = Math.max(8, Math.min(r.left, innerWidth - mn.offsetWidth - 8)) + 'px';
+      mn.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - mn.offsetHeight - 8)) + 'px';
+      requestAnimationFrame(() => mn.classList.add('on'));
+      b.onclick = () => { mn.remove(); HM = null; onPick(c) };
+    }, 450);
   });
-  root.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x0,e.clientY-y0)>8)stop()});
-  root.addEventListener('pointerup',stop);root.addEventListener('pointercancel',stop);
-  root.addEventListener('click',e=>{if(fired&&e.target.closest(sel)){fired=0;e.stopPropagation();e.preventDefault()}},true);
+  root.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) stop() });
+  root.addEventListener('pointerup', stop); root.addEventListener('pointercancel', stop);
+  root.addEventListener('click', e => { if (fired && e.target.closest(sel)) { fired = 0; e.stopPropagation(); e.preventDefault() } }, true);
 }
-let GH=[],MH=new Set();
-async function loadGH(){
-  const v=(await db.appSettings.get('gHist'))?.value;
-  if(Array.isArray(v))GH=v;
-  else{
-    const seen=new Set();GH=[];
-    for(const i of await db.groceryList.toArray())if(!i.auto&&!seen.has(lk(i.name))){seen.add(lk(i.name));GH.push({name:i.name,qty:i.qty,unit:i.unit,note:i.note||'',n:1})}
-    if(GH.length)await saveSet('gHist',GH);
+let GH = [], MH = new Set();
+async function loadGH() {
+  const v = (await db.appSettings.get('gHist'))?.value;
+  if (Array.isArray(v)) GH = v;
+  else {
+    const seen = new Set(); GH = [];
+    for (const i of await db.groceryList.toArray()) if (!i.auto && !seen.has(lk(i.name))) { seen.add(lk(i.name)); GH.push({ name: i.name, qty: i.qty, unit: i.unit, note: i.note || '', n: 1 }) }
+    if (GH.length) await saveSet('gHist', GH);
   }
-  MH=new Set((await db.appSettings.get('mealHide'))?.value||[]);
+  MH = new Set((await db.appSettings.get('mealHide'))?.value || []);
 }
-function ghAdd(name,qty,unit,note){
-  const k=lk(name);if(!k)return;
-  const i=GH.findIndex(x=>lk(x.name)===k),e=i>=0?GH.splice(i,1)[0]:{n:0};
-  GH.unshift({name:String(name).trim(),qty,unit,note:note||'',n:(e.n||0)+1});
-  if(GH.length>200)GH.length=200;
-  saveSet('gHist',GH);
+function ghAdd(name, qty, unit, note) {
+  const k = lk(name); if (!k) return;
+  const i = GH.findIndex(x => lk(x.name) === k), e = i >= 0 ? GH.splice(i, 1)[0] : { n: 0 };
+  GH.unshift({ name: String(name).trim(), qty, unit, note: note || '', n: (e.n || 0) + 1 });
+  if (GH.length > 200) GH.length = 200;
+  saveSet('gHist', GH);
 }
-const gSug=(q,ok)=>q?GH.filter(x=>{const k=lk(x.name);return k.includes(q)&&ok(k)}).sort((a,b)=>(lk(b.name).startsWith(q)-lk(a.name).startsWith(q))||(b.n||0)-(a.n||0)).slice(0,6):[];
-function gAuto(sh){
-  const open=new Set(),done=new Map();
-  const draw=()=>{
-    const g=sh.q('#sg'),n=sh.q('#nm');if(!g||!n)return;const q=lk(n.value);
-    g.innerHTML=gSug(q,k=>!open.has(k)&&(k!==q||done.has(k))).map(x=>`<button class="cp" data-gp="${esc(x.name)}">${esc(x.name)}${done.has(lk(x.name))?' ↺':''}</button>`).join('');
+const gSug = (q, ok) => q ? GH.filter(x => { const k = lk(x.name); return k.includes(q) && ok(k) }).sort((a, b) => (lk(b.name).startsWith(q) - lk(a.name).startsWith(q)) || (b.n || 0) - (a.n || 0)).slice(0, 6) : [];
+function gAuto(sh) {
+  const open = new Set(), done = new Map();
+  const draw = () => {
+    const g = sh.q('#sg'), n = sh.q('#nm'); if (!g || !n) return; const q = lk(n.value);
+    g.innerHTML = gSug(q, k => !open.has(k) && (k !== q || done.has(k))).map(x => `<button class="cp" data-gp="${esc(x.name)}">${esc(x.name)}${done.has(lk(x.name)) ? ' ↺' : ''}</button>`).join('');
   };
-  db.groceryList.toArray().then(rs=>{
-    for(const i of rs){
-      if(lid(i)!==ACTIVE)continue;const k=lk(i.name);
-      if(!i.checked)open.add(k);else{const p=done.get(k);if(!p||(i.doneAt||0)>(p.doneAt||0))done.set(k,i)}
+  db.groceryList.toArray().then(rs => {
+    for (const i of rs) {
+      if (lid(i) !== ACTIVE) continue; const k = lk(i.name);
+      if (!i.checked) open.add(k); else { const p = done.get(k); if (!p || (i.doneAt || 0) > (p.doneAt || 0)) done.set(k, i) }
     }
     draw();
-  }).catch(()=>{});
-  holdMenu(sh.el,'[data-gp]','Remove suggestion',c=>{GH=GH.filter(x=>lk(x.name)!==lk(c.dataset.gp));saveSet('gHist',GH);draw()});
-  const tap=name=>{
-    const k=lk(name),it=done.get(k);if(!it||open.has(k))return false;
-    done.delete(k);open.add(k);
-    db.groceryList.update(it.id,{checked:0,doneAt:null}).then(()=>{sh.close();toast(`${name} moved back onto your list`);render()});
+  }).catch(() => { });
+  holdMenu(sh.el, '[data-gp]', 'Remove suggestion', c => { GH = GH.filter(x => lk(x.name) !== lk(c.dataset.gp)); saveSet('gHist', GH); draw() });
+  const tap = name => {
+    const k = lk(name), it = done.get(k); if (!it || open.has(k)) return false;
+    done.delete(k); open.add(k);
+    db.groceryList.update(it.id, { checked: 0, doneAt: null }).then(() => { sh.close(); toast(`${name} moved back onto your list`); render() });
     return true;
   };
-  return {draw,tap};
+  return { draw, tap };
 }
-let HSEEN=new Set();
-async function loadHelp(){HSEEN=new Set((await db.appSettings.get('helpSeen'))?.value||[])}
-const hItem=(k,o)=>`<details class="fold"${o?' open':''}><summary>${HELP[k].t}</summary><ul class="hlp">${HELP[k].b.map(x=>`<li>${x}</li>`).join('')}</ul></details>`;
-function helpSheet(key){
-  const ks=Object.keys(HELP).filter(k=>KITCHEN||!HELP[k].k),f=ks.includes(key)?key:'plan';
-  const sh=sheet(`<h3>Help</h3><div class="note">How things work. Tap a topic to open it.</div>${hItem(f,1)}${ks.filter(k=>k!==f).map(k=>hItem(k)).join('')}<button class="g" id="ok" style="width:100%">Got it</button>`);
-  sh.el.onclick=e=>{if(e.target.id==='ok')sh.close()};
+let HSEEN = new Set();
+async function loadHelp() { HSEEN = new Set((await db.appSettings.get('helpSeen'))?.value || []) }
+const hItem = (k, o) => `<details class="fold"${o ? ' open' : ''}><summary>${HELP[k].t}</summary><ul class="hlp">${HELP[k].b.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+function helpSheet(key) {
+  const ks = Object.keys(HELP).filter(k => KITCHEN || !HELP[k].k), f = ks.includes(key) ? key : 'plan';
+  const sh = sheet(`<h3>Help</h3><div class="note">How things work. Tap a topic to open it.</div>${hItem(f, 1)}${ks.filter(k => k !== f).map(k => hItem(k)).join('')}<button class="g" id="ok" style="width:100%">Got it</button>`);
+  sh.el.onclick = e => { if (e.target.id === 'ok') sh.close() };
 }
-function tipSheet(key){
-  const h=HELP[key];if(!h)return;
-  const sh=sheet(`<h3>${h.t}</h3><ul class="hlp">${h.b.map(x=>`<li>${x}</li>`).join('')}</ul><button id="ok" style="width:100%">Got it</button><button class="g" id="more" style="width:100%;margin-top:.5rem">More help</button>`);
-  sh.el.onclick=e=>{
-    if(e.target.id==='ok')sh.close();
-    if(e.target.id==='more'){sh.close();setTimeout(()=>helpSheet(key),380)}
+function tipSheet(key) {
+  const h = HELP[key]; if (!h) return;
+  const sh = sheet(`<h3>${h.t}</h3><ul class="hlp">${h.b.map(x => `<li>${x}</li>`).join('')}</ul><button id="ok" style="width:100%">Got it</button><button class="g" id="more" style="width:100%;margin-top:.5rem">More help</button>`);
+  sh.el.onclick = e => {
+    if (e.target.id === 'ok') sh.close();
+    if (e.target.id === 'more') { sh.close(); setTimeout(() => helpSheet(key), 380) }
   };
 }
-function firstUse(key,delay=650,tabLevel=false){
-  if(!HELP[key]||HSEEN.has(key)||(tabLevel&&sheetStack.length))return;
-  HSEEN.add(key);saveSet('helpSeen',[...HSEEN]);
-  setTimeout(()=>tipSheet(key),delay);
+function firstUse(key, delay = 650, tabLevel = false) {
+  if (!HELP[key] || HSEEN.has(key) || (tabLevel && sheetStack.length)) return;
+  HSEEN.add(key); saveSet('helpSeen', [...HSEEN]);
+  setTimeout(() => tipSheet(key), delay);
 }
-function legalSheet(k){
-  const l=LEGAL[k];if(!l)return;
-  const sh=sheet(`<h3>${l.t}</h3><div class="note">Updated ${LEGAL.date}</div><div class="lg">${l.h}</div><button class="g" id="ok" style="width:100%;margin-top:.6rem">Close</button>`);
-  sh.el.onclick=e=>{
-    if(e.target.id==='ok')return sh.close();
-    const a=e.target.closest('[data-lg]');if(a){e.preventDefault();sh.close();setTimeout(()=>legalSheet(a.dataset.lg),380)}
+function legalSheet(k) {
+  const l = LEGAL[k]; if (!l) return;
+  const sh = sheet(`<h3>${l.t}</h3><div class="note">Updated ${LEGAL.date}</div><div class="lg">${l.h}</div><button class="g" id="ok" style="width:100%;margin-top:.6rem">Close</button>`);
+  sh.el.onclick = e => {
+    if (e.target.id === 'ok') return sh.close();
+    const a = e.target.closest('[data-lg]'); if (a) { e.preventDefault(); sh.close(); setTimeout(() => legalSheet(a.dataset.lg), 380) }
   };
 }
-const NOTICE='42';
-const seenNotice=()=>{try{return localStorage.getItem('prepd_notice')===NOTICE}catch{return true}};
-const markNotice=()=>{try{localStorage.setItem('prepd_notice',NOTICE)}catch{}};
-function updateNotice(){
-  if(seenNotice()||cloud.signedIn())return;
-  if(sheetStack.length)return void setTimeout(updateNotice,4000);
-  let acct=false;try{acct=!!localStorage.getItem('prepd_owner')}catch{}
-  const pol='<ul class="hlp"><li>Accounts and backups now run on Cloudflare instead of Supabase.</li><li>Creating an account now asks you to confirm you’re 13 or older and to agree to the Terms, Privacy Policy and Cookie Policy.</li><li>We added details on how passwords and sign-ins are protected.</li></ul>';
-  const sh=sheet(acct
-    ?`<h3>We moved to a new database</h3><div class="note">Your meals, pantry and lists are still on this device. Your old account didn’t move across, so you’re signed out.</div><h4>What to do</h4><ol class="hlp"><li>Tap Create account below.</li><li>Use the same username and password you had before. The same username keeps your data and uploads it to your new backup.</li><li>Don’t clear your browser data first.</li><li>Add your passkeys again in Settings afterward.</li></ol><h4>Privacy Policy changes</h4>${pol}<div class="f" style="margin-bottom:.5rem"><button id="ca">Create account</button><button class="g" id="si">Sign in</button></div><button class="g" id="pp" style="width:100%">Read Privacy Policy</button><button class="r" id="ok" style="width:100%">Not now</button>`
-    :`<h3>We updated our Privacy Policy</h3><div class="note">Nothing changes for your data. It stays on this device unless you make an account.</div>${pol}<button id="pp" style="width:100%">Read Privacy Policy</button><button class="g" id="ok" style="width:100%;margin-top:.5rem">Got it</button>`,markNotice);
-  sh.el.onclick=e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='ca'){sh.close();setTimeout(()=>authSheet('signup',{done:()=>render()}),380)}
-    else if(b.id==='si'){sh.close();setTimeout(()=>authSheet('signin'),380)}
-    else if(b.id==='pp')legalSheet('privacy');
-    else if(b.id==='ok')sh.close();
+const NOTICE = '42';
+const seenNotice = () => { try { return localStorage.getItem('prepd_notice') === NOTICE } catch { return true } };
+const markNotice = () => { try { localStorage.setItem('prepd_notice', NOTICE) } catch { } };
+function updateNotice() {
+  if (seenNotice() || cloud.signedIn()) return;
+  if (sheetStack.length) return void setTimeout(updateNotice, 4000);
+  let acct = false; try { acct = !!localStorage.getItem('prepd_owner') } catch { }
+  const pol = '<ul class="hlp"><li>Accounts and backups now run on Cloudflare instead of Supabase.</li><li>Creating an account now asks you to confirm you’re 13 or older and to agree to the Terms, Privacy Policy and Cookie Policy.</li><li>We added details on how passwords and sign-ins are protected.</li></ul>';
+  const sh = sheet(acct
+    ? `<h3>We moved to a new database</h3><div class="note">Your meals, pantry and lists are still on this device. Your old account didn’t move across, so you’re signed out.</div><h4>What to do</h4><ol class="hlp"><li>Tap Create account below.</li><li>Use the same username and password you had before. The same username keeps your data and uploads it to your new backup.</li><li>Don’t clear your browser data first.</li><li>Add your passkeys again in Settings afterward.</li></ol><h4>Privacy Policy changes</h4>${pol}<div class="f" style="margin-bottom:.5rem"><button id="ca">Create account</button><button class="g" id="si">Sign in</button></div><button class="g" id="pp" style="width:100%">Read Privacy Policy</button><button class="r" id="ok" style="width:100%">Not now</button>`
+    : `<h3>We updated our Privacy Policy</h3><div class="note">Nothing changes for your data. It stays on this device unless you make an account.</div>${pol}<button id="pp" style="width:100%">Read Privacy Policy</button><button class="g" id="ok" style="width:100%;margin-top:.5rem">Got it</button>`, markNotice);
+  sh.el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'ca') { sh.close(); setTimeout(() => authSheet('signup', { done: () => render() }), 380) }
+    else if (b.id === 'si') { sh.close(); setTimeout(() => authSheet('signin'), 380) }
+    else if (b.id === 'pp') legalSheet('privacy');
+    else if (b.id === 'ok') sh.close();
   };
 }
-const topic=()=>tab==='plan'?(VIEW==='week'?'week':'plan'):tab;
-let lastPull=0,pulling=false;
-async function syncNow(){
-  if(pulling)return 'busy';pulling=true;
-  try{
-    if(!cloud.enabled||!await cloud.init())return 'off';
-    if(!cloud.signedIn())return 'anon';
-    const r=await cloud.sync();
-    if(r==='pulled')await loadPrefs();
-    lastPull=Date.now();return r;
-  }catch{return 'err'}finally{pulling=false}
+const topic = () => tab === 'plan' ? (VIEW === 'week' ? 'week' : 'plan') : tab;
+let lastPull = 0, pulling = false;
+async function syncNow() {
+  if (pulling) return 'busy'; pulling = true;
+  try {
+    if (!cloud.enabled || !await cloud.init()) return 'off';
+    if (!cloud.signedIn()) return 'anon';
+    const r = await cloud.sync();
+    if (r === 'pulled') await loadPrefs();
+    lastPull = Date.now(); return r;
+  } catch { return 'err' } finally { pulling = false }
 }
-async function autoSync(){
-  if(sheetStack.length||document.visibilityState!=='visible'||!cloud.signedIn()||Date.now()-lastPull<15000)return;
-  const r=await syncNow();
-  if(r==='pulled'&&!sheetStack.length)render();
+async function autoSync() {
+  if (sheetStack.length || document.visibilityState !== 'visible' || !cloud.signedIn() || Date.now() - lastPull < 15000) return;
+  const r = await syncNow();
+  if (r === 'pulled' && !sheetStack.length) render();
 }
-function installSheet(){
-  const mac=/Macintosh/.test(UA)&&!IOS,ff=/firefox/i.test(UA),saf=/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(UA);
-  const S=IOS?['Open Prepd in Safari (other iPhone browsers work on iOS 16.4+).','Tap the Share button, the square with an arrow.','Scroll down and tap “Add to Home Screen”.','Tap “Add”, then open Prepd from your Home Screen.']
-    :/android/i.test(UA)?['Open the browser menu ⋮ (top right).','Tap “Install app” or “Add to Home screen”.','Tap “Install”.','Not listed? Open Prepd in Chrome.']
-    :mac&&saf?['Open the File menu in Safari.','Choose “Add to Dock…”.','Click “Add”.']
-    :ff?['Firefox on desktop can’t install web apps.','Open Prepd in Chrome or Edge, then use the install icon in the address bar.']
-    :['Look for the install icon at the right of the address bar.','Or open the browser menu ⋮ and choose “Install Prepd”.','Click “Install”.'];
-  const sh=sheet(standalone()?'<h3>Prepd is installed</h3><div style="color:var(--mute)">You’re already using the app.</div>'
-    :DP?'<h3>Install Prepd</h3><div class="note">Runs full screen, works offline, can send reminders.</div><button id="inst" style="width:100%">Install now</button>'
-    :`<h3>Install Prepd</h3><div class="note">Your browser needs a few taps for this.</div>${S.map((t,i)=>`<div class="step"><div class="t"><div class="sn">Step ${i+1}</div><p>${t}</p></div></div>`).join('')}`);
-  sh.el.onclick=async e=>{
-    if(e.target.id!=='inst'||!DP)return;
-    const p=DP;DP=null;sh.close();p.prompt();
-    (await p.userChoice).outcome==='accepted'&&toast('Installing…');
+function installSheet() {
+  const mac = /Macintosh/.test(UA) && !IOS, ff = /firefox/i.test(UA), saf = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(UA);
+  const S = IOS ? ['Open Prepd in Safari (other iPhone browsers work on iOS 16.4+).', 'Tap the Share button, the square with an arrow.', 'Scroll down and tap “Add to Home Screen”.', 'Tap “Add”, then open Prepd from your Home Screen.']
+    : /android/i.test(UA) ? ['Open the browser menu ⋮ (top right).', 'Tap “Install app” or “Add to Home screen”.', 'Tap “Install”.', 'Not listed? Open Prepd in Chrome.']
+      : mac && saf ? ['Open the File menu in Safari.', 'Choose “Add to Dock…”.', 'Click “Add”.']
+        : ff ? ['Firefox on desktop can’t install web apps.', 'Open Prepd in Chrome or Edge, then use the install icon in the address bar.']
+          : ['Look for the install icon at the right of the address bar.', 'Or open the browser menu ⋮ and choose “Install Prepd”.', 'Click “Install”.'];
+  const sh = sheet(standalone() ? '<h3>Prepd is installed</h3><div style="color:var(--mute)">You’re already using the app.</div>'
+    : DP ? '<h3>Install Prepd</h3><div class="note">Runs full screen, works offline, can send reminders.</div><button id="inst" style="width:100%">Install now</button>'
+      : `<h3>Install Prepd</h3><div class="note">Your browser needs a few taps for this.</div>${S.map((t, i) => `<div class="step"><div class="t"><div class="sn">Step ${i + 1}</div><p>${t}</p></div></div>`).join('')}`);
+  sh.el.onclick = async e => {
+    if (e.target.id !== 'inst' || !DP) return;
+    const p = DP; DP = null; sh.close(); p.prompt();
+    (await p.userChoice).outcome === 'accepted' && toast('Installing…');
   };
 }
-const delRecipe=async id=>{await db.mealPlans.where('recipeId').equals(id).delete();await db.recipes.delete(id)};
-const confirmDel=async b=>{if(b.dataset.armed)return true;const t=b.textContent;b.dataset.armed=1;b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.armed;b.textContent=t},3000);return false};
-const vt=a=>`<div class="seg">${[['day','Day'],['week','Week']].map(([k,l])=>`<button data-v="${k}"${k===a?' class="on"':''}>${l}</button>`).join('')}</div>`;
-function setView(v){if(v===VIEW)return;VIEW=v;try{localStorage.setItem('prepd_view',v)}catch{}render()}
-const NDAYS=15,CEN=7;
-async function renderWeek(dx=0){
-  const wk=monday(sel),days=[...Array(7)].map((_,i)=>addDays(wk,i));
-  const plans=await db.mealPlans.where('date').between(days[0],days[6],true,true).toArray();
-  const recs=await recMap(plans.map(p=>p.recipeId)),ps=plans.filter(p=>recs.has(p.recipeId));
-  head(wk===monday(today())?'This week':fmt(days[0],{day:'numeric',month:'short'})+' to '+fmt(days[6],{day:'numeric',month:'short'}),`${ps.length} meal${ps.length===1?'':'s'} planned`);
-  m.innerHTML=`<div class="vt">${vt('week')}<div class="wn"><button data-wk="-7" aria-label="Previous week">‹</button><button data-wk="7" aria-label="Next week">›</button></div></div><div id="body">${days.map(d=>{
-    const dp=ps.filter(p=>p.date===d),kc=KITCHEN?dp.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0):0;
-    return `<div class="wd${d===today()?' t':''}${d===sel?' s':''}"><button class="wh" data-open="${d}"><b>${fmt(d,{weekday:'long'})}</b><span>${fmt(d,{day:'numeric',month:'short'})}</span>${kc?`<span class="wk2">${kc.toLocaleString()} kcal</span>`:''}</button>${SLOTS.map(([k,l,c])=>dp.filter(p=>p.slot===k).map(p=>`<button class="wm" style="--c:var(${c})" data-meal="${p.id}"><i></i><span class="nm">${esc(recs.get(p.recipeId).name)}</span>${p.logged?'<span class="ok">✓</span>':''}</button>`).join('')).join('')}<div class="wa">${SLOTS.filter(([k])=>!dp.some(p=>p.slot===k)).map(([k,l])=>`<button class="cp" data-addd="${d}|${k}">+ ${l}</button>`).join('')}</div></div>`}).join('')}</div>`;
-  if(dx)pop($('#body'),dx*24);
-  m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(d.v)return setView(d.v);
-    if(d.wk){sel=addDays(sel,+d.wk);return renderWeek(+d.wk>0?1:-1)}
-    if(d.open){sel=d.open;return setView('day')}
-    if(d.meal)return mealSheet(+d.meal);
-    if(d.addd){const [dt,sl]=d.addd.split('|');sel=dt;addSheet(sl)}};
+const delRecipe = async id => { await db.mealPlans.where('recipeId').equals(id).delete(); await db.recipes.delete(id) };
+const confirmDel = async b => { if (b.dataset.armed) return true; const t = b.textContent; b.dataset.armed = 1; b.textContent = 'Tap again to delete'; setTimeout(() => { delete b.dataset.armed; b.textContent = t }, 3000); return false };
+const vt = a => `<div class="seg">${[['day', 'Day'], ['week', 'Week']].map(([k, l]) => `<button data-v="${k}"${k === a ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+function setView(v) { if (v === VIEW) return; VIEW = v; try { localStorage.setItem('prepd_view', v) } catch { } render() }
+const NDAYS = 15, CEN = 7;
+async function renderWeek(dx = 0) {
+  const wk = monday(sel), days = [...Array(7)].map((_, i) => addDays(wk, i));
+  const plans = await db.mealPlans.where('date').between(days[0], days[6], true, true).toArray();
+  const recs = await recMap(plans.map(p => p.recipeId)), ps = plans.filter(p => recs.has(p.recipeId));
+  head(wk === monday(today()) ? 'This week' : fmt(days[0], { day: 'numeric', month: 'short' }) + ' to ' + fmt(days[6], { day: 'numeric', month: 'short' }), `${ps.length} meal${ps.length === 1 ? '' : 's'} planned`);
+  m.innerHTML = `<div class="vt">${vt('week')}<div class="wn"><button data-wk="-7" aria-label="Previous week">‹</button><button data-wk="7" aria-label="Next week">›</button></div></div><div id="body">${days.map(d => {
+    const dp = ps.filter(p => p.date === d), kc = KITCHEN ? dp.reduce((a, p) => a + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0) : 0;
+    return `<div class="wd${d === today() ? ' t' : ''}${d === sel ? ' s' : ''}"><button class="wh" data-open="${d}"><b>${fmt(d, { weekday: 'long' })}</b><span>${fmt(d, { day: 'numeric', month: 'short' })}</span>${kc ? `<span class="wk2">${kc.toLocaleString()} kcal</span>` : ''}</button>${SLOTS.map(([k, l, c]) => dp.filter(p => p.slot === k).map(p => `<button class="wm" style="--c:var(${c})" data-meal="${p.id}"><i></i><span class="nm">${esc(recs.get(p.recipeId).name)}</span>${p.logged ? '<span class="ok">✓</span>' : ''}</button>`).join('')).join('')}<div class="wa">${SLOTS.filter(([k]) => !dp.some(p => p.slot === k)).map(([k, l]) => `<button class="cp" data-addd="${d}|${k}">+ ${l}</button>`).join('')}</div></div>`
+  }).join('')}</div>`;
+  if (dx) pop($('#body'), dx * 24);
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.v) return setView(d.v);
+    if (d.wk) { sel = addDays(sel, +d.wk); return renderWeek(+d.wk > 0 ? 1 : -1) }
+    if (d.open) { sel = d.open; return setView('day') }
+    if (d.meal) return mealSheet(+d.meal);
+    if (d.addd) { const [dt, sl] = d.addd.split('|'); sel = dt; addSheet(sl) }
+  };
 }
-async function renderPlan(dx=0){
-  if(VIEW==='week')return renderWeek(dx);
-  const days=[...Array(NDAYS)].map((_,i)=>addDays(sel,i-CEN)),t=today(),e3=addDays(t,2),inR=d=>d>=days[0]&&d<=days[NDAYS-1];
-  const [plans,gN,pantry]=await Promise.all([db.mealPlans.where('date').between(days[0],days[NDAYS-1],true,true).toArray(),db.groceryList.where('checked').equals(0).count(),KITCHEN?db.pantryItems.toArray():db.pantryItems.count()]);
-  const todayRows=inR(t)?plans.filter(p=>p.date===t):await db.mealPlans.where('date').equals(t).toArray();
-  const next3=inR(t)&&inR(e3)?plans.filter(p=>p.date>=t&&p.date<=e3):await db.mealPlans.where('date').between(t,e3,true,true).toArray();
-  const recs=await recMap([...plans,...todayRows,...next3].map(p=>p.recipeId)),pantryN=KITCHEN?pantry.length:pantry;
-  SOONN=KITCHEN?pantry.filter(i=>status(i)!=='ok').length:0;
-  const dayPlans=plans.filter(p=>p.date===sel&&recs.has(p.recipeId));
-  const total=dayPlans.reduce((a,p)=>a+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
-  head(sel===today()?'Today':fmt(sel,{weekday:'long'}),fmt(sel,{day:'numeric',month:'long'})+(KITCHEN&&total?` · ${total.toLocaleString()} kcal planned`:''));
-  const t0=$('#t').textContent,s0=$('#s').textContent;
-  const tp=todayRows.filter(p=>recs.has(p.recipeId));
-  const kc=a=>a.reduce((n,p)=>n+kcal(recs.get(p.recipeId),planScale(p,recs.get(p.recipeId))),0);
-  const nudge=habits.nudge({upcoming3:next3.filter(p=>!p.logged&&recs.has(p.recipeId)).length,pantryCount:KITCHEN?pantryN:0});
-  const hello=helloCard(tp,gN,KITCHEN?kc(tp.filter(p=>p.logged)):0,KITCHEN?kc(tp):0,nudge,KITCHEN&&habits.checkinDue(pantryN));
-  m.innerHTML=hello+`<div class="vt">${vt('day')}</div><div class="wk" style="position:relative;overflow:hidden;padding:.35rem 0 .9rem;margin:.05rem -.2rem .1rem;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" aria-label="Days. Swipe to change day."><div class="trk" style="display:flex;flex:none;width:100%;margin-left:-57.1429%">${days.map((d,k)=>`<button class="d ${d===sel?'sel':''} ${d===today()?'t':''}" data-d="${d}" data-k="${k-CEN}" style="flex:0 0 14.2857%"><span>${fmt(d,{weekday:'short'})}</span><b>${+d.slice(8)}</b><i class="${plans.some(p=>p.date===d)?'on':''}"></i></button>`).join('')}</div></div><div id="body">${SLOTS.map(([k,l,c,ico])=>{
-    const ps=dayPlans.filter(x=>x.slot===k);
-    return ps.map(p=>{const r=recs.get(p.recipeId);
-      return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN&&kcal(r,planScale(p,r))>0?`<div class="l">${kcal(r,planScale(p,r))} kcal</div>`:''}</div>${p.logged?`<span class="ok">✓ ${KITCHEN?'Eaten':'Done'}</span>`:''}</button>`}).join('')+
-    (ps.length?`<button class="more" style="--c:var(${c})" data-add="${k}">+ Add another ${l.toLowerCase()}</button>`
-    :`<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${ic(ico,24)}</span><div class="t"><div class="nm">${l}</div></div><span class="plus">+</span></button>`)}).join('')}</div>`;
-  if(dx)pop($('#body'),dx*24);
-  const strip=$('.wk'),iw=()=>$('.d')?.offsetWidth||40;
-  swipeStrip(strip,(n,st)=>{CARRY=st;sel=addDays(sel,n);renderPlan(n>0?1:-1)},CARRY,i=>{
-    if(i===CEN)head(t0,s0);else{const d=days[i];head(d===today()?'Today':fmt(d,{weekday:'long'}),fmt(d,{day:'numeric',month:'long'}))}});CARRY=null;
-  strip.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=e.key==='ArrowRight'?1:-1;CARRY={off:n*iw(),amt:0,v:0,px:0};sel=addDays(sel,n);renderPlan(n)}};
-  m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(d.v)setView(d.v);
-    else if(d.go){tab=d.go;scrollTo(0,0);m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);render()}
-    else if(d.chipadd){sel=today();addSheet(d.chipadd)}
-    else if(d.rcp)recipesSheet()
-    else if(d.acct)authSheet('signup',{done:()=>render()})
-    else if(d.ck)checkinSheet()
-    else if(d.dismiss){await habits.dismissNudge();render()}
-    else if(d.d){const k=+d.k;if(k){CARRY={off:k*iw(),amt:0,v:0,px:0};sel=d.d;renderPlan(k>0?1:-1)}}
-    else if(d.add)addSheet(d.add);else if(d.meal)mealSheet(+d.meal)};
+async function renderPlan(dx = 0) {
+  if (VIEW === 'week') return renderWeek(dx);
+  const days = [...Array(NDAYS)].map((_, i) => addDays(sel, i - CEN)), t = today(), e3 = addDays(t, 2), inR = d => d >= days[0] && d <= days[NDAYS - 1];
+  const [plans, gN, pantry] = await Promise.all([db.mealPlans.where('date').between(days[0], days[NDAYS - 1], true, true).toArray(), db.groceryList.where('checked').equals(0).count(), KITCHEN ? db.pantryItems.toArray() : db.pantryItems.count()]);
+  const todayRows = inR(t) ? plans.filter(p => p.date === t) : await db.mealPlans.where('date').equals(t).toArray();
+  const next3 = inR(t) && inR(e3) ? plans.filter(p => p.date >= t && p.date <= e3) : await db.mealPlans.where('date').between(t, e3, true, true).toArray();
+  const recs = await recMap([...plans, ...todayRows, ...next3].map(p => p.recipeId)), pantryN = KITCHEN ? pantry.length : pantry;
+  SOONN = KITCHEN ? pantry.filter(i => status(i) !== 'ok').length : 0;
+  const dayPlans = plans.filter(p => p.date === sel && recs.has(p.recipeId));
+  const total = dayPlans.reduce((a, p) => a + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0);
+  head(sel === today() ? 'Today' : fmt(sel, { weekday: 'long' }), fmt(sel, { day: 'numeric', month: 'long' }) + (KITCHEN && total ? ` · ${total.toLocaleString()} kcal planned` : ''));
+  const t0 = $('#t').textContent, s0 = $('#s').textContent;
+  const tp = todayRows.filter(p => recs.has(p.recipeId));
+  const kc = a => a.reduce((n, p) => n + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0);
+  const nudge = habits.nudge({ upcoming3: next3.filter(p => !p.logged && recs.has(p.recipeId)).length, pantryCount: KITCHEN ? pantryN : 0 });
+  const hello = helloCard(tp, gN, KITCHEN ? kc(tp.filter(p => p.logged)) : 0, KITCHEN ? kc(tp) : 0, nudge, KITCHEN && habits.checkinDue(pantryN));
+  m.innerHTML = hello + `<div class="vt">${vt('day')}</div><div class="wk" style="position:relative;overflow:hidden;padding:.35rem 0 .9rem;margin:.05rem -.2rem .1rem;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" aria-label="Days. Swipe to change day."><div class="trk" style="display:flex;flex:none;width:100%;margin-left:-57.1429%">${days.map((d, k) => `<button class="d ${d === sel ? 'sel' : ''} ${d === today() ? 't' : ''}" data-d="${d}" data-k="${k - CEN}" style="flex:0 0 14.2857%"><span>${fmt(d, { weekday: 'short' })}</span><b>${+d.slice(8)}</b><i class="${plans.some(p => p.date === d) ? 'on' : ''}"></i></button>`).join('')}</div></div><div id="body">${SLOTS.map(([k, l, c, ico]) => {
+    const ps = dayPlans.filter(x => x.slot === k);
+    return ps.map(p => {
+      const r = recs.get(p.recipeId);
+      return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${ic(ico, 24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN && kcal(r, planScale(p, r)) > 0 ? `<div class="l">${kcal(r, planScale(p, r))} kcal</div>` : ''}</div>${p.logged ? `<span class="ok">✓ ${KITCHEN ? 'Eaten' : 'Done'}</span>` : ''}</button>`
+    }).join('') +
+      (ps.length ? `<button class="more" style="--c:var(${c})" data-add="${k}">+ Add another ${l.toLowerCase()}</button>`
+        : `<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${ic(ico, 24)}</span><div class="t"><div class="nm">${l}</div></div><span class="plus">+</span></button>`)
+  }).join('')}</div>`;
+  if (dx) pop($('#body'), dx * 24);
+  const strip = $('.wk'), iw = () => $('.d')?.offsetWidth || 40;
+  swipeStrip(strip, (n, st) => { CARRY = st; sel = addDays(sel, n); renderPlan(n > 0 ? 1 : -1) }, CARRY, i => {
+    if (i === CEN) head(t0, s0); else { const d = days[i]; head(d === today() ? 'Today' : fmt(d, { weekday: 'long' }), fmt(d, { day: 'numeric', month: 'long' })) }
+  }); CARRY = null;
+  strip.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = e.key === 'ArrowRight' ? 1 : -1; CARRY = { off: n * iw(), amt: 0, v: 0, px: 0 }; sel = addDays(sel, n); renderPlan(n) } };
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.v) setView(d.v);
+    else if (d.go) { tab = d.go; scrollTo(0, 0); m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); render() }
+    else if (d.chipadd) { sel = today(); addSheet(d.chipadd) }
+    else if (d.rcp) recipesSheet()
+    else if (d.acct) authSheet('signup', { done: () => render() })
+    else if (d.ck) checkinSheet()
+    else if (d.dismiss) { await habits.dismissNudge(); render() }
+    else if (d.d) { const k = +d.k; if (k) { CARRY = { off: k * iw(), amt: 0, v: 0, px: 0 }; sel = d.d; renderPlan(k > 0 ? 1 : -1) } }
+    else if (d.add) addSheet(d.add); else if (d.meal) mealSheet(+d.meal)
+  };
 }
-let syncBusy=false,syncAgain=false;
-async function syncSoon(){
-  if(!KITCHEN)return null;
-  if(syncBusy){syncAgain=true;return null}
-  syncBusy=true;let last=null;
-  try{
-    do{
-      syncAgain=false;
-      last=await checkUpcomingMenuShortages(168,{addToGrocery:true});let changed=last.changed;
-      if(await resolveUnits()){last=await checkUpcomingMenuShortages(168,{addToGrocery:true});changed=changed||last.changed}
-      last.changed=changed;
-      if(changed&&!sheetStack.length)render();
-    }while(syncAgain);
-  }catch(e){console.warn('sync',e)}finally{syncBusy=false}
+let syncBusy = false, syncAgain = false;
+async function syncSoon() {
+  if (!KITCHEN) return null;
+  if (syncBusy) { syncAgain = true; return null }
+  syncBusy = true; let last = null;
+  try {
+    do {
+      syncAgain = false;
+      last = await checkUpcomingMenuShortages(168, { addToGrocery: true }); let changed = last.changed;
+      if (await resolveUnits()) { last = await checkUpcomingMenuShortages(168, { addToGrocery: true }); changed = changed || last.changed }
+      last.changed = changed;
+      if (changed && !sheetStack.length) render();
+    } while (syncAgain);
+  } catch (e) { console.warn('sync', e) } finally { syncBusy = false }
   return last;
 }
-const shareOn=async()=>(await db.appSettings.get('cloud_share'))?.value!==false;
-async function plan(slot,recipeId,portions=1){
-  await db.mealPlans.add({date:sel,slot,recipeId,portions,logged:0});
-  habits.record('plan').catch(()=>{});
+const shareOn = async () => (await db.appSettings.get('cloud_share'))?.value !== false;
+async function plan(slot, recipeId, portions = 1) {
+  if (diet.active()) { const r = await db.recipes.get(recipeId), v = diet.scan((r?.ingredients || []).map(i => i.name)); if (v.length) { const nm = [...new Set(v.map(x => x.line))].slice(0, 3).join(', '); if (diet.strict()) return toast(`Not added. Doesn’t fit your diet: ${nm}`); toast(`Heads up: ${nm} doesn’t fit your diet`) } }
+  await db.mealPlans.add({ date: sel, slot, recipeId, portions, logged: 0 });
+  habits.record('plan').catch(() => { });
   askNotif();
   render();
-  syncSoon().then(r=>{if(r&&r.changed&&r.length)toast(`${r.length} item${r.length>1?'s':''} added to your grocery list`)});
+  syncSoon().then(r => { if (r && r.changed && r.length) toast(`${r.length} item${r.length > 1 ? 's' : ''} added to your grocery list`) });
 }
-const cuisines=async()=>{const v=(await db.appSettings.get('cuisines'))?.value;return Array.isArray(v)?v:CUIS.map(c=>c[0])};
-async function pickMeal(slot,say){
-  const cu=await cuisines(),n=diet.active()?6:1;let best=null;
-  for(let i=0;i<n;i++){
+const cuisines = async () => { const v = (await db.appSettings.get('cuisines'))?.value; return Array.isArray(v) ? v : CUIS.map(c => c[0]) };
+async function pickMeal(slot, say) {
+  const cu = await cuisines(), n = diet.active() ? (diet.strict() ? 12 : 8) : 1; let best = null;
+  for (let i = 0; i < n; i++) {
     let f;
-    try{f=await randomMeal(slot,cu)}catch(x){if(!best)throw x;break}
-    const bad=diet.scan(f.lines);
-    if(!bad.length)return {f,bad};
-    if(!best||bad.length<best.bad.length)best={f,bad};
-    say&&say(`Finding a meal that fits your diet… (${i+1}/${n})`);
+    try { f = await randomMeal(slot, cu) } catch (x) { if (!best) throw x; break }
+    const bad = diet.scan(f.lines);
+    if (!bad.length) return { f, bad };
+    if (!best || bad.length < best.bad.length) best = { f, bad };
+    say && say(`Finding a meal that fits your diet… (${i + 1}/${n})`);
   }
-  if(!best||diet.strict())throw new Error('Couldn’t find a recipe that fits your diet. Try again.');
+  if (!best || diet.strict()) throw new Error('Couldn’t find a recipe that fits your diet. Try again.');
   return best;
 }
-async function surprise(slot,b,sh){
-  const body=sh.q('.sb'),html=body.innerHTML,click=sh.el.onclick,lab=b.textContent,er=sh.q('#er');
-  er.textContent='';busy(b,1,'Finding a meal…');
-  let f,bad;
-  try{({f,bad}=await pickMeal(slot,t=>busy(b,1,t)))}catch(x){er.textContent=x.message;busy(b,0,lab);return}
-  const draw=()=>{
-    const by=new Map(bad.map(v=>[v.line,v]));
-    body.innerHTML=`<h3>${esc(f.title)}</h3><div class="note">${(l=>l?`From ${l} · `:'')(link(f.url))}${f.lines.length} ingredients · ${f.steps.length} steps</div>${bad.length?`<div class="sus" style="margin:.2rem 0 .6rem">${bad.length} ingredient${bad.length>1?'s don’t':' doesn’t'} fit your diet. Adding the meal swaps them or leaves them out.</div>`:''}<ul style="margin:.2rem 0 .9rem;padding-left:1.2rem;line-height:1.5">${f.lines.map(x=>{const v=by.get(x);return `<li>${esc(x)}${v?`<div class="sus" style="margin:0">${esc(v.why)}${v.alts.length?`. Swap: ${v.alts.map(esc).join(', ')}`:'. No direct swap, left out'}</div>`:''}</li>`}).join('')}</ul><div class="err" id="er"></div><button id="yes" style="width:100%">${bad.length?'Add with swaps':'Add it'}</button><button class="g" id="again" style="width:100%;margin-top:.5rem">Show me another</button><button class="r" id="bk" style="width:100%">Back</button>`;
+async function surprise(slot, b, sh) {
+  const body = sh.q('.sb'), html = body.innerHTML, click = sh.el.onclick, lab = b.textContent, er = sh.q('#er');
+  er.textContent = ''; busy(b, 1, 'Finding a meal…');
+  let f, bad;
+  try { ({ f, bad } = await pickMeal(slot, t => busy(b, 1, t))) } catch (x) { er.textContent = x.message; busy(b, 0, lab); return }
+  const draw = () => {
+    const by = new Map(bad.map(v => [v.line, v]));
+    body.innerHTML = `<h3>${esc(f.title)}</h3><div class="note">${(l => l ? `From ${l} · ` : '')(link(f.url))}${f.lines.length} ingredients · ${f.steps.length} steps</div>${bad.length ? `<div class="sus" style="margin:.2rem 0 .6rem">${bad.length} ingredient${bad.length > 1 ? 's don’t' : ' doesn’t'} fit your diet. Adding the meal swaps them or leaves them out.</div>` : ''}<ul style="margin:.2rem 0 .9rem;padding-left:1.2rem;line-height:1.5">${f.lines.map(x => { const v = by.get(x); return `<li>${esc(x)}${v ? `<div class="sus" style="margin:0">${esc(v.why)}${v.alts.length ? `. Swap: ${v.alts.map(esc).join(', ')}` : '. No direct swap, left out'}</div>` : ''}</li>` }).join('')}</ul><div class="err" id="er"></div><button id="yes" style="width:100%">${bad.length ? 'Add with swaps' : 'Add it'}</button><button class="g" id="again" style="width:100%;margin-top:.5rem">Show me another</button><button class="r" id="bk" style="width:100%">Back</button>`;
   };
   draw();
-  sh.el.onclick=async e=>{
-    const x=e.target.closest('button');if(!x)return;const er2=sh.q('#er');
-    if(x.id==='bk'){body.innerHTML=html;sh.el.onclick=click;return}
-    if(x.id==='again'){busy(x,1,'Finding another…');try{({f,bad}=await pickMeal(slot,t=>busy(x,1,t)));draw()}catch(y){er2.textContent=y.message;busy(x,0,'Show me another')}return}
-    if(x.id==='yes'){
-      busy(x,1,'Adding…');
-      try{
+  sh.el.onclick = async e => {
+    const x = e.target.closest('button'); if (!x) return; const er2 = sh.q('#er');
+    if (x.id === 'bk') { body.innerHTML = html; sh.el.onclick = click; return }
+    if (x.id === 'again') { busy(x, 1, 'Finding another…'); try { ({ f, bad } = await pickMeal(slot, t => busy(x, 1, t))); draw() } catch (y) { er2.textContent = y.message; busy(x, 0, 'Show me another') } return }
+    if (x.id === 'yes') {
+      busy(x, 1, 'Adding…');
+      try {
         await loadEngine();
-        const by=new Map(bad.map(v=>[v.line,v])),items=[];let sw=0,rm=0;
-        for(const line of f.lines){
-          let its;try{its=await parseIngredients(line)}catch{continue}
-          const v=by.get(line);
-          if(v){if(v.alts.length){its=its.map(i=>({...i,...reprice(i,v.alts[0]),suspect:false}));sw++}else{its=[];rm++}}
+        const by = new Map(bad.map(v => [v.line, v])), items = []; let sw = 0, rm = 0;
+        for (const line of f.lines) {
+          let its; try { its = await parseIngredients(line) } catch { continue }
+          const v = by.get(line);
+          if (v) { if (v.alts.length) { its = its.map(i => ({ ...i, ...reprice(i, v.alts[0]), suspect: false })); sw++ } else { its = []; rm++ } }
           items.push(...its);
         }
-        if(!items.length)throw new Error('Couldn’t read that recipe. Try another.');
-        const ingredients=items.map(({orig,suspect,learned,unknown,alts,review,diet:_d,...i})=>i);
-        const id=await db.recipes.add({name:clean(f.title),text:ingredients.map(i=>`${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'),ingredients,sourceUrl:safeUrl(f.url),servings:f.yield,steps:f.steps.map(s=>cleanText(s,1000)),surprise:true});
-        if(sw||rm)toast(`${sw} swapped, ${rm} left out`);
-        sh.close();plan(slot,id,1);
-      }catch(y){er2.textContent=y.message||'Couldn’t add that. Try another.';busy(x,0,bad.length?'Add with swaps':'Add it')}
+        if (!items.length) throw new Error('Couldn’t read that recipe. Try another.');
+        const ingredients = items.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => i);
+        const id = await db.recipes.add({ name: clean(f.title), text: ingredients.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), ingredients, sourceUrl: safeUrl(f.url), servings: f.yield, steps: f.steps.map(s => cleanText(s, 1000)), surprise: true });
+        if (sw || rm) toast(`${sw} swapped, ${rm} left out`);
+        sh.close(); plan(slot, id, 1);
+      } catch (y) { er2.textContent = y.message || 'Couldn’t add that. Try another.'; busy(x, 0, bad.length ? 'Add with swaps' : 'Add it') }
     }
   };
 }
-async function basicAddSheet(slot){
-  const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase();
-  const [rs,ps]=await Promise.all([db.recipes.toArray(),db.mealPlans.toArray()]);
-  const cnt=new Map(),by=new Map();
-  for(const p of ps)cnt.set(p.recipeId,(cnt.get(p.recipeId)||0)+1);
-  for(const r of rs){const k=String(r.name||'').trim().toLowerCase();if(!k||MH.has(k))continue;const n=cnt.get(r.id)||0,e=by.get(k);if(e)e.n+=n;else by.set(k,{name:r.name.trim(),n,k})}
-  const pool=[...by.values()].sort((a,b)=>b.n-a.n);
-  const sug=q=>{q=q.trim().toLowerCase();return (q?pool.filter(x=>x.k.includes(q)&&x.k!==q).sort((a,b)=>(b.k.startsWith(q)-a.k.startsWith(q))||b.n-a.n):pool).slice(0,6)};
-  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" placeholder="What are you having?" autocomplete="off" maxlength="80"><div class="sg" id="sg"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add</button><button class="g" id="sur" style="width:100%;margin-top:.5rem">Surprise me</button>`);
-  const drawSg=()=>{const l=sug(sh.q('#nm').value);sh.q('#sg').innerHTML=l.length?l.map(x=>`<button class="sgr" data-pick="${esc(x.name)}"><b>${esc(x.name)}</b><span>${x.n?`planned ${x.n}×`:'saved'}</span></button>`).join(''):''};
+async function basicAddSheet(slot) {
+  const label = SLOTS.find(s => s[0] === slot)[1].toLowerCase();
+  const [rs, ps] = await Promise.all([db.recipes.toArray(), db.mealPlans.toArray()]);
+  const cnt = new Map(), by = new Map();
+  for (const p of ps) cnt.set(p.recipeId, (cnt.get(p.recipeId) || 0) + 1);
+  for (const r of rs) { const k = String(r.name || '').trim().toLowerCase(); if (!k || MH.has(k)) continue; const n = cnt.get(r.id) || 0, e = by.get(k); if (e) e.n += n; else by.set(k, { name: r.name.trim(), n, k }) }
+  const pool = [...by.values()].sort((a, b) => b.n - a.n);
+  const sug = q => { q = q.trim().toLowerCase(); return (q ? pool.filter(x => x.k.includes(q) && x.k !== q).sort((a, b) => (b.k.startsWith(q) - a.k.startsWith(q)) || b.n - a.n) : pool).slice(0, 6) };
+  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" placeholder="What are you having?" autocomplete="off" maxlength="80"><div class="sg" id="sg"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add</button><button class="g" id="sur" style="width:100%;margin-top:.5rem">Surprise me</button>`);
+  const drawSg = () => { const l = sug(sh.q('#nm').value); sh.q('#sg').innerHTML = l.length ? l.map(x => `<button class="sgr" data-pick="${esc(x.name)}"><b>${esc(x.name)}</b><span>${x.n ? `planned ${x.n}×` : 'saved'}</span></button>`).join('') : '' };
   drawSg();
-  holdMenu(sh.el,'.sgr','Remove suggestion',c=>{MH.add(lk(c.dataset.pick));saveSet('mealHide',[...MH]);pool.splice(0,pool.length,...pool.filter(x=>!MH.has(x.k)));drawSg()});
-  sh.el.oninput=e=>{if(e.target.id==='nm'&&sh.q('#sg'))drawSg()};
-  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#go')?.click()};
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.pick){const i=sh.q('#nm');i.value=b.dataset.pick;drawSg();i.focus();return}
-    if(b.id==='sur')return surprise(slot,b,sh);
-    if(b.id!=='go')return;
-    const name=clean(sh.q('#nm').value);if(!name)return sh.q('#er').textContent='Give your meal a name.';
-    const same=rs.find(r=>r.name.trim().toLowerCase()===name.toLowerCase());
-    const id=same?same.id:await db.recipes.add({name,ingredients:[],servings:1,basic:true,steps:[]});
-    sh.close();plan(slot,id,1);
+  holdMenu(sh.el, '.sgr', 'Remove suggestion', c => { MH.add(lk(c.dataset.pick)); saveSet('mealHide', [...MH]); pool.splice(0, pool.length, ...pool.filter(x => !MH.has(x.k))); drawSg() });
+  sh.el.oninput = e => { if (e.target.id === 'nm' && sh.q('#sg')) drawSg() };
+  sh.el.onkeydown = e => { if (e.key === 'Enter') sh.q('#go')?.click() };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pick) { const i = sh.q('#nm'); i.value = b.dataset.pick; drawSg(); i.focus(); return }
+    if (b.id === 'sur') return surprise(slot, b, sh);
+    if (b.id !== 'go') return;
+    const name = clean(sh.q('#nm').value); if (!name) return sh.q('#er').textContent = 'Give your meal a name.';
+    const same = rs.find(r => r.name.trim().toLowerCase() === name.toLowerCase());
+    const id = same ? same.id : await db.recipes.add({ name, ingredients: [], servings: 1, basic: true, steps: [] });
+    sh.close(); plan(slot, id, 1);
   };
 }
-async function basicMealSheet(id){
-  const p=await db.mealPlans.get(id),r=p&&await db.recipes.get(p.recipeId);if(!r)return;
-  const st=r.surprise?(r.steps||[]):[],has=r.surprise&&((r.ingredients||[]).length||st.length);
-  const sh=sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}" maxlength="80"><div class="err" id="er"></div>${has?'<button class="g" id="cook" style="width:100%;margin-bottom:.6rem">Open recipe</button>':''}<div class="f"><button id="sv">Save</button>${p.logged?'':'<button class="g" id="eat">Mark done</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
-  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='cook')return stepsSheet(r,st,p);
-    if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render()}
-    if(b.id==='eat'){await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast('Done');render()}
-    if(b.id==='sv'){const name=clean(sh.q('#nm').value);if(!name)return sh.q('#er').textContent='Give your meal a name.';await db.recipes.update(r.id,{name});sh.close();render()}
+async function basicMealSheet(id) {
+  const p = await db.mealPlans.get(id), r = p && await db.recipes.get(p.recipeId); if (!r) return;
+  const st = r.surprise ? (r.steps || []) : [], has = r.surprise && ((r.ingredients || []).length || st.length);
+  const sh = sheet(`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}" maxlength="80"><div class="err" id="er"></div>${has ? '<button class="g" id="cook" style="width:100%;margin-bottom:.6rem">Open recipe</button>' : ''}<div class="f"><button id="sv">Save</button>${p.logged ? '' : '<button class="g" id="eat">Mark done</button>'}</div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`);
+  sh.el.onkeydown = e => { if (e.key === 'Enter') sh.q('#sv').click() };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'cook') return stepsSheet(r, st, p);
+    if (b.id === 'rm') { await db.mealPlans.delete(id); sh.close(); render() }
+    if (b.id === 'eat') { await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast('Done'); render() }
+    if (b.id === 'sv') { const name = clean(sh.q('#nm').value); if (!name) return sh.q('#er').textContent = 'Give your meal a name.'; await db.recipes.update(r.id, { name }); sh.close(); render() }
   };
 }
-function basicGrocerySheet(){
-  const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off" maxlength="60"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
-  const ga=gAuto(sh);
-  sh.el.oninput=e=>{if(e.target.id==='nm')ga.draw()};
-  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
-  sh.el.onclick=async e=>{
-    const gp=e.target.closest('[data-gp]');
-    if(gp){if(ga.tap(gp.dataset.gp))return;const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.note)sh.q('#nt').value=x.note;ga.draw()}return}
-    if(e.target.id!=='sv')return;
-    const name=clean(sh.q('#nm').value),note=clean(sh.q('#nt').value,60);
-    if(!name)return sh.q('#er').textContent='What do you need?';
-    await db.groceryList.add({name,note,qty:1,unit:'pcs',checked:0,food:false,basic:true,listId:ACTIVE});ghAdd(name,1,'pcs',note);sh.close();render();
+function basicGrocerySheet() {
+  const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off" maxlength="60"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
+  const ga = gAuto(sh);
+  sh.el.oninput = e => { if (e.target.id === 'nm') ga.draw() };
+  sh.el.onkeydown = e => { if (e.key === 'Enter') sh.q('#sv').click() };
+  sh.el.onclick = async e => {
+    const gp = e.target.closest('[data-gp]');
+    if (gp) { if (ga.tap(gp.dataset.gp)) return; const x = GH.find(y => lk(y.name) === lk(gp.dataset.gp)); if (x) { sh.q('#nm').value = x.name; if (x.note) sh.q('#nt').value = x.note; ga.draw() } return }
+    if (e.target.id !== 'sv') return;
+    const name = clean(sh.q('#nm').value), note = clean(sh.q('#nt').value, 60);
+    if (!name) return sh.q('#er').textContent = 'What do you need?';
+    await db.groceryList.add({ name, note, qty: 1, unit: 'pcs', checked: 0, food: false, basic: true, listId: ACTIVE }); ghAdd(name, 1, 'pcs', note); sh.close(); render();
   };
 }
-async function addSheet(slot,pre,mid){
-  firstUse('add',650);
-  if(!KITCHEN)return basicAddSheet(slot);
-  const label=SLOTS.find(s=>s[0]===slot)[1].toLowerCase(),saved=await db.recipes.toArray();
-  const FIND='Find recipe online';
-  const sh=sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre||'')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length?`<h4>Saved meals</h4>${saved.map(r=>`<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}`:''}`);
-  const body=sh.q('.sb'),mainHTML=body.innerHTML;let rv,stash={};if(pre)setTimeout(()=>sh.q('#find').click(),0);
-  const flag=it=>{it.diet=diet.check(it.display||it.name);return it};
-  const draw=()=>{body.innerHTML=`<h3>Check ingredients</h3><div class="note">From ${link(rv.url)||'the Prepd community'} · whole recipe${rv.steps?.length?` · ${rv.steps.length} steps found`:''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i,k)=>`<div class="row rvr"><div class="t"><input class="ni${i.suspect?' warnb':''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown?'<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>':i.suspect?'<div class="sus">This might be wrong. Check the name.</div>':''}${i.alts?.length&&(i.suspect||i.unknown)?`<div class="alts">${i.alts.map(a=>`<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}${i.diet?`<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length?' Swap with:':' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length?`<div class="alts">${i.diet.alts.map(a=>`<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}`:''}<div class="s" style="margin-bottom:.4rem">${esc(i.display||'')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('',i.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
-  sh.el.oninput=e=>{if(rv&&e.target.id==='nm')rv.name=e.target.value};
-  sh.el.onchange=e=>{if(!rv)return;const t=e.target;
-    if(t.id==='mk')rv.making=Math.max(.25,+t.value||1);
-    if(t.id==='yd')rv.yield=Math.max(1,Math.round(+t.value)||1);
-    if(t.classList.contains('qi'))rv.items[+t.dataset.k].qty=Math.max(0,+t.value||0);
-    if(t.classList.contains('ui'))rv.items[+t.dataset.k].unit=t.value;
-    if(t.classList.contains('ni')){const it=rv.items[+t.dataset.k],had=!!it.diet;it.name=clean(t.value,80)||it.name;t.value=it.name;it.suspect=false;it.diet=diet.check(it.name);t.classList.remove('warnb');t.parentElement.querySelector('.sus')?.remove();if(had||it.diet)draw()}};
-  const finish=async(name,text,ingredients,sourceUrl,servings=1,portions=1,share=true,steps=[])=>{sourceUrl=safeUrl(sourceUrl);ingredients=ingredients.map(({orig,suspect,learned,unknown,alts,review,diet:_d,...i})=>i);const id=await db.recipes.add({name,text,ingredients,sourceUrl,servings,steps});
-    const on=share&&await shareOn();learn(ingredients,on);if(on)cloud.shareRecipe(name,ingredients,servings,sourceUrl,steps);sh.close();plan(slot,id,portions)};
-  sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const er=sh.q('#er');
-    if(b.id==='sur')return surprise(slot,b,sh);
-    if(b.dataset.r){const pp=Math.max(.25,+sh.q('#pp')?.value||1);sh.close();plan(slot,+b.dataset.r,pp)}
-    if(b.dataset.del&&await confirmDel(b)){await delRecipe(+b.dataset.del);sh.q(`[data-row="${b.dataset.del}"]`).remove();render()}
-    if(b.id==='find'){const name=clean(sh.q('#nm').value);er.textContent='';
-      if(!name)return sh.q('#nm').focus(),er.textContent='Type the meal name first.';
-      const useId=!!mid&&name===pre,site=()=>findRecipe(name,t=>busy(b,1,t)).then(f=>({f}),e=>({e}));
-      try{const web=useId?mealById(mid).then(f=>({f}),e=>({e})):site();
-        const c=useId?null:await Promise.race([cloud.findCommunity(name).catch(()=>null),sleep(1500).then(()=>null)]);
-        if(c){stash={nm:name,tx:sh.q('#tx').value};rv={name,url:'',yield:c.yield,making:1,items:c.items.map(flag),community:true,communityId:c.id,removed:[],steps:c.steps||[]};draw()}
-        else{let w=await web;if(w.e&&useId)w=await site();if(w.e)throw w.e;const f=w.f;busy(b,1,'Checking ingredients…');
-          const items=await parseIngredients(f.lines.join('\n'));
-          stash={nm:name,tx:sh.q('#tx').value};rv={name,url:f.url,yield:f.yield,making:1,removed:[],steps:f.steps||[],items:items.map(i=>flag({...i,orig:{name:i.name,qty:i.qty,unit:i.unit}}))};draw()}}
-      catch(x){er.textContent=x.message+' Paste the ingredients below instead.';busy(b,0,FIND)}}
-    if(b.id==='back'){body.innerHTML=mainHTML;sh.q('#nm').value=rv.name;sh.q('#tx').value=stash.tx||'';rv=null}
-    if(b.dataset.alt){const [k,nm]=[+b.dataset.alt.split('|')[0],b.dataset.alt.split('|').slice(1).join('|')],it=rv.items[k];Object.assign(it,reprice(it,nm),{suspect:false,unknown:false,alts:[],diet:null});draw();return}
-    if(b.dataset.rm){rv.removed.push(...rv.items.splice(+b.dataset.rm,1));draw()}
-    if(b.id==='ok'){const items=rv.items.map(i=>({...i})).filter(i=>i.qty>0);
-      const name=clean(rv.name);if(!name)return er.textContent='Give your meal a name.';
-      if(!items.length)return er.textContent='Keep at least one ingredient.';
-      if(diet.strict()&&items.some(i=>i.diet))return er.textContent='Swap or remove the flagged ingredients first, or turn off strict mode in Settings.';
-      if(rv.community&&rv.communityId)cloud.useRecipe(rv.communityId);
-      if(!rv.community)await learnCorr(items,rv.removed||[]);
-      finish(name,items.map(i=>`${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'),items.map(({orig,...i})=>i),rv.url,rv.yield,rv.making,!rv.community,(rv.steps||[]).map(s=>cleanText(s,1000)))}
-    if(b.id==='go'){const name=clean(sh.q('#nm').value),text=cleanText(sh.q('#tx').value);er.textContent='';
-      if(!name)return sh.q('#nm').focus(),er.textContent='Give your meal a name.';
-      if(!text)return sh.q('#tx').focus(),er.textContent='Paste ingredients, or tap Find recipe online.';
-      busy(b,1,'Reading ingredients…');
-      const serves=Math.max(1,Math.round(+sh.q('#sr').value)||1),portions=Math.max(.25,+sh.q('#pp').value||1);
-      try{
-        const parsed=await parseIngredients(text);
-        if(diet.active()){
-          const fl=parsed.filter(i=>diet.check(i.display||i.name));
-          if(fl.length){
-            const nm=[...new Set(fl.map(i=>i.name))].join(', ');
-            if(diet.strict())throw new Error(`Doesn’t fit your diet: ${nm}. Remove or swap them, or turn off strict mode in Settings.`);
+async function addSheet(slot, pre, mid) {
+  firstUse('add', 650);
+  if (!KITCHEN) return basicAddSheet(slot);
+  const label = SLOTS.find(s => s[0] === slot)[1].toLowerCase(), saved = await db.recipes.toArray();
+  const FIND = 'Find recipe online';
+  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
+  const body = sh.q('.sb'), mainHTML = body.innerHTML; let rv, stash = {}; if (pre) setTimeout(() => sh.q('#find').click(), 0);
+  const flag = it => { it.diet = diet.check(it.display || it.name); return it };
+  const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'the Prepd community'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', i.unit, `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
+  sh.el.oninput = e => { if (rv && e.target.id === 'nm') rv.name = e.target.value };
+  sh.el.onchange = e => {
+    if (!rv) return; const t = e.target;
+    if (t.id === 'mk') rv.making = Math.max(.25, +t.value || 1);
+    if (t.id === 'yd') rv.yield = Math.max(1, Math.round(+t.value) || 1);
+    if (t.classList.contains('qi')) rv.items[+t.dataset.k].qty = Math.max(0, +t.value || 0);
+    if (t.classList.contains('ui')) rv.items[+t.dataset.k].unit = t.value;
+    if (t.classList.contains('ni')) { const it = rv.items[+t.dataset.k], had = !!it.diet; it.name = clean(t.value, 80) || it.name; t.value = it.name; it.suspect = false; it.diet = diet.check(it.name); t.classList.remove('warnb'); t.parentElement.querySelector('.sus')?.remove(); if (had || it.diet) draw() }
+  };
+  const finish = async (name, text, ingredients, sourceUrl, servings = 1, portions = 1, share = true, steps = []) => {
+    sourceUrl = safeUrl(sourceUrl); ingredients = ingredients.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => i); const id = await db.recipes.add({ name, text, ingredients, sourceUrl, servings, steps });
+    const on = share && await shareOn(); learn(ingredients, on); if (on) cloud.shareRecipe(name, ingredients, servings, sourceUrl, steps); sh.close(); plan(slot, id, portions)
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const er = sh.q('#er');
+    if (b.id === 'sur') return surprise(slot, b, sh);
+    if (b.dataset.r) { const pp = Math.max(.25, +sh.q('#pp')?.value || 1); sh.close(); plan(slot, +b.dataset.r, pp) }
+    if (b.dataset.del && await confirmDel(b)) { await delRecipe(+b.dataset.del); sh.q(`[data-row="${b.dataset.del}"]`).remove(); render() }
+    if (b.id === 'find') {
+      const name = clean(sh.q('#nm').value); er.textContent = '';
+      if (!name) return sh.q('#nm').focus(), er.textContent = 'Type the meal name first.';
+      const useId = !!mid && name === pre, site = () => findRecipe(name, t => busy(b, 1, t)).then(f => ({ f }), e => ({ e }));
+      try {
+        const web = useId ? mealById(mid).then(f => ({ f }), e => ({ e })) : site();
+        const c = useId ? null : await Promise.race([cloud.findCommunity(name).catch(() => null), sleep(1500).then(() => null)]);
+        if (c) { stash = { nm: name, tx: sh.q('#tx').value }; rv = { name, url: '', yield: c.yield, making: 1, items: c.items.map(flag), community: true, communityId: c.id, removed: [], steps: c.steps || [] }; draw() }
+        else {
+          let w = await web; if (w.e && useId) w = await site(); if (w.e) throw w.e; const f = w.f; busy(b, 1, 'Checking ingredients…');
+          const items = await parseIngredients(f.lines.join('\n'));
+          stash = { nm: name, tx: sh.q('#tx').value }; rv = { name, url: f.url, yield: f.yield, making: 1, removed: [], steps: f.steps || [], items: items.map(i => flag({ ...i, orig: { name: i.name, qty: i.qty, unit: i.unit } })) }; draw()
+        }
+      }
+      catch (x) { er.textContent = x.message + ' Paste the ingredients below instead.'; busy(b, 0, FIND) }
+    }
+    if (b.id === 'back') { body.innerHTML = mainHTML; sh.q('#nm').value = rv.name; sh.q('#tx').value = stash.tx || ''; rv = null }
+    if (b.dataset.alt) { const [k, nm] = [+b.dataset.alt.split('|')[0], b.dataset.alt.split('|').slice(1).join('|')], it = rv.items[k]; Object.assign(it, reprice(it, nm), { suspect: false, unknown: false, alts: [], diet: null }); draw(); return }
+    if (b.dataset.rm) { rv.removed.push(...rv.items.splice(+b.dataset.rm, 1)); draw() }
+    if (b.id === 'ok') {
+      const items = rv.items.map(i => ({ ...i })).filter(i => i.qty > 0);
+      const name = clean(rv.name); if (!name) return er.textContent = 'Give your meal a name.';
+      if (!items.length) return er.textContent = 'Keep at least one ingredient.';
+      if (diet.strict() && items.some(i => i.diet)) return er.textContent = 'Swap or remove the flagged ingredients first, or turn off strict mode in Settings.';
+      if (rv.community && rv.communityId) cloud.useRecipe(rv.communityId);
+      if (!rv.community) await learnCorr(items, rv.removed || []);
+      finish(name, items.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), items.map(({ orig, ...i }) => i), rv.url, rv.yield, rv.making, !rv.community, (rv.steps || []).map(s => cleanText(s, 1000)))
+    }
+    if (b.id === 'go') {
+      const name = clean(sh.q('#nm').value), text = cleanText(sh.q('#tx').value); er.textContent = '';
+      if (!name) return sh.q('#nm').focus(), er.textContent = 'Give your meal a name.';
+      if (!text) return sh.q('#tx').focus(), er.textContent = 'Paste ingredients, or tap Find recipe online.';
+      busy(b, 1, 'Reading ingredients…');
+      const serves = Math.max(1, Math.round(+sh.q('#sr').value) || 1), portions = Math.max(.25, +sh.q('#pp').value || 1);
+      try {
+        const parsed = await parseIngredients(text);
+        if (diet.active()) {
+          const fl = parsed.filter(i => diet.check(i.display || i.name));
+          if (fl.length) {
+            const nm = [...new Set(fl.map(i => i.name))].join(', ');
+            if (diet.strict()) throw new Error(`Doesn’t fit your diet: ${nm}. Remove or swap them, or turn off strict mode in Settings.`);
             toast(`Heads up: ${nm} doesn’t fit your diet`);
           }
         }
-        await finish(name,text,parsed,'',serves,portions,true,splitSteps(cleanText(sh.q('#stx')?.value||'')));
-      }catch(x){er.textContent=x.message;busy(b,0,'Add meal')}}};
-}
-async function checkinSheet(){
-  if(!KITCHEN)return;
-  const items=(await db.pantryItems.toArray()).sort((a,b)=>a.name.localeCompare(b.name));
-  if(!items.length)return toast('Your pantry is empty. Add a few items first.');
-  firstUse('checkin',650);
-  const by=new Map(items.map(i=>[i.id,i]));let pending=items.length,changed=0,fin=0;
-  const sh=sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i=>`<div class="row ck" data-id="${i.id}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
-  const finish=async()=>{if(fin)return;fin=1;await habits.markCheckin();sh.close();toast(changed?`Pantry updated, ${changed} change${changed>1?'s':''}`:'Check done');render();syncSoon()};
-  const slide=r=>{
-    r.style.pointerEvents='none';r.classList.add('gone');
-    setTimeout(()=>{
-      const h=r.offsetHeight;r.style.overflow='hidden';
-      const a=r.animate([{height:h+'px'},{height:'0px',marginBottom:'0px',paddingTop:'0px',paddingBottom:'0px',borderTopWidth:'0px',borderBottomWidth:'0px'}],{duration:reduce?0:200,easing:'cubic-bezier(.2,.9,.3,1)',fill:'forwards'});
-      a.onfinish=()=>{r.remove();if(!--pending)finish()};
-    },reduce?0:200);
-  };
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='ckdone')return finish();
-    const r=b.closest('.ck');if(!r||!b.dataset.s||r.dataset.busy)return;
-    r.dataset.busy=1;b.classList.add('on');
-    const id=+r.dataset.id,i=by.get(id),s=b.dataset.s;
-    if(s==='out'){await db.pantryItems.delete(id);changed++}
-    else if(s==='low'){const cap=Math.max(i.capacity||0,i.qty);await db.pantryItems.update(id,{capacity:cap,qty:Math.round(Math.min(i.qty,cap*.15)*100)/100});changed++}
-    slide(r);if(s!=='ok')render();
+        await finish(name, text, parsed, '', serves, portions, true, splitSteps(cleanText(sh.q('#stx')?.value || '')));
+      } catch (x) { er.textContent = x.message; busy(b, 0, 'Add meal') }
+    }
   };
 }
-function planPick(r,por){
-  const h=new Date().getHours();let slot=['breakfast','lunch','dinner'][h<11?0:h<16?1:2];
-  const sh=sheet(`<h3>Add to meal plan</h3><div class="note">${esc(r.name)}</div><input id="pd" type="date" value="${sel}"><div class="seg w" id="ps" style="margin-bottom:.6rem">${SLOTS.map(([k,l])=>`<button data-sl="${k}"${k===slot?' class="on"':''}>${l}</button>`).join('')}</div><div class="f" style="align-items:center;margin-bottom:.8rem"><span>My portions</span><input id="pp" type="number" min="0.25" step="0.25" value="${q1(por)}" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add to plan</button>`);
-  sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.sl){slot=b.dataset.sl;sh.el.querySelectorAll('#ps button').forEach(x=>x.classList.toggle('on',x===b));return}
-    if(b.id==='go'){const d=sh.q('#pd').value;if(!d)return sh.q('#er').textContent='Pick a date.';
-      sel=d;tab='plan';const pp=Math.max(.25,+sh.q('#pp').value||1);[...sheetStack].forEach(s=>s.close());plan(slot,r.id,pp)}};
+async function checkinSheet() {
+  if (!KITCHEN) return;
+  const items = (await db.pantryItems.toArray()).sort((a, b) => a.name.localeCompare(b.name));
+  if (!items.length) return toast('Your pantry is empty. Add a few items first.');
+  firstUse('checkin', 650);
+  const by = new Map(items.map(i => [i.id, i])); let pending = items.length, changed = 0, fin = 0;
+  const sh = sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i => `<div class="row ck" data-id="${i.id}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
+  const finish = async () => { if (fin) return; fin = 1; await habits.markCheckin(); sh.close(); toast(changed ? `Pantry updated, ${changed} change${changed > 1 ? 's' : ''}` : 'Check done'); render(); syncSoon() };
+  const slide = r => {
+    r.style.pointerEvents = 'none'; r.classList.add('gone');
+    setTimeout(() => {
+      const h = r.offsetHeight; r.style.overflow = 'hidden';
+      const a = r.animate([{ height: h + 'px' }, { height: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }], { duration: reduce ? 0 : 200, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'forwards' });
+      a.onfinish = () => { r.remove(); if (!--pending) finish() };
+    }, reduce ? 0 : 200);
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'ckdone') return finish();
+    const r = b.closest('.ck'); if (!r || !b.dataset.s || r.dataset.busy) return;
+    r.dataset.busy = 1; b.classList.add('on');
+    const id = +r.dataset.id, i = by.get(id), s = b.dataset.s;
+    if (s === 'out') { await db.pantryItems.delete(id); changed++ }
+    else if (s === 'low') { const cap = Math.max(i.capacity || 0, i.qty); await db.pantryItems.update(id, { capacity: cap, qty: Math.round(Math.min(i.qty, cap * .15) * 100) / 100 }); changed++ }
+    slide(r); if (s !== 'ok') render();
+  };
 }
-async function recipesSheet(){
-  const st=r=>r.steps?.length?r.steps:(r.instructions||[]);
-  const rs=(await db.recipes.toArray()).filter(r=>(r.ingredients||[]).length||st(r).length).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-  const row=r=>`<button class="row" data-rv="${r.id}"><div class="t"><b>${esc(r.name)}</b><div class="s">${(r.ingredients||[]).length} ingredients · ${st(r).length} steps</div></div><span style="color:var(--mute)">›</span></button>`;
-  const sh=sheet(`<h3>Recipes</h3>${rs.length?`<input id="rq" placeholder="Search recipes" autocomplete="off" maxlength="80"><div id="rl">${rs.map(row).join('')}</div>`:empty('list','No recipes yet','Meals with ingredients or steps show up here.')}`);
-  sh.el.oninput=e=>{if(e.target.id!=='rq')return;const q=lk(e.target.value);sh.q('#rl').innerHTML=rs.filter(r=>lk(r.name).includes(q)).map(row).join('')};
-  sh.el.onclick=e=>{const b=e.target.closest('[data-rv]');if(!b)return;const r=rs.find(x=>x.id===+b.dataset.rv);if(r)stepsSheet(r,st(r))};
+function planPick(r, por) {
+  const h = new Date().getHours(); let slot = ['breakfast', 'lunch', 'dinner'][h < 11 ? 0 : h < 16 ? 1 : 2];
+  const sh = sheet(`<h3>Add to meal plan</h3><div class="note">${esc(r.name)}</div><input id="pd" type="date" value="${sel}"><div class="seg w" id="ps" style="margin-bottom:.6rem">${SLOTS.map(([k, l]) => `<button data-sl="${k}"${k === slot ? ' class="on"' : ''}>${l}</button>`).join('')}</div><div class="f" style="align-items:center;margin-bottom:.8rem"><span>My portions</span><input id="pp" type="number" min="0.25" step="0.25" value="${q1(por)}" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add to plan</button>`, () => preppy.hold(0)); preppy.hold(1);
+  sh.el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sl) { slot = b.dataset.sl; sh.el.querySelectorAll('#ps button').forEach(x => x.classList.toggle('on', x === b)); return }
+    if (b.id === 'go') {
+      const d = sh.q('#pd').value; if (!d) return sh.q('#er').textContent = 'Pick a date.';
+      sel = d; tab = 'plan'; const pp = Math.max(.25, +sh.q('#pp').value || 1);[...sheetStack].forEach(s => s.close()); plan(slot, r.id, pp)
+    }
+  };
 }
-async function stepsSheet(r,steps,p){
+async function recipesSheet() {
+  const st = r => r.steps?.length ? r.steps : (r.instructions || []);
+  const rs = (await db.recipes.toArray()).filter(r => (r.ingredients || []).length || st(r).length).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const row = r => `<button class="row" data-rv="${r.id}"><div class="t"><b>${esc(r.name)}</b><div class="s">${(r.ingredients || []).length} ingredients · ${st(r).length} steps</div></div><span style="color:var(--mute)">›</span></button>`;
+  const sh = sheet(`<h3>Recipes</h3>${rs.length ? `<input id="rq" placeholder="Search recipes" autocomplete="off" maxlength="80"><div id="rl">${rs.map(row).join('')}</div>` : empty('list', 'No recipes yet', 'Meals with ingredients or steps show up here.')}`);
+  sh.el.oninput = e => { if (e.target.id !== 'rq') return; const q = lk(e.target.value); sh.q('#rl').innerHTML = rs.filter(r => lk(r.name).includes(q)).map(row).join('') };
+  sh.el.onclick = e => { const b = e.target.closest('[data-rv]'); if (!b) return; const r = rs.find(x => x.id === +b.dataset.rv); if (r) stepsSheet(r, st(r)) };
+}
+async function stepsSheet(r, steps, p) {
   await loadEngine();
-  firstUse('steps',650);
-  const key=(i,k)=>`${r.id}:${i}:${k}`,sv0=r.servings||1,ings=r.ingredients||[],srcU=r.sourceUrl||r.source_url;
-  let mk=p?(p.portions??(p.scale||1)*sv0):sv0;
-  const secs=steps.reduce((a,t)=>a+detectTimers(t).reduce((x,d)=>x+d.seconds,0)+120,0),mins=steps.length?Math.max(5,Math.round(secs/300)*5):0,kc=ings.length?Math.round(kcal(r)/sv0):0;
-  const igs=()=>ings.map(i=>`<div class="ig"><span>${esc(i.name)}</span><b>${q1(i.qty*mk/sv0)} ${i.unit}</b></div>`).join('');
-  const txt=()=>`${r.name}\nScaled for ${q1(mk)} portion${mk===1?'':'s'}\n${ings.length?'\nIngredients\n'+ings.map(i=>`- ${q1(i.qty*mk/sv0)} ${i.unit} ${i.name}`).join('\n')+'\n':''}${steps.length?'\nSteps\n'+steps.map((t,i)=>`${i+1}. ${t}`).join('\n')+'\n':''}${safeUrl(srcU)?'\nSource: '+safeUrl(srcU)+'\n':''}\nShared from Prepd`;
-  const sh=sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins?`<div><b>~${mins} min</b><span>Time</span></div>`:''}<div><b>${sv0}</b><span>Serves</span></div>${kc?`<div><b>${kc}</b><span>kcal each</span></div>`:''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length?`<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>`:''}${steps.length?`<h4>Steps</h4>${steps.map((t,i)=>`<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i+1} done"></button><div class="t"><div class="sn">Step ${i+1}</div><p>${esc(t)}</p>${detectTimers(t).map((d,k)=>`<button class="tm" data-tk="${key(i,k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock',14,'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}`:''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button>`);
-  const upd=()=>{if(!document.body.contains(sh.el)){off();return}
-    sh.el.querySelectorAll('.tm').forEach(b=>{const t=timers.find(b.dataset.tk);b.classList.toggle('run',!!t);
-      b.innerHTML=ic('clock',14,'bi')+esc(t?`${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}`:b.dataset.lab)})};
-  const off=timers.onTick(upd);upd();
-  sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.id==='cl')return sh.close();
-    if(b.id==='rpl')return planPick(r,mk);
-    if(b.id==='rsh'){const t=txt();if(navigator.share)navigator.share({title:r.name,text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Recipe copied'),()=>toast('Couldn’t copy'));return}
-    if(b.dataset.sc){mk=Math.max(.5,mk+(+b.dataset.sc)*.5);sh.q('#mk').textContent=q1(mk);const g=sh.q('#ig');if(g)g.innerHTML=igs();return}
-    if(b.dataset.done!==undefined){const on=b.closest('.step').classList.toggle('done');b.classList.toggle('on',on);b.textContent=on?'✓':''}
-    if(b.dataset.tk){
-      if(timers.find(b.dataset.tk))timers.stop(b.dataset.tk);
-      else{timers.start(b.dataset.tk,`${r.name} · ${b.dataset.lab.split(' · ')[0]}`,+b.dataset.secs);toast('Timer started');
-        askNotif()}}};
+  firstUse('steps', 650);
+  const key = (i, k) => `${r.id}:${i}:${k}`, sv0 = r.servings || 1, ings = r.ingredients || [], srcU = r.sourceUrl || r.source_url;
+  let mk = p ? (p.portions ?? (p.scale || 1) * sv0) : sv0;
+  const secs = steps.reduce((a, t) => a + detectTimers(t).reduce((x, d) => x + d.seconds, 0) + 120, 0), mins = steps.length ? Math.max(5, Math.round(secs / 300) * 5) : 0, kc = ings.length ? Math.round(kcal(r) / sv0) : 0;
+  const igs = () => ings.map(i => `<div class="ig"><span>${esc(i.name)}</span><b>${q1(i.qty * mk / sv0)} ${i.unit}</b></div>`).join('');
+  const txt = () => `${r.name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map(i => `- ${q1(i.qty * mk / sv0)} ${i.unit} ${i.name}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
+  const sh = sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>` : ''}${steps.length ? `<h4>Steps</h4>${steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(t).map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`, () => pb.close()); const pb = preppy.attach(sh, { id: r.id, name: r.name, steps, ings, sv0, mk: () => mk });
+  const upd = () => {
+    if (!document.body.contains(sh.el)) { off(); return }
+    sh.el.querySelectorAll('.tm').forEach(b => {
+      const t = timers.find(b.dataset.tk); b.classList.toggle('run', !!t);
+      b.innerHTML = ic('clock', 14, 'bi') + esc(t ? `${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}` : b.dataset.lab)
+    })
+  };
+  const off = timers.onTick(upd); upd();
+  sh.el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'cl') return sh.close();
+    if (b.id === 'rpl') return planPick(r, mk);
+    if (b.id === 'rsh') { const t = txt(); if (navigator.share) navigator.share({ title: r.name, text: t }).catch(() => { }); else navigator.clipboard?.writeText(t).then(() => toast('Recipe copied'), () => toast('Couldn’t copy')); return }
+    if (b.dataset.sc) { mk = Math.max(.5, mk + (+b.dataset.sc) * .5); sh.q('#mk').textContent = q1(mk); const g = sh.q('#ig'); if (g) g.innerHTML = igs(); return }
+    if (b.dataset.done !== undefined) { const on = b.closest('.step').classList.toggle('done'); b.classList.toggle('on', on); b.textContent = on ? '✓' : '' }
+    if (b.dataset.tk) {
+      if (timers.find(b.dataset.tk)) timers.stop(b.dataset.tk);
+      else {
+        timers.start(b.dataset.tk, `${r.name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started');
+        askNotif()
+      }
+    }
+  };
 }
-function drawTimers(){
-  const tb=$('#tb'),list=timers.all(),have=new Map([...tb.children].map(c=>[c.dataset.id,c]));
-  for(const [id,c] of have)if(!list.some(t=>t.id===id))c.remove();
-  for(const t of list){
-    let c=have.get(t.id);
-    if(!c){c=document.createElement('div');c.className='tchip';c.dataset.id=t.id;
-      c.innerHTML=ic('clock',14)+'<span class="tl"></span><button aria-label="Stop timer">✕</button>';c.querySelector('button').dataset.stop=t.id;tb.append(c)}
-    const sp=c.querySelector('.tl'),txt=`${t.label} · ${fmtTime(timers.left(t))}`;
-    if(sp.textContent!==txt)sp.textContent=txt;
+function drawTimers() {
+  const tb = $('#tb'), list = timers.all(), have = new Map([...tb.children].map(c => [c.dataset.id, c]));
+  for (const [id, c] of have) if (!list.some(t => t.id === id)) c.remove();
+  for (const t of list) {
+    let c = have.get(t.id);
+    if (!c) {
+      c = document.createElement('div'); c.className = 'tchip'; c.dataset.id = t.id;
+      c.innerHTML = ic('clock', 14) + '<span class="tl"></span><button aria-label="Stop timer">✕</button>'; c.querySelector('button').dataset.stop = t.id; tb.append(c)
+    }
+    const sp = c.querySelector('.tl'), txt = `${t.label} · ${fmtTime(timers.left(t))}`;
+    if (sp.textContent !== txt) sp.textContent = txt;
   }
 }
-$('#tb').onclick=e=>{const id=e.target.closest('button')?.dataset.stop;if(id)timers.stop(id)};
+$('#tb').onclick = e => { const id = e.target.closest('button')?.dataset.stop; if (id) timers.stop(id) };
 timers.onTick(drawTimers);
-addEventListener('prepd-timer-done',async e=>{
-  const t=e.detail;toast(`${t.label} is done`);drawTimers();
-  if(notifState()==='granted'){try{const reg=await navigator.serviceWorker?.ready,o={body:t.label,tag:'timer-'+t.id,icon:'icon-192.png',vibrate:[300,150,300]};
-    reg?reg.showNotification('Timer done',o):new Notification('Timer done',o)}catch{}}
+addEventListener('prepd-timer-done', async e => {
+  const t = e.detail; toast(`${t.label} is done`); drawTimers();
+  if (notifState() === 'granted') {
+    try {
+      const reg = await navigator.serviceWorker?.ready, o = { body: t.label, tag: 'timer-' + t.id, icon: 'icon-192.png', vibrate: [300, 150, 300] };
+      reg ? reg.showNotification('Timer done', o) : new Notification('Timer done', o)
+    } catch { }
+  }
 });
-async function mealSheet(id){
-  if(!KITCHEN)return basicMealSheet(id);
-  const p=await db.mealPlans.get(id),r=await db.recipes.get(p.recipeId);
-  const steps0=r.steps?.length?r.steps:(r.instructions||[]),srv=r.servings||1,por=p.portions??(p.scale||1)*srv,srcU=safeUrl(r.sourceUrl||r.source_url);
-  const src=srcU?`<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(r.source_title||hostOf(srcU))}</a></div>`:'';
-  const view=`<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length?`<div><b>${Math.round(kcal(r)/srv)}</b><span>kcal each</span></div>`:''}</div>${src}${steps0.length||r.ingredients.length?'<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>':''}<div class="f">${p.logged?'':'<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
-  const edit=`<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}" maxlength="80"><h4>Ingredients</h4><textarea id="tx" maxlength="5000">${esc(r.text||'')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" style="margin:0"></div><h4>Steps</h4><textarea id="stx" maxlength="5000" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
-  const sh=sheet(view),body=sh.q('.sb');
-  sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.id==='cook')stepsSheet(r,steps0,p);
-    if(b.id==='ed')body.innerHTML=edit;
-    if(b.id==='bk')body.innerHTML=view;
-    if(b.id==='rm'){await db.mealPlans.delete(id);sh.close();render();syncSoon()}
-    if(b.id==='dm'&&await confirmDel(b)){await delRecipe(r.id);sh.close();toast('Meal deleted');render();syncSoon()}
-    if(b.id==='eat'){const {missing}=await deductIngredientsFromPantry(r.id,planScale(p,r));await db.mealPlans.update(id,{logged:1});burst(b);sh.close();toast(missing.length?`Logged. Pantry was short on ${missing[0].name}`:'Logged. Pantry updated');render();syncSoon()}
-    if(b.id==='sv'){const name=clean(sh.q('#nm').value),text=cleanText(sh.q('#tx').value),er=sh.q('#er');
-      if(!name||(!text&&r.ingredients.length))return er.textContent='Name and ingredients can’t be empty.';
-      busy(b,1,'Saving…');
-      const serves=Math.max(1,Math.round(+sh.q('#sr').value)||1),portions=Math.max(.25,+sh.q('#pp').value||1);
-      try{const ch={name,servings:serves,steps:splitSteps(cleanText(sh.q('#stx').value))};if(text&&text!==r.text){ch.text=text;ch.ingredients=await parseIngredients(text)}
-        await db.recipes.update(r.id,ch);await db.mealPlans.update(id,{portions});sh.close();toast('Saved');render();syncSoon()}
-      catch(x){er.textContent=x.message;busy(b,0,'Save changes')}}};
-}
-let soonOnly=false;
-async function renderPantry(){
-  const all=await db.pantryItems.toArray(),sc=await sv.counts();
-  const it=all.sort((a,b)=>(left(a)??9e3)-(left(b)??9e3)),soon=it.filter(i=>status(i)!=='ok');
-  if(!soon.length)soonOnly=false;
-  const list=soonOnly?soon:it;
-  head('Pantry',it.length?`${it.length} item${it.length>1?'s':''}`+(sc.used+sc.tossed?` · ${sc.used} used · ${sc.tossed} tossed`:''):'');
-  const last=habits.daysSinceCheckin(),due=habits.checkinDue(it.length);
-  const row=i=>{
-    const p=i.capacity?Math.min(1,i.qty/i.capacity):1,st=status(i),l=left(i);
-    const bd=st==='expired'?'<span class="use x">Expired</span>':st==='soon'?`<span class="use">${l===0?'Use today':l===1?'Use tomorrow':'Use in '+l+' days'}</span>`:i.loc==='freezer'?'<span class="use f">Frozen</span>':'';
-    const inner=`${badge(i.name)}<div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty,i.capacity)} · ${amt(i)}${i.loc&&i.loc!=='pantry'?' · '+LOCL[i.loc].toLowerCase():''}</span><div class="bt"><div class="bf ${p<.2?'low':''}" style="width:${p*100}%"></div></div>`;
-    if(st==='ok')return `<button class="row" data-i="${i.id}">${inner}</div></button>`;
-    return `<div class="row sx" data-i="${i.id}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${i.id}">Used</button>${i.loc==='freezer'?'':`<button data-q="freeze" data-id="${i.id}">Freeze</button>`}<button data-q="tossed" data-id="${i.id}">Tossed</button></div></div></div>`;
-  };
-  m.innerHTML=(due?`<div class="nudge"><span class="nem">${ic('basket',22)}</span><div class="t"><b>Pantry check</b><div class="s">${last===null?'Not done yet':`Last checked ${last} day${last===1?'':'s'} ago`}.</div></div><button id="ck">Start</button></div>`:'')
-   +(soon.length?`<div class="nudge"><span class="nem">${ic('clock',22)}</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0,3).map(i=>esc(i.name)).join(', ')}${soon.length>3?'…':''}</div></div><button id="uc">Cook</button></div>`:'')
-   +`<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">Scan receipt</button><button class="cp" id="blk">Bulk add</button>${soon.length?`<button class="cp${soonOnly?' on':''}" id="sof">Use soon (${soon.length})</button>`:''}</div>`
-   +(list.length?list.map(row).join(''):empty('basket','Pantry is empty','Add items, scan a receipt, or check things off your grocery list.'))
-   +'<button class="fab" data-new aria-label="Add item">+</button>';
-  m.onclick=async e=>{
-    const b=e.target.closest('button');
-    if(b){const d=b.dataset;
-      if(d.q){await sv.act(+d.id,d.q);if(d.q==='freeze')toast('Frozen. Lasts about 3 months');else{burst(b);toast(d.q==='used'?'Nothing wasted':'Tossed')}render();syncSoon();return}
-      if(b.id==='ck')return checkinSheet();
-      if(b.id==='uc')return useSheet();
-      if(b.id==='rcp')return bulkSheet(true);
-      if(b.id==='blk')return bulkSheet();
-      if(b.id==='sof'){soonOnly=!soonOnly;return render()}
-      if('new'in d)return itemSheet();
-      if(d.i)return itemSheet(await db.pantryItems.get(+d.i));
-      return}
-    const r=e.target.closest('[data-i]');if(r)itemSheet(await db.pantryItems.get(+r.dataset.i));
-  };
-}
-async function useSheet(){
-  firstUse('soon',650);
-  const sh=sheet('<h3>Use these soon</h3>'+empty('clock','Finding ideas…'));
-  const {soon,list}=await sv.recommend(),hr=new Date().getHours(),slot=hr<11?'breakfast':hr<16?'lunch':'dinner',body=sh.q('.sb');
-  const draw=(ideas=[])=>{body.innerHTML=`<h3>Use these soon</h3>`+(soon.length?`<div style="margin-bottom:.6rem">${soon.map(i=>{const l=left(i);return `<span class="chip">${esc(i.name)} · ${l<0?'expired':l===0?'today':l+'d'}</span>`}).join('')}</div>`
-    +(list.length?list.map(r=>`<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins?` · about ${r.mins} min`:''} · you have ${r.cover}%${r.miss.length?`<br>Missing: ${r.miss.slice(0,3).map(esc).join(', ')}${r.miss.length>3?'…':''}`:''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join(''):'<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
-    +(ideas.length?`<h4>More ideas</h4><div class="chips">${ideas.map(x=>`<button class="cp" data-idea="${esc(x.name)}" data-mid="${esc(x.id||'')}">${esc(x.name)}</button>`).join('')}</div>`:'')
-    :empty('check','Nothing is expiring soon','Everything is fresh.'))};
-  draw();
-  if(soon.length)sv.ideas(soon.map(i=>i.name)).then(x=>{if(document.body.contains(sh.el))draw(x)});
-  sh.el.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.plan){sh.close();sel=today();plan(slot,+b.dataset.plan,1)}
-    if(b.dataset.idea){sh.close();sel=today();addSheet(slot,b.dataset.idea,b.dataset.mid)}};
-}
-function bulkSheet(scan){
-  firstUse('receipt',650);
-  const SC='Scan receipt photo';
-  const sh=sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" maxlength="8000" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
-  const body=sh.q('.sb'),main=body.innerHTML;let rows=[];
-  const draw=()=>{body.innerHTML=`<h3>Check items</h3><div class="note">${rows.length} item${rows.length===1?'':'s'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r,k)=>`<div class="row rvr"><div class="t"><input class="ni${r.warn?' warnb':''}" data-k="${k}" value="${esc(r.name)}" maxlength="80" aria-label="Name">${r.warn?`<div class="sus">${r.unread?'Couldn’t read this line. Check the photo and type the name.':'Not sure about this one. Check it or remove it.'}</div>`:''}${r.snap&&(r.warn||r.show)?`<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show?'Hide receipt line':'Show receipt line'}</button>`:''}${r.show&&r.img?`<img class="snip" src="${r.img}" alt="Receipt line">`:''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('',r.unit,`class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===r.loc?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>`};
-  const load=async(entries,strict)=>{
-    const items=await sv.readEntries(entries,strict);if(!items.length)throw new Error(strict?'No food items found on that receipt.':'No items found.');
-    rows=items.map(i=>{const s=stamp(i.name);return {name:i.name,qty:i.qty,unit:i.unit,warn:!!(i.suspect||i.unknown||i.low||i.unread),unread:!!i.unread,snap:i.src?.snap,est:s.expiry,loc0:s.loc,...s}});draw();
-    if(items.skipped)toast(`Skipped ${items.skipped} non-food line${items.skipped>1?'s':''}`);
-  };
-  sh.el.onchange=async e=>{
-    const t=e.target,k=+t.dataset.k;
-    if(t.id==='rf'){
-      const f=t.files[0];if(!f)return;const b=sh.q('#sc'),er=sh.q('#er');er.textContent='';busy(b,1,'Reading…');
-      try{await load((await sv.scan(f,x=>busy(b,1,x))).entries,true);return}
-      catch(x){busy(b,0,SC);er.textContent=x.message==='No food items found on that receipt.'?x.message+' Paste the items below instead.':'Couldn’t read that photo. Paste the items below instead.'}
-      t.value='';return}
-    const r=rows[k];if(!r)return;
-    if(t.classList.contains('ni')){r.name=clean(t.value)||r.name;Object.assign(r,stamp(r.name));r.est=r.expiry;r.loc0=r.loc;r.warn=false;draw()}
-    else if(t.classList.contains('qi'))r.qty=Math.max(0,+t.value||0);
-    else if(t.classList.contains('ui'))r.unit=t.value;
-    else if(t.classList.contains('li')){r.loc=t.value;r.expiry=stamp(r.name,{loc:t.value}).expiry;r.est=r.expiry;draw()}
-    else if(t.classList.contains('ei'))r.expiry=t.value||r.expiry;
-  };
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;const er=sh.q('#er');
-    if(b.id==='sc')return sh.q('#rf').click();
-    if(b.id==='rd'){const ls=sv.receiptLines(cleanText(sh.q('#bx').value,8000));if(!ls.length)return er.textContent='Paste at least one item.';
-      busy(b,1,'Reading…');try{await load(ls.map(line=>({line})))}catch(x){er.textContent=x.message;busy(b,0,'Read items')}return}
-    if(b.dataset.sn){const r=rows[+b.dataset.sn];r.show=!r.show;if(r.show&&r.img===undefined){try{r.img=r.snap()}catch{r.img=null}}if(r.show&&!r.img){r.show=false;r.snap=null}draw();return}
-    if(b.dataset.rm){rows.splice(+b.dataset.rm,1);draw();return}
-    if(b.id==='back'){body.innerHTML=main;rows=[];return}
-    if(b.id==='ok'){
-      const it=rows.filter(r=>r.qty>0&&clean(r.name)&&UNITS.includes(r.unit));
-      if(!it.length)return er.textContent='Keep at least one item with an amount.';
-      busy(b,1,'Adding…');
-      for(const r of it){
-        if(r.expiry!==r.est&&r.loc!=='freezer')learnShelf(r.name,{days:diffD(r.expiry,today()),w:.5}).catch(()=>{});
-        if(r.loc!==r.loc0&&r.loc!=='freezer')learnShelf(r.name,{loc:r.loc}).catch(()=>{});
+async function mealSheet(id) {
+  if (!KITCHEN) return basicMealSheet(id);
+  const p = await db.mealPlans.get(id), r = await db.recipes.get(p.recipeId);
+  const steps0 = r.steps?.length ? r.steps : (r.instructions || []), srv = r.servings || 1, por = p.portions ?? (p.scale || 1) * srv, srcU = safeUrl(r.sourceUrl || r.source_url);
+  const src = srcU ? `<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(r.source_title || hostOf(srcU))}</a></div>` : '';
+  const view = `<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length ? `<div><b>${Math.round(kcal(r) / srv)}</b><span>kcal each</span></div>` : ''}</div>${src}${steps0.length || r.ingredients.length ? '<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>' : ''}<div class="f">${p.logged ? '' : '<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
+  const edit = `<h3>Edit meal</h3><input id="nm" value="${esc(r.name)}" maxlength="80"><h4>Ingredients</h4><textarea id="tx" maxlength="5000">${esc(r.text || '')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" style="margin:0"></div><h4>Steps</h4><textarea id="stx" maxlength="5000" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
+  const sh = sheet(view), body = sh.q('.sb');
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'cook') stepsSheet(r, steps0, p);
+    if (b.id === 'ed') body.innerHTML = edit;
+    if (b.id === 'bk') body.innerHTML = view;
+    if (b.id === 'rm') { await db.mealPlans.delete(id); sh.close(); render(); syncSoon() }
+    if (b.id === 'dm' && await confirmDel(b)) { await delRecipe(r.id); sh.close(); toast('Meal deleted'); render(); syncSoon() }
+    if (b.id === 'eat') { const { missing } = await deductIngredientsFromPantry(r.id, planScale(p, r)); await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast(missing.length ? `Logged. Pantry was short on ${missing[0].name}` : 'Logged. Pantry updated'); render(); syncSoon() }
+    if (b.id === 'sv') {
+      const name = clean(sh.q('#nm').value), text = cleanText(sh.q('#tx').value), er = sh.q('#er');
+      if (!name || (!text && r.ingredients.length)) return er.textContent = 'Name and ingredients can’t be empty.';
+      busy(b, 1, 'Saving…');
+      const serves = Math.max(1, Math.round(+sh.q('#sr').value) || 1), portions = Math.max(.25, +sh.q('#pp').value || 1);
+      try {
+        const ch = { name, servings: serves, steps: splitSteps(cleanText(sh.q('#stx').value)) }; if (text && text !== r.text) { ch.text = text; ch.ingredients = await parseIngredients(text) }
+        await db.recipes.update(r.id, ch); await db.mealPlans.update(id, { portions }); sh.close(); toast('Saved'); render(); syncSoon()
       }
-      await stockInMany(it.map(r=>({name:clean(r.name),qty:r.qty,unit:r.unit,o:{loc:r.loc,expiry:r.expiry,bought:today()}})));
-      habits.record('grocery').catch(()=>{});sh.close();burst(b);toast(`${it.length} item${it.length>1?'s':''} added`);render();syncSoon();
+      catch (x) { er.textContent = x.message; busy(b, 0, 'Save changes') }
     }
   };
-  if(scan)sh.q('#rf').click();
 }
-function itemSheet(it){
-  const quick=it?`<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">Used</button>${it.loc==='freezer'?'':'<button data-q="freeze">Freeze</button>'}<button data-q="tossed">Tossed</button></div>`:'';
-  const sh=sheet(`<h3>${it?'Edit item':'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it?esc(it.name):''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it?q1(it.qty):''}">${unitSel('u',it?it.unit:'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l=>`<option value="${l}"${l===(it?.loc||'pantry')?' selected':''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${it?.expiry||''}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry?'':'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it?'Save':'Add item'}</button>${it?'<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>':''}`);
-  let t,touched=!!it,estEx=it?.expiry||'',loc0=it?.loc||'pantry';
-  const fill=()=>{const n=clean(sh.q('#nm').value);if(!n)return;const s=stamp(n,{});sh.q('#lc').value=s.loc;sh.q('#ex').value=s.expiry;estEx=s.expiry;loc0=s.loc;sh.q('#eh').textContent='Estimated expiry. Change it if you like.'};
-  sh.el.oninput=e=>{if(e.target.id!=='nm'||touched)return;clearTimeout(t);t=setTimeout(fill,150)};
-  sh.el.onchange=e=>{
-    if(e.target.id==='lc'){touched=true;const n=clean(sh.q('#nm').value);if(n){estEx=stamp(n,{loc:e.target.value}).expiry;sh.q('#ex').value=estEx}}
-    if(e.target.id==='ex')touched=true;
+let soonOnly = false;
+async function renderPantry() {
+  const all = await db.pantryItems.toArray(), sc = await sv.counts();
+  const it = all.sort((a, b) => (left(a) ?? 9e3) - (left(b) ?? 9e3)), soon = it.filter(i => status(i) !== 'ok');
+  if (!soon.length) soonOnly = false;
+  const list = soonOnly ? soon : it;
+  head('Pantry', it.length ? `${it.length} item${it.length > 1 ? 's' : ''}` + (sc.used + sc.tossed ? ` · ${sc.used} used · ${sc.tossed} tossed` : '') : '');
+  const last = habits.daysSinceCheckin(), due = habits.checkinDue(it.length);
+  const row = i => {
+    const p = i.capacity ? Math.min(1, i.qty / i.capacity) : 1, st = status(i), l = left(i);
+    const bd = st === 'expired' ? '<span class="use x">Expired</span>' : st === 'soon' ? `<span class="use">${l === 0 ? 'Use today' : l === 1 ? 'Use tomorrow' : 'Use in ' + l + ' days'}</span>` : i.loc === 'freezer' ? '<span class="use f">Frozen</span>' : '';
+    const inner = `${badge(i.name)}<div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty, i.capacity)} · ${amt(i)}${i.loc && i.loc !== 'pantry' ? ' · ' + LOCL[i.loc].toLowerCase() : ''}</span><div class="bt"><div class="bf ${p < .2 ? 'low' : ''}" style="width:${p * 100}%"></div></div>`;
+    if (st === 'ok') return `<button class="row" data-i="${i.id}">${inner}</div></button>`;
+    return `<div class="row sx" data-i="${i.id}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${i.id}">Used</button>${i.loc === 'freezer' ? '' : `<button data-q="freeze" data-id="${i.id}">Freeze</button>`}<button data-q="tossed" data-id="${i.id}">Tossed</button></div></div></div>`;
   };
-  sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.q){await sv.act(it.id,b.dataset.q);sh.close();render();syncSoon();return}
-    if(b.id==='rm'){await db.pantryItems.delete(it.id);sh.close();render();syncSoon()}
-    if(b.id==='sv'){const name=clean(sh.q('#nm').value),qty=+sh.q('#q').value,unit=sh.q('#u').value,loc=sh.q('#lc').value,ex=sh.q('#ex').value;
-      if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name, an amount, and unit g, ml, pcs, tsp, tbsp or cup.';
-      let capacity=qty;
-      if(it){let cap=it.capacity||0;if(it.unit!==unit&&cap)cap=convertAmount(cap,it.unit,unit,name);capacity=Math.max(cap,qty)}
-      const s=stamp(name,{loc,expiry:ex||undefined,bought:it?.bought});
-      if(ex&&ex!==estEx&&loc!=='freezer')learnShelf(name,{days:diffD(ex,s.bought),w:.5}).catch(()=>{});
-      if(loc!==loc0&&loc!=='freezer')learnShelf(name,{loc}).catch(()=>{});
-      it?await db.pantryItems.update(it.id,{name,qty,unit,capacity,...s}):await db.pantryItems.add({name,qty,unit,capacity,...s});
-      sh.close();render();syncSoon()}};
+  m.innerHTML = (due ? `<div class="nudge"><span class="nem">${ic('basket', 22)}</span><div class="t"><b>Pantry check</b><div class="s">${last === null ? 'Not done yet' : `Last checked ${last} day${last === 1 ? '' : 's'} ago`}.</div></div><button id="ck">Start</button></div>` : '')
+    + (soon.length ? `<div class="nudge"><span class="nem">${ic('clock', 22)}</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0, 3).map(i => esc(i.name)).join(', ')}${soon.length > 3 ? '…' : ''}</div></div><button id="uc">Cook</button></div>` : '')
+    + `<div class="chips" style="margin-bottom:.8rem"><button class="cp" id="rcp">Scan receipt</button><button class="cp" id="blk">Bulk add</button>${soon.length ? `<button class="cp${soonOnly ? ' on' : ''}" id="sof">Use soon (${soon.length})</button>` : ''}</div>`
+    + (list.length ? list.map(row).join('') : empty('basket', 'Pantry is empty', 'Add items, scan a receipt, or check things off your grocery list.'))
+    + '<button class="fab" data-new aria-label="Add item">+</button>';
+  m.onclick = async e => {
+    const b = e.target.closest('button');
+    if (b) {
+      const d = b.dataset;
+      if (d.q) { await sv.act(+d.id, d.q); if (d.q === 'freeze') toast('Frozen. Lasts about 3 months'); else { burst(b); toast(d.q === 'used' ? 'Nothing wasted' : 'Tossed') } render(); syncSoon(); return }
+      if (b.id === 'ck') return checkinSheet();
+      if (b.id === 'uc') return useSheet();
+      if (b.id === 'rcp') return bulkSheet(true);
+      if (b.id === 'blk') return bulkSheet();
+      if (b.id === 'sof') { soonOnly = !soonOnly; return render() }
+      if ('new' in d) return itemSheet();
+      if (d.i) return itemSheet(await db.pantryItems.get(+d.i));
+      return
+    }
+    const r = e.target.closest('[data-i]'); if (r) itemSheet(await db.pantryItems.get(+r.dataset.i));
+  };
 }
-const amt=i=>['g','ml','pcs'].includes(i.unit)?sizeText(i.qty,i.unit):`${q1(i.qty)} ${i.unit}`;
-const saveSet=(key,value)=>db.appSettings.put({key,value});
-async function loadPrefs(){await Promise.all([loadProfiles(),loadCorrections(),habits.loadHabits(),loadOverrides(),loadLists(),loadShelf(),loadHelp(),loadGH()]);const [p,s,f,dt,dv]=await Promise.all([db.appSettings.get('packs'),db.appSettings.get('staples'),db.appSettings.get('features'),db.appSettings.get('detail'),db.appSettings.get('diet')]);setPrefs({packs:p?.value||{},staples:s?.value||[]});setDetail(dt?.value);diet.setDiet(dv?.value);KITCHEN=f?.value?.kitchen!==false}
-function packSheet(name){
-  const p=name?pkgFor({name,unit:'g'}):null;
-  const big=p&&p.size>=1000&&p.size%1000===0&&(p.unit==='g'||p.unit==='ml');
-  const pv=!p?{size:'',unit:'g'}:big?{size:p.size/1000,unit:p.unit==='g'?'kg':'l'}:{size:p.size,unit:p.unit};
-  const names=['bag','pack','packet','bottle','jar','carton','tub','can','box','bunch','tray','block'];if(p&&!names.includes(p.n))names.unshift(p.n);
-  const sh=sheet(`<h3>${name?esc(name):'Pack size'}</h3>${name?'':'<input id="pn" placeholder="Item name" maxlength="80">'}<div class="f"><select id="pl" aria-label="Pack type">${names.map(n=>`<option value="${esc(n)}"${n===(p?.n||'pack')?' selected':''}>${esc(n)}</option>`).join('')}</select></div><div class="f"><input id="ps" type="number" inputmode="decimal" placeholder="Size" value="${pv.size}">${unitSel('pu',pv.unit,'',['g','kg','ml','l','pcs'])}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Save</button>${p?.custom?'<button class="r" id="rs" style="width:100%;margin-top:.4rem">Reset to default</button>':''}`);
-  sh.el.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-    const k=clean(name||sh.q('#pn')?.value||'').toLowerCase(),cur=(await db.appSettings.get('packs'))?.value||{};
-    if(b.id==='rs')delete cur[k];
-    else if(b.id==='sv'){let size=+sh.q('#ps').value,unit=sh.q('#pu').value;const n=sh.q('#pl').value||'pack';
-      if(!k||!(size>0))return sh.q('#er').textContent='Enter an item and a size greater than 0.';
-      if(unit==='kg'){size*=1000;unit='g'}else if(unit==='l'){size*=1000;unit='ml'}
-      cur[k]={n,size:Math.round(size*100)/100,unit}}
+async function useSheet() {
+  firstUse('soon', 650);
+  const sh = sheet('<h3>Use these soon</h3>' + empty('clock', 'Finding ideas…'));
+  const { soon, list } = await sv.recommend(), hr = new Date().getHours(), slot = hr < 11 ? 'breakfast' : hr < 16 ? 'lunch' : 'dinner', body = sh.q('.sb');
+  const draw = (ideas = []) => {
+    body.innerHTML = `<h3>Use these soon</h3>` + (soon.length ? `<div style="margin-bottom:.6rem">${soon.map(i => { const l = left(i); return `<span class="chip">${esc(i.name)} · ${l < 0 ? 'expired' : l === 0 ? 'today' : l + 'd'}</span>` }).join('')}</div>`
+      + (list.length ? list.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins ? ` · about ${r.mins} min` : ''} · you have ${r.cover}%${r.miss.length ? `<br>Missing: ${r.miss.slice(0, 3).map(esc).join(', ')}${r.miss.length > 3 ? '…' : ''}` : ''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join('') : '<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
+      + (ideas.length ? `<h4>More ideas</h4><div class="chips">${ideas.map(x => `<button class="cp" data-idea="${esc(x.name)}" data-mid="${esc(x.id || '')}">${esc(x.name)}</button>`).join('')}</div>` : '')
+      : empty('check', 'Nothing is expiring soon', 'Everything is fresh.'))
+  };
+  draw();
+  if (soon.length) sv.ideas(soon.map(i => i.name)).then(x => { if (document.body.contains(sh.el)) draw(x) });
+  sh.el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.plan) { sh.close(); sel = today(); plan(slot, +b.dataset.plan, 1) }
+    if (b.dataset.idea) { sh.close(); sel = today(); addSheet(slot, b.dataset.idea, b.dataset.mid) }
+  };
+}
+function bulkSheet(scan) {
+  firstUse('receipt', 650);
+  const SC = 'Scan receipt photo';
+  const sh = sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" maxlength="8000" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
+  const body = sh.q('.sb'), main = body.innerHTML; let rows = [];
+  const draw = () => { body.innerHTML = `<h3>Check items</h3><div class="note">${rows.length} item${rows.length === 1 ? '' : 's'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r, k) => `<div class="row rvr"><div class="t"><input class="ni${r.warn ? ' warnb' : ''}" data-k="${k}" value="${esc(r.name)}" maxlength="80" aria-label="Name">${r.warn ? `<div class="sus">${r.unread ? 'Couldn’t read this line. Check the photo and type the name.' : 'Not sure about this one. Check it or remove it.'}</div>` : ''}${r.snap && (r.warn || r.show) ? `<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show ? 'Hide receipt line' : 'Show receipt line'}</button>` : ''}${r.show && r.img ? `<img class="snip" src="${r.img}" alt="Receipt line">` : ''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('', r.unit, `class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === r.loc ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
+  const load = async (entries, strict) => {
+    const items = await sv.readEntries(entries, strict); if (!items.length) throw new Error(strict ? 'No food items found on that receipt.' : 'No items found.');
+    rows = items.map(i => { const s = stamp(i.name); return { name: i.name, qty: i.qty, unit: i.unit, warn: !!(i.suspect || i.unknown || i.low || i.unread), unread: !!i.unread, snap: i.src?.snap, est: s.expiry, loc0: s.loc, ...s } }); draw();
+    if (items.skipped) toast(`Skipped ${items.skipped} non-food line${items.skipped > 1 ? 's' : ''}`);
+  };
+  sh.el.onchange = async e => {
+    const t = e.target, k = +t.dataset.k;
+    if (t.id === 'rf') {
+      const f = t.files[0]; if (!f) return; const b = sh.q('#sc'), er = sh.q('#er'); er.textContent = ''; busy(b, 1, 'Reading…');
+      try { await load((await sv.scan(f, x => busy(b, 1, x))).entries, true); return }
+      catch (x) { busy(b, 0, SC); er.textContent = x.message === 'No food items found on that receipt.' ? x.message + ' Paste the items below instead.' : 'Couldn’t read that photo. Paste the items below instead.' }
+      t.value = ''; return
+    }
+    const r = rows[k]; if (!r) return;
+    if (t.classList.contains('ni')) { r.name = clean(t.value) || r.name; Object.assign(r, stamp(r.name)); r.est = r.expiry; r.loc0 = r.loc; r.warn = false; draw() }
+    else if (t.classList.contains('qi')) r.qty = Math.max(0, +t.value || 0);
+    else if (t.classList.contains('ui')) r.unit = t.value;
+    else if (t.classList.contains('li')) { r.loc = t.value; r.expiry = stamp(r.name, { loc: t.value }).expiry; r.est = r.expiry; draw() }
+    else if (t.classList.contains('ei')) r.expiry = t.value || r.expiry;
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const er = sh.q('#er');
+    if (b.id === 'sc') return sh.q('#rf').click();
+    if (b.id === 'rd') {
+      const ls = sv.receiptLines(cleanText(sh.q('#bx').value, 8000)); if (!ls.length) return er.textContent = 'Paste at least one item.';
+      busy(b, 1, 'Reading…'); try { await load(ls.map(line => ({ line }))) } catch (x) { er.textContent = x.message; busy(b, 0, 'Read items') } return
+    }
+    if (b.dataset.sn) { const r = rows[+b.dataset.sn]; r.show = !r.show; if (r.show && r.img === undefined) { try { r.img = r.snap() } catch { r.img = null } } if (r.show && !r.img) { r.show = false; r.snap = null } draw(); return }
+    if (b.dataset.rm) { rows.splice(+b.dataset.rm, 1); draw(); return }
+    if (b.id === 'back') { body.innerHTML = main; rows = []; return }
+    if (b.id === 'ok') {
+      const it = rows.filter(r => r.qty > 0 && clean(r.name) && UNITS.includes(r.unit));
+      if (!it.length) return er.textContent = 'Keep at least one item with an amount.';
+      busy(b, 1, 'Adding…');
+      for (const r of it) {
+        if (r.expiry !== r.est && r.loc !== 'freezer') learnShelf(r.name, { days: diffD(r.expiry, today()), w: .5 }).catch(() => { });
+        if (r.loc !== r.loc0 && r.loc !== 'freezer') learnShelf(r.name, { loc: r.loc }).catch(() => { });
+      }
+      await stockInMany(it.map(r => ({ name: clean(r.name), qty: r.qty, unit: r.unit, o: { loc: r.loc, expiry: r.expiry, bought: today() } })));
+      habits.record('grocery').catch(() => { }); sh.close(); burst(b); toast(`${it.length} item${it.length > 1 ? 's' : ''} added`); render(); syncSoon();
+    }
+  };
+  if (scan) sh.q('#rf').click();
+}
+function itemSheet(it) {
+  const quick = it ? `<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">Used</button>${it.loc === 'freezer' ? '' : '<button data-q="freeze">Freeze</button>'}<button data-q="tossed">Tossed</button></div>` : '';
+  const sh = sheet(`<h3>${it ? 'Edit item' : 'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it ? esc(it.name) : ''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it ? q1(it.qty) : ''}">${unitSel('u', it ? it.unit : 'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === (it?.loc || 'pantry') ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${it?.expiry || ''}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry ? '' : 'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it ? 'Save' : 'Add item'}</button>${it ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>' : ''}`);
+  let t, touched = !!it, estEx = it?.expiry || '', loc0 = it?.loc || 'pantry';
+  const fill = () => { const n = clean(sh.q('#nm').value); if (!n) return; const s = stamp(n, {}); sh.q('#lc').value = s.loc; sh.q('#ex').value = s.expiry; estEx = s.expiry; loc0 = s.loc; sh.q('#eh').textContent = 'Estimated expiry. Change it if you like.' };
+  sh.el.oninput = e => { if (e.target.id !== 'nm' || touched) return; clearTimeout(t); t = setTimeout(fill, 150) };
+  sh.el.onchange = e => {
+    if (e.target.id === 'lc') { touched = true; const n = clean(sh.q('#nm').value); if (n) { estEx = stamp(n, { loc: e.target.value }).expiry; sh.q('#ex').value = estEx } }
+    if (e.target.id === 'ex') touched = true;
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.q) { await sv.act(it.id, b.dataset.q); sh.close(); render(); syncSoon(); return }
+    if (b.id === 'rm') { await db.pantryItems.delete(it.id); sh.close(); render(); syncSoon() }
+    if (b.id === 'sv') {
+      const name = clean(sh.q('#nm').value), qty = +sh.q('#q').value, unit = sh.q('#u').value, loc = sh.q('#lc').value, ex = sh.q('#ex').value;
+      if (!name || !(qty > 0) || !UNITS.includes(unit)) return sh.q('#er').textContent = 'Enter a name, an amount, and unit g, ml, pcs, tsp, tbsp or cup.';
+      let capacity = qty;
+      if (it) { let cap = it.capacity || 0; if (it.unit !== unit && cap) cap = convertAmount(cap, it.unit, unit, name); capacity = Math.max(cap, qty) }
+      const s = stamp(name, { loc, expiry: ex || undefined, bought: it?.bought });
+      if (ex && ex !== estEx && loc !== 'freezer') learnShelf(name, { days: diffD(ex, s.bought), w: .5 }).catch(() => { });
+      if (loc !== loc0 && loc !== 'freezer') learnShelf(name, { loc }).catch(() => { });
+      it ? await db.pantryItems.update(it.id, { name, qty, unit, capacity, ...s }) : await db.pantryItems.add({ name, qty, unit, capacity, ...s });
+      sh.close(); render(); syncSoon()
+    }
+  };
+}
+const amt = i => ['g', 'ml', 'pcs'].includes(i.unit) ? sizeText(i.qty, i.unit) : `${q1(i.qty)} ${i.unit}`;
+const saveSet = (key, value) => db.appSettings.put({ key, value });
+async function loadPrefs() { await Promise.all([loadProfiles(), loadCorrections(), habits.loadHabits(), loadOverrides(), loadLists(), loadShelf(), loadHelp(), loadGH()]); const [p, s, f, dt, dv] = await Promise.all([db.appSettings.get('packs'), db.appSettings.get('staples'), db.appSettings.get('features'), db.appSettings.get('detail'), db.appSettings.get('diet')]); setPrefs({ packs: p?.value || {}, staples: s?.value || [] }); setDetail(dt?.value); diet.setDiet(dv?.value); KITCHEN = f?.value?.kitchen !== false }
+function packSheet(name) {
+  const p = name ? pkgFor({ name, unit: 'g' }) : null;
+  const big = p && p.size >= 1000 && p.size % 1000 === 0 && (p.unit === 'g' || p.unit === 'ml');
+  const pv = !p ? { size: '', unit: 'g' } : big ? { size: p.size / 1000, unit: p.unit === 'g' ? 'kg' : 'l' } : { size: p.size, unit: p.unit };
+  const names = ['bag', 'pack', 'packet', 'bottle', 'jar', 'carton', 'tub', 'can', 'box', 'bunch', 'tray', 'block']; if (p && !names.includes(p.n)) names.unshift(p.n);
+  const sh = sheet(`<h3>${name ? esc(name) : 'Pack size'}</h3>${name ? '' : '<input id="pn" placeholder="Item name" maxlength="80">'}<div class="f"><select id="pl" aria-label="Pack type">${names.map(n => `<option value="${esc(n)}"${n === (p?.n || 'pack') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div><div class="f"><input id="ps" type="number" inputmode="decimal" placeholder="Size" value="${pv.size}">${unitSel('pu', pv.unit, '', ['g', 'kg', 'ml', 'l', 'pcs'])}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Save</button>${p?.custom ? '<button class="r" id="rs" style="width:100%;margin-top:.4rem">Reset to default</button>' : ''}`);
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const k = clean(name || sh.q('#pn')?.value || '').toLowerCase(), cur = (await db.appSettings.get('packs'))?.value || {};
+    if (b.id === 'rs') delete cur[k];
+    else if (b.id === 'sv') {
+      let size = +sh.q('#ps').value, unit = sh.q('#pu').value; const n = sh.q('#pl').value || 'pack';
+      if (!k || !(size > 0)) return sh.q('#er').textContent = 'Enter an item and a size greater than 0.';
+      if (unit === 'kg') { size *= 1000; unit = 'g' } else if (unit === 'l') { size *= 1000; unit = 'ml' }
+      cur[k] = { n, size: Math.round(size * 100) / 100, unit }
+    }
     else return;
-    await saveSet('packs',cur);await loadPrefs();sh.close();toast('Saved');render();syncSoon();
+    await saveSet('packs', cur); await loadPrefs(); sh.close(); toast('Saved'); render(); syncSoon();
   };
 }
-let packsOpen=false;
-const pkRow=l=>`<div class="acct"><div class="av">${ic('key',22)}</div><div class="t"><b>Passkeys</b><div class="s">${l.length?'Sign in or reset your password with any of them.':'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="pkadd">${l.length?'Add another':'Set up'}</button></div>${l.map(p=>`<div class="row"><div class="t"><b>${esc(p.label)}</b><div class="s">Added ${new Date(p.at).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'})}</div></div><button class="r" data-pkid="${esc(p.id)}">Remove</button></div>`).join('')}`;
-const pkRefresh=async()=>{const el=$('#pkrow');if(el)el.innerHTML=pkRow(await pk.status())};
-const DTL=[['low','Low'],['medium','Medium'],['high','High']];
-async function renderSettings(){
-  head('Settings',KITCHEN?'Account, pack sizes and staples':'Account and reminders');
-  const [rs,pi,gl,sv2,sh0,cu]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray(),db.groceryList.toArray(),db.appSettings.get('staples'),shareOn(),cuisines()]);
-  const staples=sv2?.value||[],seen=new Map();
-  for(const i of [...rs.flatMap(r=>r.ingredients),...pi,...gl]){const n=(i.name||'').toLowerCase();if(n&&!seen.has(n))seen.set(n,i.unit||'g')}
-  const names=[...seen.keys()].filter(n=>!isStaple({name:n})).sort(),note=t=>`<div style="color:var(--mute);font-size:.88rem;margin:.1rem 0 .6rem">${t}</div>`;
-  const pst=await push.status(),dd=habits.daysSinceCheckin();
-  const remHtml=`<div class="acct"><div class="av">${ic('calendar',22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN?'':'shut'}"><div><div class="acct"><div class="av">${ic('basket',22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd===null?'Not done yet':`Last checked ${dd} day${dd===1?'':'s'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst==='off'||pst==='on'?`<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst==='on'?'checked':''}></label>`:pst==='blocked'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>':pst==='unsupported'?'<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>':''}`;
-  const acct=!cloud.enabled?`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
-    :cloud.signedIn()?`<div class="acct"><div class="av">${esc((who()[0]||'?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
-    :`<div class="acct"><div class="av">${ic('cloud',22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError()?`<span style="color:var(--warn)">${esc(cloud.getError())}</span>`:'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError()?'<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>':''}`;
-  const featCard=`<div class="feat"><span class="fem">${ic('basket',26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN?'checked':''} aria-label="Pantry and recipes"></div>`;
-  const rcpRow=`<button class="row" id="rcps"><span class="em sm">${ic('list',22)}</span><div class="t"><b>Recipes</b><div class="s">Open, share or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
-  const instRow=standalone()?'':`<button class="row" id="inst"><span class="em sm">${ic('phone',22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
-  const lgRows=['privacy','terms','cookies'].map(k=>`<button class="row" data-lg="${k}"><div class="t"><b>${LEGAL[k].t}</b></div><span style="color:var(--mute)">›</span></button>`).join('');
-  const dxChips=()=>diet.get().c.map((x,i)=>`<span class="chip">${esc(x.w)}${x.a?` → ${esc(x.a)}`:''}<button data-dx="${i}" aria-label="Remove ${esc(x.w)}">✕</button></span>`).join('');
-  const dietHtml=`<h4>Dietary preferences</h4>${note('Surprise me skips recipes with these, and the ingredient check flags them with swap suggestions. Matching is by ingredient name, so always check labels if you have an allergy.')}<div class="chips" style="margin-bottom:.8rem">${diet.PRESETS.map(([k,l])=>`<button class="cp${diet.get().p.includes(k)?' on':''}" data-dp="${k}">${l}</button>`).join('')}</div><div class="f"><input id="dxw" placeholder="Avoid, e.g. mushrooms" maxlength="40" autocomplete="off"><input id="dxa" placeholder="Use instead (optional)" maxlength="40" autocomplete="off"></div><button class="g" id="dxadd" style="width:100%;margin-bottom:.6rem">Add to my list</button><div id="dxl" style="margin-bottom:.4rem">${dxChips()}</div><label class="tog"><div><b>Strict mode</b><div class="s">On: Surprise me only shows recipes that fit, and meals can’t be added until flagged ingredients are swapped or removed. Off: flagged ingredients are shown with swaps.</div></div><input type="checkbox" class="sw" id="dxs" ${diet.get().s?'checked':''}></label>`;
-  m.innerHTML=featCard+rcpRow+instRow+`<div class="collapsible kw ${KITCHEN?'':'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k,l])=>`<button data-dt="${k}"${k===getDetail()?' class="on"':''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen?'open':''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length===1?'':'s'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}`+
-   (names.length?names.map(n=>{const p=pkgFor({name:n,unit:seen.get(n)});
-     return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p?`1 ${esc(p.n)} = ${sizeText(p.size,p.unit)}${p.custom?' · yours':''}`:'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`}).join('')
-    :empty('basket','No ingredients yet','Add a meal and its ingredients show up here.'))+
-   `<button class="g" data-p="" style="width:100%;margin:.2rem 0 .8rem">+ Other item</button></details><h4>Always-available staples</h4>${note('Never added to Grocery or taken from the pantry. Separate several with commas.')}<div><span class="chip">water</span><span class="chip">ice</span>${staples.map(x=>`<span class="chip">${esc(x)}<button data-rs="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div><div class="f" style="margin:.4rem 0 1rem"><input id="st" placeholder="e.g. salt, cooking oil" maxlength="200" style="margin:0"><button id="addst" style="flex:none">Add</button></div></div></div>
-   <h4>Surprise me cuisines</h4>${note('Surprise me picks from these. None selected means any cuisine.')}<div class="chips" style="margin-bottom:1rem">${CUIS.map(([k,l])=>`<button class="cp${cu.includes(k)?' on':''}" data-cu="${k}">${l}</button>`).join('')}</div>
-   ${dietHtml}
+let packsOpen = false;
+const pkRow = l => `<div class="acct"><div class="av">${ic('key', 22)}</div><div class="t"><b>Passkeys</b><div class="s">${l.length ? 'Sign in or reset your password with any of them.' : 'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="pkadd">${l.length ? 'Add another' : 'Set up'}</button></div>${l.map(p => `<div class="row"><div class="t"><b>${esc(p.label)}</b><div class="s">Added ${new Date(p.at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</div></div><button class="r" data-pkid="${esc(p.id)}">Remove</button></div>`).join('')}`;
+const pkRefresh = async () => { const el = $('#pkrow'); if (el) el.innerHTML = pkRow(await pk.status()) };
+const DTL = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+async function renderSettings() {
+  head('Settings', KITCHEN ? 'Account, pack sizes and staples' : 'Account and reminders');
+  const [rs, pi, gl, sv2, sh0, cu] = await Promise.all([db.recipes.toArray(), db.pantryItems.toArray(), db.groceryList.toArray(), db.appSettings.get('staples'), shareOn(), cuisines()]);
+  const staples = sv2?.value || [], seen = new Map();
+  for (const i of [...rs.flatMap(r => r.ingredients), ...pi, ...gl]) { const n = (i.name || '').toLowerCase(); if (n && !seen.has(n)) seen.set(n, i.unit || 'g') }
+  const names = [...seen.keys()].filter(n => !isStaple({ name: n })).sort(), note = t => `<div style="color:var(--mute);font-size:.88rem;margin:.1rem 0 .6rem">${t}</div>`;
+  const pst = await push.status(), dd = habits.daysSinceCheckin();
+  const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
+  const acct = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
+    : cloud.signedIn() ? `<div class="acct"><div class="av">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
+      : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
+  const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
+  const rcpRow = `<button class="row" id="rcps"><span class="em sm">${ic('list', 22)}</span><div class="t"><b>Recipes</b><div class="s">Open, share or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
+  const instRow = standalone() ? '' : `<button class="row" id="inst"><span class="em sm">${ic('phone', 22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
+  const lgRows = ['privacy', 'terms', 'cookies'].map(k => `<button class="row" data-lg="${k}"><div class="t"><b>${LEGAL[k].t}</b></div><span style="color:var(--mute)">›</span></button>`).join('');
+  const dxChips = () => { const d = diet.get(); return diet.PRESETS.filter(([k]) => d.p.includes(k)).map(([k, l]) => `<span class="chip">${l}<button data-dpx="${k}" aria-label="Remove ${l}">✕</button></span>`).join('') + d.c.map((x, i) => `<span class="chip">${esc(x.w)}${x.a ? ` → ${esc(x.a)}` : ''}<button data-dx="${i}" aria-label="Remove ${esc(x.w)}">✕</button></span>`).join('') };
+  const dietHtml = `<h4>Dietary preferences</h4>${note('Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.')}<div id="dxl" style="margin-bottom:.4rem">${dxChips()}</div><div id="dxc"></div><label class="tog"><div><b>Strict mode</b><div class="s">On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.</div></div><input type="checkbox" class="sw" id="dxs" ${diet.get().s ? 'checked' : ''}></label>`;
+  const langHtml = `<h4>Language</h4>${note('The app and Preppy use this language. It starts as your device language.')}<div class="acct"><div class="av">${ic('globe', 22)}</div><div class="t"><b>${esc(langName(curLang()))}</b><div class="s">${isAuto() ? 'Device language' : 'Chosen by you'}</div></div>${isAuto() ? '' : '<button class="g" id="lgauto">Use device</button>'}</div><div id="lgc"></div>`;
+  const pbHtml = `<h4>Preppy</h4><label class="tog"><div><b>Preppy peeks and nudges</b><div class="s">He waves now and then and reminds you to plan. Voice cooking works either way.</div></div><input type="checkbox" class="sw" id="pbtg" ${preppy.nudges() ? 'checked' : ''}></label>${note('Preppy runs fully on your device. Your voice is never sent anywhere.')}`; m.innerHTML = featCard + rcpRow + instRow + `<div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k, l]) => `<button data-dt="${k}"${k === getDetail() ? ' class="on"' : ''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen ? 'open' : ''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length === 1 ? '' : 's'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}` +
+    (names.length ? names.map(n => {
+      const p = pkgFor({ name: n, unit: seen.get(n) });
+      return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p ? `1 ${esc(p.n)} = ${sizeText(p.size, p.unit)}${p.custom ? ' · yours' : ''}` : 'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`
+    }).join('')
+      : empty('basket', 'No ingredients yet', 'Add a meal and its ingredients show up here.')) +
+    `<button class="g" data-p="" style="width:100%;margin:.2rem 0 .8rem">+ Other item</button></details><h4>Always-available staples</h4>${note('Never added to Grocery or taken from the pantry. Separate several with commas.')}<div><span class="chip">water</span><span class="chip">ice</span>${staples.map(x => `<span class="chip">${esc(x)}<button data-rs="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div><div class="f" style="margin:.4rem 0 1rem"><input id="st" placeholder="e.g. salt, cooking oil" maxlength="200" style="margin:0"><button id="addst" style="flex:none">Add</button></div></div></div>
+   <h4>Surprise me cuisines</h4>${note('Surprise me picks from these. None selected means any cuisine.')}<div class="chips" style="margin-bottom:1rem">${CUIS.map(([k, l]) => `<button class="cp${cu.includes(k) ? ' on' : ''}" data-cu="${k}">${l}</button>`).join('')}</div>
+  ${langHtml}${dietHtml}${pbHtml}
    <h4>Reminders</h4>${remHtml}
    <h4>Account</h4>${acct}
-   <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0?'checked':''}></label>
+   <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0 ? 'checked' : ''}></label>
    <h4>Legal</h4>${lgRows}`;
-  if(cloud.signedIn()&&pk.supported())pkRefresh();
-  $('#pk').ontoggle=e=>{packsOpen=e.target.open};
-  const drawDx=()=>{const l=$('#dxl');if(l)l.innerHTML=dxChips()};
-  $('#dxs').onchange=async e=>{diet.setDiet({...diet.get(),s:e.target.checked?1:0});await saveSet('diet',diet.get())};
-  $('#kitchen').onchange=async e=>{
-    const on=e.target.checked;await setKitchen(on);
-    document.querySelectorAll('.kw').forEach(x=>x.classList.toggle('shut',!on));
-    $('#fsub').textContent=on?'Pantry, recipe search and a grocery list built from your meals.':'A plain meal plan and shopping list. Your pantry and recipes are kept.';
-    head('Settings',on?'Account, pack sizes and staples':'Account and reminders');drawNav();
-    toast(on?'Pantry & recipes on':'Simple planner on. Your pantry is kept.');
+  if (cloud.signedIn() && pk.supported()) pkRefresh();
+  $('#pk').ontoggle = e => { packsOpen = e.target.open };
+  const drawDx = () => { const l = $('#dxl'); if (l) l.innerHTML = dxChips() };
+  combo($('#lgc'), { ph: 'Search languages', opts: () => LANGS.map(l => ({ v: l.c, l: l.n, s: l.e, k: l.e })), pick: c => { if (c === curLang()) return toast('Already using ' + langName(c)); setLang(c); location.reload() }, none: q => `<div class="err">No language matches “${esc(q)}”. Preppy can speak ${LANGS.map(l => esc(l.e)).join(', ')}.</div>` });
+  combo($('#dxc'), { ph: 'Diet or ingredient, e.g. mushrooms > tofu', opts: () => diet.PRESETS.filter(([k]) => !diet.get().p.includes(k)).map(([k, l]) => ({ v: k, l, s: 'Diet', k: diet.ALIAS[k] || '' })), pick: async k => { const c = diet.get(); diet.setDiet({ ...c, p: [...c.p, k] }); await saveSet('diet', diet.get()); drawDx() }, tail: q => `<button type="button" class="sgr" data-add="1"><b>Avoid “${esc(q)}”</b><span>Add to my list</span></button>`, add: async q => { const [w, a] = q.split('>').map(x => clean(x, 40).toLowerCase()), cur = diet.get(); if (!w) return; if (cur.c.some(x => x.w === w)) return toast('Already on your list'); if (cur.c.length >= 30) return toast('You can add up to 30'); diet.setDiet({ ...cur, c: [...cur.c, { w, a: a || '' }] }); await saveSet('diet', diet.get()); drawDx() } });
+  $('#pbtg').onchange = e => preppy.setNudges(e.target.checked);
+  $('#dxs').onchange = async e => { diet.setDiet({ ...diet.get(), s: e.target.checked ? 1 : 0 }); await saveSet('diet', diet.get()) };
+  $('#kitchen').onchange = async e => {
+    const on = e.target.checked; await setKitchen(on);
+    document.querySelectorAll('.kw').forEach(x => x.classList.toggle('shut', !on));
+    $('#fsub').textContent = on ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.';
+    head('Settings', on ? 'Account, pack sizes and staples' : 'Account and reminders'); drawNav();
+    toast(on ? 'Pantry & recipes on' : 'Simple planner on. Your pantry is kept.');
   };
-  $('#shr').onchange=e=>saveSet('cloud_share',e.target.checked);
-  const pt=$('#pushtg');if(pt)pt.onchange=async e=>{
-    const on=e.target.checked;
-    try{on?await push.enable():await push.disable();toast(on?'Reminders on':'Reminders off')}catch(x){e.target.checked=!on;toast(x.message)}};
-  m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(b.id==='inst')return installSheet();
-    if(b.id==='rcps')return recipesSheet();
-    if(d.lg)return legalSheet(d.lg);
-    if(d.dt){await saveSet('detail',d.dt);setDetail(d.dt);document.querySelectorAll('#dtl button').forEach(x=>x.classList.toggle('on',x===b));toast(`Detail: ${d.dt}`);return}
-    if(d.cu){const cur=await cuisines(),n=cur.includes(d.cu)?cur.filter(x=>x!==d.cu):[...cur,d.cu];await saveSet('cuisines',n);b.classList.toggle('on');return}
-    if(d.dp){const cur=diet.get(),p=cur.p.includes(d.dp)?cur.p.filter(x=>x!==d.dp):[...cur.p,d.dp];diet.setDiet({...cur,p});await saveSet('diet',diet.get());b.classList.toggle('on');return}
-    if(b.id==='dxadd'){
-      const w=clean($('#dxw').value,40).toLowerCase(),a=clean($('#dxa').value,40).toLowerCase(),cur=diet.get();
-      if(!w)return toast('Type an ingredient to avoid');
-      if(cur.c.some(x=>x.w===w))return toast('Already on your list');
-      if(cur.c.length>=30)return toast('You can add up to 30');
-      diet.setDiet({...cur,c:[...cur.c,{w,a}]});await saveSet('diet',diet.get());
-      $('#dxw').value='';$('#dxa').value='';drawDx();return}
-    if(d.dx!==undefined){const cur=diet.get();diet.setDiet({...cur,c:cur.c.filter((_,i)=>i!==+d.dx)});await saveSet('diet',diet.get());drawDx();return}
-    if('p'in d)packSheet(d.p);
-    if(b.id==='ckn')checkinSheet();
-    if(b.id==='pkadd'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey added')}catch(x){toast(x.message)}await pkRefresh()}
-    if(d.pkid&&await confirmDel(b)){busy(b,1,'Removing…');try{await pk.remove(d.pkid);toast('Passkey removed')}catch(x){toast(x.message)}await pkRefresh()}
-    if(b.id==='retry'){busy(b,1,'Connecting…');await cloud.init();render()}
-    if(b.id==='su')authSheet('signup',{done:()=>render()});
-    if(b.id==='si')authSheet('signin');
-    if(b.id==='so'){await cloud.signOut();toast('Signed out. Your data stays on this device.');render()}
-    if(b.id==='da')deleteFlow();
-    if(d.rs){await saveSet('staples',staples.filter(x=>x!==d.rs));await loadPrefs();render();syncSoon()}
-    if(b.id==='addst'){const add=$('#st').value.split(',').map(x=>clean(x,40).toLowerCase()).filter(Boolean);if(!add.length)return;
-      await saveSet('staples',[...new Set([...staples,...add])]);await loadPrefs();
-      const gl2=await db.groceryList.toArray();await db.groceryList.bulkDelete(gl2.filter(g=>add.includes(g.name.toLowerCase())).map(g=>g.id));render();syncSoon()}};
-}
-function resetSheet(){
-  const sh=sheet(`<h3>Reset password</h3><div class="note">Confirm with a passkey you set up on your account, then choose a new password.</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">${pwField('pw','New password (8+ characters)','new-password')}<div class="err" id="er">${pk.supported()?'':'This browser doesn’t support passkeys.'}</div><button id="go" style="width:100%">Continue with passkey</button>`);
-  sh.el.onclick=async e=>{
-    if(e.target.id!=='go')return;
-    const b=e.target,u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
-    if(!pk.supported())return er.textContent='This browser doesn’t support passkeys.';
-    if(!/^[A-Za-z0-9_]{3,20}$/.test(u))return er.textContent='Enter your username.';
-    if(p.length<8)return er.textContent='Use a password with at least 8 characters.';
-    busy(b,1,'Waiting for passkey…');
-    try{await pk.reset(u,p);sh.close();toast('Password changed. Sign in with it.');setTimeout(()=>authSheet('signin'),420)}
-    catch(x){er.textContent=x.message;busy(b,0,'Continue with passkey')}
+  $('#shr').onchange = e => saveSet('cloud_share', e.target.checked);
+  const pt = $('#pushtg'); if (pt) pt.onchange = async e => {
+    const on = e.target.checked;
+    try { on ? await push.enable() : await push.disable(); toast(on ? 'Reminders on' : 'Reminders off') } catch (x) { e.target.checked = !on; toast(x.message) }
+  };
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (b.id === 'inst') return installSheet();
+    if (b.id === 'rcps') return recipesSheet();
+    if (d.lg) return legalSheet(d.lg);
+    if (d.dt) { await saveSet('detail', d.dt); setDetail(d.dt); document.querySelectorAll('#dtl button').forEach(x => x.classList.toggle('on', x === b)); toast(`Detail: ${d.dt}`); return }
+    if (d.cu) { const cur = await cuisines(), n = cur.includes(d.cu) ? cur.filter(x => x !== d.cu) : [...cur, d.cu]; await saveSet('cuisines', n); b.classList.toggle('on'); return }
+    if (d.dpx) { const cur = diet.get(); diet.setDiet({ ...cur, p: cur.p.filter(x => x !== d.dpx) }); await saveSet('diet', diet.get()); drawDx(); return }
+    if (b.id === 'lgauto') { clearLang(); location.reload(); return }
+    if (d.dx !== undefined) { const cur = diet.get(); diet.setDiet({ ...cur, c: cur.c.filter((_, i) => i !== +d.dx) }); await saveSet('diet', diet.get()); drawDx(); return }
+    if ('p' in d) packSheet(d.p);
+    if (b.id === 'ckn') checkinSheet();
+    if (b.id === 'pkadd') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey added') } catch (x) { toast(x.message) } await pkRefresh() }
+    if (d.pkid && await confirmDel(b)) { busy(b, 1, 'Removing…'); try { await pk.remove(d.pkid); toast('Passkey removed') } catch (x) { toast(x.message) } await pkRefresh() }
+    if (b.id === 'retry') { busy(b, 1, 'Connecting…'); await cloud.init(); render() }
+    if (b.id === 'su') authSheet('signup', { done: () => render() });
+    if (b.id === 'si') authSheet('signin');
+    if (b.id === 'so') { await cloud.signOut(); toast('Signed out. Your data stays on this device.'); render() }
+    if (b.id === 'da') deleteFlow();
+    if (d.rs) { await saveSet('staples', staples.filter(x => x !== d.rs)); await loadPrefs(); await initLang(); render(); syncSoon() }
+    if (b.id === 'addst') {
+      const add = $('#st').value.split(',').map(x => clean(x, 40).toLowerCase()).filter(Boolean); if (!add.length) return;
+      await saveSet('staples', [...new Set([...staples, ...add])]); await loadPrefs();
+      const gl2 = await db.groceryList.toArray(); await db.groceryList.bulkDelete(gl2.filter(g => add.includes(g.name.toLowerCase())).map(g => g.id)); render(); syncSoon()
+    }
   };
 }
-function authSheet(mode='signup',opts={}){
-  let md=mode,pending=null,restored=false;
-  const PKL='Sign in with passkey',sm='color:var(--mute);font-size:.88rem';
-  const html=()=>`<h3>${md==='signup'?'Create your account':'Welcome back'}</h3><div class="note">${md==='signup'?'Choose a username and password. Your data is backed up to this account.':'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md==='signin'?' (optional with a passkey)':''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw','Password'+(md==='signup'?' (8+ characters)':''),md==='signup'?'new-password':'current-password')}${md==='signup'?`<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>`:''}<div class="err" id="er"></div>${md==='signin'&&!opts.fresh?'<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>':''}<button id="go" style="width:100%">${md==='signup'?'Create account':'Sign in'}</button>${md==='signin'&&pk.supported()?`<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>`:''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md==='signup'?'I already have an account':'Create a new account'}</button>${md==='signin'?'<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>':''}`;
-  const sh=sheet(html(),()=>{const f=pending;pending=null;f&&f()});let t;
-  const offer=()=>{sh.q('.sb').innerHTML=`<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`};
-  const after=()=>{const f=pending;pending=null;sh.close();f&&f()};
-  const complete=async()=>{
-    if(md==='signup'){await saveSet('consent',{v:LEGAL.date,at:Date.now(),age13:true});await cloud.sync();toast(`Welcome, ${cloud.username()}`)}
-    else{
-      restored=(await cloud.sync())==='pulled';
-      if(restored)await loadPrefs();
-      toast(restored?'Welcome back. Data restored':'Welcome back');
-    }
-    await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');markNotice();
-    const fin=()=>{if(opts.done)opts.done(md,restored);else if(restored)setTimeout(()=>location.reload(),500);else render()};
-    if(md==='signup'&&pk.supported()){pending=fin;offer()}else{sh.close();fin()}
+function resetSheet() {
+  const sh = sheet(`<h3>Reset password</h3><div class="note">Confirm with a passkey you set up on your account, then choose a new password.</div><input id="un" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">${pwField('pw', 'New password (8+ characters)', 'new-password')}<div class="err" id="er">${pk.supported() ? '' : 'This browser doesn’t support passkeys.'}</div><button id="go" style="width:100%">Continue with passkey</button>`);
+  sh.el.onclick = async e => {
+    if (e.target.id !== 'go') return;
+    const b = e.target, u = sh.q('#un').value.trim(), p = sh.q('#pw').value, er = sh.q('#er'); er.textContent = '';
+    if (!pk.supported()) return er.textContent = 'This browser doesn’t support passkeys.';
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(u)) return er.textContent = 'Enter your username.';
+    if (p.length < 8) return er.textContent = 'Use a password with at least 8 characters.';
+    busy(b, 1, 'Waiting for passkey…');
+    try { await pk.reset(u, p); sh.close(); toast('Password changed. Sign in with it.'); setTimeout(() => authSheet('signin'), 420) }
+    catch (x) { er.textContent = x.message; busy(b, 0, 'Continue with passkey') }
   };
-  sh.el.oninput=e=>{
-    if(e.target.id!=='un'||md!=='signup')return;
-    clearTimeout(t);const v=e.target.value.trim(),uh=sh.q('#uh');
-    if(!v){uh.textContent='';return}
-    if(!/^[A-Za-z0-9_]{3,20}$/.test(v)){uh.textContent='3–20 letters, numbers or underscores';uh.className='uh bad';return}
-    uh.textContent='Checking…';uh.className='uh';
-    t=setTimeout(async()=>{const f=await cloud.usernameFree(v);if(sh.q('#un')?.value.trim()!==v)return;
-      uh.textContent=f===null?'':f?'✓ Available':'✗ Already taken';uh.className='uh '+(f===null?'':f?'ok':'bad')},350);
-  };
-  sh.el.onclick=async e=>{
-    const lg=e.target.closest('[data-lg]');if(lg){e.preventDefault();legalSheet(lg.dataset.lg);return}
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='pkn')return after();
-    if(b.id==='pks'){busy(b,1,'Waiting…');try{await pk.register();toast('Passkey set up')}catch(x){toast(x.message)}return after()}
-    if(b.id==='fg'){sh.close();setTimeout(resetSheet,380);return}
-    if(b.id==='sw'){md=md==='signup'?'signin':'signup';sh.q('.sb').innerHTML=html();return}
-    if(b.id==='pkl'){
-      const u=sh.q('#un').value.trim(),er=sh.q('#er');er.textContent='';busy(b,1,'Waiting for passkey…');
-      try{await cloud.signInWithToken(await pk.login(u));await complete()}
-      catch(x){er.textContent=x.message;busy(b,0,PKL)}
-      return}
-    if(b.id!=='go')return;
-    const u=sh.q('#un').value.trim(),p=sh.q('#pw').value,er=sh.q('#er');er.textContent='';
-    if(!u||!p)return er.textContent='Enter a username and password.';
-    if(md==='signup'){
-      if(!sh.q('#a13')?.checked)return er.textContent='You must be 13 or older to create an account.';
-      if(!sh.q('#ag')?.checked)return er.textContent='Agree to the Terms, Privacy Policy and Cookie Policy to create an account.';
+}
+function authSheet(mode = 'signup', opts = {}) {
+  let md = mode, pending = null, restored = false;
+  const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
+  const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
+  const sh = sheet(html(), () => { const f = pending; pending = null; f && f() }); let t;
+  const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
+  const after = () => { const f = pending; pending = null; sh.close(); f && f() };
+  const complete = async () => {
+    if (md === 'signup') { await saveSet('consent', { v: LEGAL.date, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
+    else {
+      restored = (await cloud.sync()) === 'pulled';
+      if (restored) await loadPrefs();
+      toast(restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
-    busy(b,1,md==='signup'?'Creating…':'Signing in…');
-    try{
-      if(md==='signup')await cloud.signUp(u,p,{age13:true,agree:true,v:LEGAL.date});else await cloud.signIn(u,p);
+    await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
+    const fin = () => { if (opts.done) opts.done(md, restored); else if (restored) setTimeout(() => location.reload(), 500); else render() };
+    if (md === 'signup' && pk.supported()) { pending = fin; offer() } else { sh.close(); fin() }
+  };
+  sh.el.oninput = e => {
+    if (e.target.id !== 'un' || md !== 'signup') return;
+    clearTimeout(t); const v = e.target.value.trim(), uh = sh.q('#uh');
+    if (!v) { uh.textContent = ''; return }
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(v)) { uh.textContent = '3–20 letters, numbers or underscores'; uh.className = 'uh bad'; return }
+    uh.textContent = 'Checking…'; uh.className = 'uh';
+    t = setTimeout(async () => {
+      const f = await cloud.usernameFree(v); if (sh.q('#un')?.value.trim() !== v) return;
+      uh.textContent = f === null ? '' : f ? '✓ Available' : '✗ Already taken'; uh.className = 'uh ' + (f === null ? '' : f ? 'ok' : 'bad')
+    }, 350);
+  };
+  sh.el.onclick = async e => {
+    const lg = e.target.closest('[data-lg]'); if (lg) { e.preventDefault(); legalSheet(lg.dataset.lg); return }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'pkn') return after();
+    if (b.id === 'pks') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey set up') } catch (x) { toast(x.message) } return after() }
+    if (b.id === 'fg') { sh.close(); setTimeout(resetSheet, 380); return }
+    if (b.id === 'sw') { md = md === 'signup' ? 'signin' : 'signup'; sh.q('.sb').innerHTML = html(); return }
+    if (b.id === 'pkl') {
+      const u = sh.q('#un').value.trim(), er = sh.q('#er'); er.textContent = ''; busy(b, 1, 'Waiting for passkey…');
+      try { await cloud.signInWithToken(await pk.login(u)); await complete() }
+      catch (x) { er.textContent = x.message; busy(b, 0, PKL) }
+      return
+    }
+    if (b.id !== 'go') return;
+    const u = sh.q('#un').value.trim(), p = sh.q('#pw').value, er = sh.q('#er'); er.textContent = '';
+    if (!u || !p) return er.textContent = 'Enter a username and password.';
+    if (md === 'signup') {
+      if (!sh.q('#a13')?.checked) return er.textContent = 'You must be 13 or older to create an account.';
+      if (!sh.q('#ag')?.checked) return er.textContent = 'Agree to the Terms, Privacy Policy and Cookie Policy to create an account.';
+    }
+    busy(b, 1, md === 'signup' ? 'Creating…' : 'Signing in…');
+    try {
+      if (md === 'signup') await cloud.signUp(u, p, { age13: true, agree: true, v: LEGAL.date }); else await cloud.signIn(u, p);
       await complete();
-    }catch(x){er.textContent=x.message;busy(b,0,md==='signup'?'Create account':'Sign in')}
+    } catch (x) { er.textContent = x.message; busy(b, 0, md === 'signup' ? 'Create account' : 'Sign in') }
   };
 }
-async function deleteFlow(){
-  const c=await cloud.sharedCounts();
-  const sh=sheet(`<h3>Delete account</h3><div class="note">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div>${pwField('dp','Confirm your password','current-password')}${c.total?`<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total>1?'s':''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>`:''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b||b.id!=='d1')return;
-    const pw=sh.q('#dp').value,er=sh.q('#er'),flag=!!sh.q('#ds')?.checked;er.textContent='';
-    if(!pw)return er.textContent='Enter your password.';
-    busy(b,1,'Checking…');
-    try{await cloud.verifyPassword(pw)}catch(x){er.textContent=x.message;return busy(b,0,'Continue')}
+async function deleteFlow() {
+  const c = await cloud.sharedCounts();
+  const sh = sheet(`<h3>Delete account</h3><div class="note">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div>${pwField('dp', 'Confirm your password', 'current-password')}${c.total ? `<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total > 1 ? 's' : ''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>` : ''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.id !== 'd1') return;
+    const pw = sh.q('#dp').value, er = sh.q('#er'), flag = !!sh.q('#ds')?.checked; er.textContent = '';
+    if (!pw) return er.textContent = 'Enter your password.';
+    busy(b, 1, 'Checking…');
+    try { await cloud.verifyPassword(pw) } catch (x) { er.textContent = x.message; return busy(b, 0, 'Continue') }
     sh.close();
-    setTimeout(()=>{
-      const s2=sheet(`<h3>Are you sure?</h3><div class="note">This can’t be undone. Type <b>DELETE</b> to confirm.</div><input id="cf" placeholder="DELETE" autocapitalize="characters" autocomplete="off" maxlength="10"><div class="err" id="er"></div><button class="danger" id="d2" style="width:100%">Delete account for good</button><button class="g" id="no" style="width:100%;margin-top:.5rem">Keep my account</button>`);
-      s2.el.onclick=async ev=>{
-        const x=ev.target.closest('button');if(!x)return;
-        if(x.id==='no')return s2.close();
-        if(x.id!=='d2')return;
-        if(s2.q('#cf').value.trim()!=='DELETE')return s2.q('#er').textContent='Type DELETE to confirm.';
-        busy(x,1,'Deleting…');
-        try{await cloud.deleteAccount(pw,flag);s2.close();toast('Account deleted');render()}
-        catch(err){s2.q('#er').textContent=err.message;busy(x,0,'Delete account for good')}
+    setTimeout(() => {
+      const s2 = sheet(`<h3>Are you sure?</h3><div class="note">This can’t be undone. Type <b>DELETE</b> to confirm.</div><input id="cf" placeholder="DELETE" autocapitalize="characters" autocomplete="off" maxlength="10"><div class="err" id="er"></div><button class="danger" id="d2" style="width:100%">Delete account for good</button><button class="g" id="no" style="width:100%;margin-top:.5rem">Keep my account</button>`);
+      s2.el.onclick = async ev => {
+        const x = ev.target.closest('button'); if (!x) return;
+        if (x.id === 'no') return s2.close();
+        if (x.id !== 'd2') return;
+        if (s2.q('#cf').value.trim() !== 'DELETE') return s2.q('#er').textContent = 'Type DELETE to confirm.';
+        busy(x, 1, 'Deleting…');
+        try { await cloud.deleteAccount(pw, flag); s2.close(); toast('Account deleted'); render() }
+        catch (err) { s2.q('#er').textContent = err.message; busy(x, 0, 'Delete account for good') }
       };
-    },420);
+    }, 420);
   };
 }
-function welcome(){
-  return new Promise(res=>{
-    let full=true;
-    const acct=cloud.enabled;
-    const P={plan:['calendar','Plan your week','Put breakfast, lunch and dinner on a calendar.'],
-      kitchen:['basket','Your pantry keeps count','Mark a meal as eaten and the pantry updates. Running low? It goes on your grocery list in whole packs.'],
-      cook:['clock','Cook with timers','Go through recipe steps one at a time, with timers built in.'],
-      list:['cart','Shopping list','Add what you need and tick it off as you shop. Prepd reminds you when it’s grocery day.']};
-    const page=(k,f)=>`<div class="wslide" data-for="${f}"><div class="big">${ic(P[k][0],48)}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
-    const el=document.createElement('div');el.className='wel';
-    el.innerHTML=`${standalone()?'':`<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">Install</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
-    <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan','all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this later in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">${ic('basket',24)}</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe search and an automatic grocery list.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">${ic('edit',24)}</span><div class="t"><b>Simple planner</b><div class="s">A meal plan and a shopping list, nothing else.</div></div></button></div></div>${page('kitchen','full')}${page('cook','full')}${page('list','simple')}${acct?`<div class="wslide" data-for="all"><div class="big">${ic('cloud',48)}</div><h2>Save your data</h2><p>Make an account to back up your data and use Prepd on other devices. Or skip it and stay on this device.</p></div>`:''}</div></div>
+function welcome() {
+  return new Promise(res => {
+    let full = true;
+    const acct = cloud.enabled;
+    const P = {
+      plan: ['calendar', 'Plan your week', 'Put breakfast, lunch and dinner on a calendar.'],
+      kitchen: ['basket', 'Your pantry keeps count', 'Mark a meal as eaten and the pantry updates. Running low? It goes on your grocery list in whole packs.'],
+      cook: ['clock', 'Cook with timers', 'Go through recipe steps one at a time, with timers built in.'],
+      list: ['cart', 'Shopping list', 'Add what you need and tick it off as you shop. Prepd reminds you when it’s grocery day.'],
+      preppy: ['mic', 'Meet Preppy', 'Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.']
+    };
+    const page = (k, f) => `<div class="wslide" data-for="${f}"><div class="big">${ic(P[k][0], 48)}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
+    const el = document.createElement('div'); el.className = 'wel';
+    el.innerHTML = `${standalone() ? '' : `<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">Install</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="#ff4d3d"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
+    <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan', 'all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this later in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">${ic('basket', 24)}</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe search and an automatic grocery list.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">${ic('edit', 24)}</span><div class="t"><b>Simple planner</b><div class="s">A meal plan and a shopping list, nothing else.</div></div></button></div></div>${page('kitchen', 'full')}${page('cook', 'full')}${page('list', 'simple')}${page('preppy', 'all')}${acct ? `<div class="wslide" data-for="all"><div class="big">${ic('cloud', 48)}</div><h2>Save your data</h2><p>Make an account to back up your data and use Prepd on other devices. Or skip it and stay on this device.</p></div>` : ''}</div></div>
     <div class="dots" id="wd"></div>
     <label class="tog" id="wshare" style="display:none"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. No personal info.</div></div><input type="checkbox" class="sw" id="wsc" checked></label>
     <div class="wnav" id="wnav"><button class="g" id="wb">‹ Back</button><button id="wn">Next</button></div>
     <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>
     <p id="wlg" style="display:none;color:var(--mute);font-size:.78rem;text-align:center;margin:.8rem 0 0">By continuing you accept the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</p>`;
-    document.body.append(el);let i=0;
-    const slides=()=>[...$('#wt',el).children].filter(c=>!c.hidden);
-    const draw=()=>{
-      const all=[...$('#wt',el).children];
-      all.forEach(c=>{c.hidden=c.dataset.for==='full'?!full:c.dataset.for==='simple'?full:false});
-      const total=slides().length;i=Math.min(i,total-1);
-      $('#wt',el).style.transform=`translateX(-${i*100}%)`;
-      $('#wd',el).innerHTML=Array.from({length:total},(_,k)=>`<i class="${k===i?'on':''}"></i>`).join('');
-      const last=i===total-1,onAcct=acct&&last;
-      $('#wb',el).style.visibility=i?'visible':'hidden';
-      $('#wn',el).textContent=last?'Get started':'Next';
-      $('#wnav',el).style.display=onAcct?'none':'flex';
-      $('#wact',el).style.display=onAcct?'block':'none';
-      $('#wshare',el).style.display=last&&full?'flex':'none';
-      $('#wlg',el).style.display=last?'block':'none';
+    document.body.append(el); let i = 0;
+    const slides = () => [...$('#wt', el).children].filter(c => !c.hidden);
+    const draw = () => {
+      const all = [...$('#wt', el).children];
+      all.forEach(c => { c.hidden = c.dataset.for === 'full' ? !full : c.dataset.for === 'simple' ? full : false });
+      const total = slides().length; i = Math.min(i, total - 1);
+      $('#wt', el).style.transform = `translateX(-${i * 100}%)`;
+      $('#wd', el).innerHTML = Array.from({ length: total }, (_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+      const last = i === total - 1, onAcct = acct && last;
+      $('#wb', el).style.visibility = i ? 'visible' : 'hidden';
+      $('#wn', el).textContent = last ? 'Get started' : 'Next';
+      $('#wnav', el).style.display = onAcct ? 'none' : 'flex';
+      $('#wact', el).style.display = onAcct ? 'block' : 'none';
+      $('#wshare', el).style.display = last && full ? 'flex' : 'none';
+      $('#wlg', el).style.display = last ? 'block' : 'none';
     };
-    const finish=async()=>{
-      await db.appSettings.put({key:'onboarded',value:true});localStorage.setItem('prepd_onboarded','1');
-      await db.appSettings.put({key:'cloud_share',value:$('#wsc',el).checked});
+    const finish = async () => {
+      await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1');
+      await db.appSettings.put({ key: 'cloud_share', value: $('#wsc', el).checked });
       await setKitchen(full);
-      el.classList.add('out');setTimeout(()=>{el.remove();res()},300);
+      el.classList.add('out'); setTimeout(() => { el.remove(); res() }, 300);
     };
-    const go=n=>{i=Math.max(0,Math.min(slides().length-1,n));draw()};
-    el.onclick=e=>{
-      const lgA=e.target.closest('[data-lg]');if(lgA){e.preventDefault();legalSheet(lgA.dataset.lg);return}
-      const b=e.target.closest('button');if(!b)return;
-      if(b.id==='winst')return installSheet();
-      if(b.dataset.mode){full=b.dataset.mode==='full';el.querySelectorAll('.opt').forEach(o=>{const on=o===b;o.classList.toggle('on',on);o.setAttribute('aria-pressed',on)});draw();return}
-      if(b.id==='wn')i<slides().length-1?go(i+1):finish();
-      if(b.id==='wb')go(i-1);
-      if(b.id==='ws')finish();
-      if(b.id==='wcr')authSheet('signup',{done:()=>finish()});
-      if(b.id==='wj')authSheet('signin',{fresh:true,done:(md,restored)=>restored?location.reload():finish()})};
-    let x0=null;const clip=$('#wc',el);
-    clip.onpointerdown=e=>{if(e.target.closest('.opt'))return;x0=e.clientX};
-    clip.onpointerup=e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>50)go(i+(dx<0?1:-1))};
+    const go = n => { i = Math.max(0, Math.min(slides().length - 1, n)); draw() };
+    el.onclick = e => {
+      const lgA = e.target.closest('[data-lg]'); if (lgA) { e.preventDefault(); legalSheet(lgA.dataset.lg); return }
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'winst') return installSheet();
+      if (b.dataset.mode) { full = b.dataset.mode === 'full'; el.querySelectorAll('.opt').forEach(o => { const on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-pressed', on) }); draw(); return }
+      if (b.id === 'wn') i < slides().length - 1 ? go(i + 1) : finish();
+      if (b.id === 'wb') go(i - 1);
+      if (b.id === 'ws') finish();
+      if (b.id === 'wcr') authSheet('signup', { done: () => finish() });
+      if (b.id === 'wj') authSheet('signin', { fresh: true, done: (md, restored) => restored ? location.reload() : finish() })
+    };
+    let x0 = null; const clip = $('#wc', el);
+    clip.onpointerdown = e => { if (e.target.closest('.opt')) return; x0 = e.clientX };
+    clip.onpointerup = e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1)) };
     draw();
   });
 }
-async function maybeWelcome(){
-  if((await db.appSettings.get('onboarded'))?.value||localStorage.getItem('prepd_onboarded'))return false;
-  const n=(await Promise.all([db.pantryItems,db.recipes,db.mealPlans,db.groceryList].map(t=>t.count()))).reduce((a,b)=>a+b,0);
-  if(n>0){await db.appSettings.put({key:'onboarded',value:true});return false}
-  await welcome();return true;
+async function maybeWelcome() {
+  if ((await db.appSettings.get('onboarded'))?.value || localStorage.getItem('prepd_onboarded')) return false;
+  const n = (await Promise.all([db.pantryItems, db.recipes, db.mealPlans, db.groceryList].map(t => t.count()))).reduce((a, b) => a + b, 0);
+  if (n > 0) { await db.appSettings.put({ key: 'onboarded', value: true }); return false }
+  await welcome(); return true;
 }
-const MAIN='main';
-let LISTS=[{id:MAIN,name:'Groceries'}],ACTIVE=MAIN;
-const lid=i=>LISTS.some(l=>l.id===i.listId)?i.listId:MAIN;
-async function loadLists(){
-  const [a,b]=await Promise.all([db.appSettings.get('lists'),db.appSettings.get('device_activeList')]);
-  LISTS=a?.value?.length?a.value:[{id:MAIN,name:'Groceries'}];
-  if(!LISTS.some(l=>l.id===MAIN))LISTS.unshift({id:MAIN,name:'Groceries'});
-  ACTIVE=LISTS.some(l=>l.id===b?.value)?b.value:MAIN;
+const MAIN = 'main';
+let LISTS = [{ id: MAIN, name: 'Groceries' }], ACTIVE = MAIN;
+const lid = i => LISTS.some(l => l.id === i.listId) ? i.listId : MAIN;
+async function loadLists() {
+  const [a, b] = await Promise.all([db.appSettings.get('lists'), db.appSettings.get('device_activeList')]);
+  LISTS = a?.value?.length ? a.value : [{ id: MAIN, name: 'Groceries' }];
+  if (!LISTS.some(l => l.id === MAIN)) LISTS.unshift({ id: MAIN, name: 'Groceries' });
+  ACTIVE = LISTS.some(l => l.id === b?.value) ? b.value : MAIN;
 }
-function listSheet(l){
-  const sh=sheet(`<h3>${l?'List options':'New list'}</h3><input id="nm" placeholder="List name, e.g. Party" value="${l?esc(l.name):''}" maxlength="30" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">${l?'Save name':'Create list'}</button>${l&&l.id!==MAIN?'<button class="r" id="rm" style="width:100%;margin-top:.4rem">Delete list and its items</button>':''}`);
-  sh.el.onkeydown=e=>{if(e.key==='Enter')sh.q('#sv').click()};
-  sh.el.onclick=async e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.id==='sv'){
-      const name=clean(sh.q('#nm').value,30);
-      if(!name)return sh.q('#er').textContent='Give the list a name.';
-      if(LISTS.some(x=>x.id!==l?.id&&x.name.toLowerCase()===name.toLowerCase()))return sh.q('#er').textContent='You already have a list with that name.';
-      if(l)l.name=name;
-      else{const id='l'+Date.now().toString(36);LISTS.push({id,name});ACTIVE=id;await saveSet('device_activeList',id)}
-      await saveSet('lists',LISTS);sh.close();render()}
-    if(b.id==='rm'&&await confirmDel(b)){
-      const ids=(await db.groceryList.toArray()).filter(i=>lid(i)===l.id).map(i=>i.id);
+function listSheet(l) {
+  const sh = sheet(`<h3>${l ? 'List options' : 'New list'}</h3><input id="nm" placeholder="List name, e.g. Party" value="${l ? esc(l.name) : ''}" maxlength="30" autocomplete="off"><div class="err" id="er"></div><button id="sv" style="width:100%">${l ? 'Save name' : 'Create list'}</button>${l && l.id !== MAIN ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Delete list and its items</button>' : ''}`);
+  sh.el.onkeydown = e => { if (e.key === 'Enter') sh.q('#sv').click() };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'sv') {
+      const name = clean(sh.q('#nm').value, 30);
+      if (!name) return sh.q('#er').textContent = 'Give the list a name.';
+      if (LISTS.some(x => x.id !== l?.id && x.name.toLowerCase() === name.toLowerCase())) return sh.q('#er').textContent = 'You already have a list with that name.';
+      if (l) l.name = name;
+      else { const id = 'l' + Date.now().toString(36); LISTS.push({ id, name }); ACTIVE = id; await saveSet('device_activeList', id) }
+      await saveSet('lists', LISTS); sh.close(); render()
+    }
+    if (b.id === 'rm' && await confirmDel(b)) {
+      const ids = (await db.groceryList.toArray()).filter(i => lid(i) === l.id).map(i => i.id);
       await db.groceryList.bulkDelete(ids);
-      LISTS=LISTS.filter(x=>x.id!==l.id);ACTIVE=MAIN;
-      await saveSet('lists',LISTS);await saveSet('device_activeList',ACTIVE);sh.close();render();syncSoon()}
+      LISTS = LISTS.filter(x => x.id !== l.id); ACTIVE = MAIN;
+      await saveSet('lists', LISTS); await saveSet('device_activeList', ACTIVE); sh.close(); render(); syncSoon()
+    }
   };
 }
-let doneOpen=false;
-async function renderGrocery(){
-  const all=await db.groceryList.toArray(),now=Date.now();
-  const dn0=all.filter(i=>i.checked).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)),dead=new Set(dn0.filter((i,k)=>!i.doneAt||now-i.doneAt>12096e5||k>=60).map(i=>i.id));
-  if(dead.size)db.groceryList.bulkDelete([...dead]);
-  const g=all.filter(i=>!i.checked&&lid(i)===ACTIVE),dn=dn0.filter(i=>!dead.has(i.id)&&lid(i)===ACTIVE),cur=LISTS.find(l=>l.id===ACTIVE);
-  head('Grocery',g.length?`${g.length} to buy`:'');
-  const row=i=>{
-    const t=groceryText(i),food=i.food!==false;
-    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name,food?'plate':'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic?(i.note?`<div class="s">${esc(i.note)}</div>`:''):`<div class="s">${esc(t.sub)}</div>`}${i.auto||i.basic||!KITCHEN?'':`<button class="tag" data-food="${i.id}">${food?'Goes to pantry':'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`};
-  const drow=i=>`<div class="row" data-row="${i.id}">${badge(i.name,i.food!==false?'plate':'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${i.id}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
-  const dsec=dn.length?`<details class="fold" id="gd" style="margin-top:1rem"${doneOpen?' open':''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>`:'';
-  const bar=`<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l=>`<option value="${esc(l.id)}"${l.id===ACTIVE?' selected':''}>${esc(l.name)} (${all.filter(i=>!i.checked&&lid(i)===l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
-  m.innerHTML=bar+(g.length?g.map(row).join(''):empty('cart','Nothing to buy',KITCHEN&&ACTIVE===MAIN?'Meals you plan add missing ingredients here.':'Tap + to add what you need.'))+dsec+'<button class="fab" data-new aria-label="Add item">+</button>';
-  const gd=$('#gd');if(gd)gd.ontoggle=e=>{doneOpen=e.target.open};
-  $('#lsel').onchange=async e=>{
-    const v=e.target.value;
-    if(v==='__new'){e.target.value=ACTIVE;return listSheet()}
-    ACTIVE=v;await saveSet('device_activeList',v);render()};
-  m.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(b.id==='lopt')return listSheet(cur);
-    if(d.undo){await db.groceryList.update(+d.undo,{checked:0,doneAt:null});render();return}
-    if(d.clr){await db.groceryList.bulkDelete(dn.map(i=>i.id));render();return}
-    if(d.food){
-      const it=await db.groceryList.get(+d.food),now=!(it.food!==false);
-      await db.groceryList.update(it.id,{food:now});await setOverride(it.name,now);render();return}
-    if(d.buy||d.x){const rowEl=$(`[data-row="${d.buy||d.x}"]`);
-      if(d.buy){const it0=await db.groceryList.get(+d.buy);b.classList.add('on');b.textContent='✓';burst(b);await new Promise(r=>setTimeout(r,220));
-        const r=await restockFromGrocery(+d.buy,{skipPantry:!KITCHEN});habits.record('grocery').catch(()=>{});
-        if(it0){const {id,...rest}=it0;await db.groceryList.add({...rest,checked:1,doneAt:Date.now()});if(!it0.auto)ghAdd(it0.name,it0.qty,it0.unit,it0.note)}
-        toast(r&&r.pantry===false?'Checked off':'Moved to pantry')}
+let doneOpen = false;
+async function renderGrocery() {
+  const all = await db.groceryList.toArray(), now = Date.now();
+  const dn0 = all.filter(i => i.checked).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)), dead = new Set(dn0.filter((i, k) => !i.doneAt || now - i.doneAt > 12096e5 || k >= 60).map(i => i.id));
+  if (dead.size) db.groceryList.bulkDelete([...dead]);
+  const g = all.filter(i => !i.checked && lid(i) === ACTIVE), dn = dn0.filter(i => !dead.has(i.id) && lid(i) === ACTIVE), cur = LISTS.find(l => l.id === ACTIVE);
+  head('Grocery', g.length ? `${g.length} to buy` : '');
+  const row = i => {
+    const t = groceryText(i), food = i.food !== false;
+    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name, food ? 'plate' : 'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic ? (i.note ? `<div class="s">${esc(i.note)}</div>` : '') : `<div class="s">${esc(t.sub)}</div>`}${i.auto || i.basic || !KITCHEN ? '' : `<button class="tag" data-food="${i.id}">${food ? 'Goes to pantry' : 'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`
+  };
+  const drow = i => `<div class="row" data-row="${i.id}">${badge(i.name, i.food !== false ? 'plate' : 'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${i.id}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
+  const dsec = dn.length ? `<details class="fold" id="gd" style="margin-top:1rem"${doneOpen ? ' open' : ''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>` : '';
+  const bar = `<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l => `<option value="${esc(l.id)}"${l.id === ACTIVE ? ' selected' : ''}>${esc(l.name)} (${all.filter(i => !i.checked && lid(i) === l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
+  m.innerHTML = bar + (g.length ? g.map(row).join('') : empty('cart', 'Nothing to buy', KITCHEN && ACTIVE === MAIN ? 'Meals you plan add missing ingredients here.' : 'Tap + to add what you need.')) + dsec + '<button class="fab" data-new aria-label="Add item">+</button>';
+  const gd = $('#gd'); if (gd) gd.ontoggle = e => { doneOpen = e.target.open };
+  $('#lsel').onchange = async e => {
+    const v = e.target.value;
+    if (v === '__new') { e.target.value = ACTIVE; return listSheet() }
+    ACTIVE = v; await saveSet('device_activeList', v); render()
+  };
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (b.id === 'lopt') return listSheet(cur);
+    if (d.undo) { await db.groceryList.update(+d.undo, { checked: 0, doneAt: null }); render(); return }
+    if (d.clr) { await db.groceryList.bulkDelete(dn.map(i => i.id)); render(); return }
+    if (d.food) {
+      const it = await db.groceryList.get(+d.food), now = !(it.food !== false);
+      await db.groceryList.update(it.id, { food: now }); await setOverride(it.name, now); render(); return
+    }
+    if (d.buy || d.x) {
+      const rowEl = $(`[data-row="${d.buy || d.x}"]`);
+      if (d.buy) {
+        const it0 = await db.groceryList.get(+d.buy); b.classList.add('on'); b.textContent = '✓'; burst(b); await new Promise(r => setTimeout(r, 220));
+        const r = await restockFromGrocery(+d.buy, { skipPantry: !KITCHEN }); habits.record('grocery').catch(() => { });
+        if (it0) { const { id, ...rest } = it0; await db.groceryList.add({ ...rest, checked: 1, doneAt: Date.now() }); if (!it0.auto) ghAdd(it0.name, it0.qty, it0.unit, it0.note) }
+        toast(r && r.pantry === false ? 'Checked off' : 'Moved to pantry')
+      }
       else await db.groceryList.delete(+d.x);
-      rowEl.classList.add('gone');setTimeout(render,200)}
-    if('new'in d){
-      if(!KITCHEN)return basicGrocerySheet();
-      const known=await loadKnown();
-      const sh=sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u','g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
-      const ga=gAuto(sh);
-      let t;sh.el.oninput=ev=>{
-        if(ev.target.id!=='nm')return;ga.draw();clearTimeout(t);
-        t=setTimeout(()=>{const v=clean(ev.target.value),fh=sh.q('#fh');if(!fh)return;
-          if(!v){fh.textContent='';return}
-          const c=classifyFast(v,known);fh.className='uh '+(c.food?'ok':'');
-          fh.textContent=c.food?'Food · goes to your pantry when bought':'Looks like a non-food item · stays off your pantry'},150)};
-      sh.el.onclick=async ev=>{
-        const gp=ev.target.closest('[data-gp]');
-        if(gp){if(ga.tap(gp.dataset.gp))return;const x=GH.find(y=>lk(y.name)===lk(gp.dataset.gp));if(x){sh.q('#nm').value=x.name;if(x.qty>0)sh.q('#q').value=q1(x.qty);if(UNITS.includes(x.unit))sh.q('#u').value=x.unit;sh.q('#nm').dispatchEvent(new Event('input',{bubbles:true}))}return}
-        if(ev.target.id!=='sv')return;
-        const name=clean(sh.q('#nm').value),qty=+sh.q('#q').value,unit=sh.q('#u').value;
-        if(!name||!(qty>0)||!UNITS.includes(unit))return sh.q('#er').textContent='Enter a name and an amount greater than 0.';
-        const c=classifyFast(name,known),un=!c.food&&(unit==='g'||unit==='ml')?'pcs':unit;
-        const id=await db.groceryList.add({name,qty,unit:un,checked:0,food:c.food,why:c.why,listId:ACTIVE});
-        ghAdd(name,qty,un);
-        sh.close();render();
-        if(!c.food)classifyCommunity(name).then(async f=>{
-          if(f===true){await db.groceryList.update(id,{food:true,why:'saved recipes'});if(!sheetStack.length&&tab==='grocery')render()}})}}};
+      rowEl.classList.add('gone'); setTimeout(render, 200)
+    }
+    if ('new' in d) {
+      if (!KITCHEN) return basicGrocerySheet();
+      const known = await loadKnown();
+      const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u', 'g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
+      const ga = gAuto(sh);
+      let t; sh.el.oninput = ev => {
+        if (ev.target.id !== 'nm') return; ga.draw(); clearTimeout(t);
+        t = setTimeout(() => {
+          const v = clean(ev.target.value), fh = sh.q('#fh'); if (!fh) return;
+          if (!v) { fh.textContent = ''; return }
+          const c = classifyFast(v, known); fh.className = 'uh ' + (c.food ? 'ok' : '');
+          fh.textContent = c.food ? 'Food · goes to your pantry when bought' : 'Looks like a non-food item · stays off your pantry'
+        }, 150)
+      };
+      sh.el.onclick = async ev => {
+        const gp = ev.target.closest('[data-gp]');
+        if (gp) { if (ga.tap(gp.dataset.gp)) return; const x = GH.find(y => lk(y.name) === lk(gp.dataset.gp)); if (x) { sh.q('#nm').value = x.name; if (x.qty > 0) sh.q('#q').value = q1(x.qty); if (UNITS.includes(x.unit)) sh.q('#u').value = x.unit; sh.q('#nm').dispatchEvent(new Event('input', { bubbles: true })) } return }
+        if (ev.target.id !== 'sv') return;
+        const name = clean(sh.q('#nm').value), qty = +sh.q('#q').value, unit = sh.q('#u').value;
+        if (!name || !(qty > 0) || !UNITS.includes(unit)) return sh.q('#er').textContent = 'Enter a name and an amount greater than 0.';
+        const c = classifyFast(name, known), un = !c.food && (unit === 'g' || unit === 'ml') ? 'pcs' : unit;
+        const id = await db.groceryList.add({ name, qty, unit: un, checked: 0, food: c.food, why: c.why, listId: ACTIVE });
+        ghAdd(name, qty, un);
+        sh.close(); render();
+        if (!c.food) classifyCommunity(name).then(async f => {
+          if (f === true) { await db.groceryList.update(id, { food: true, why: 'saved recipes' }); if (!sheetStack.length && tab === 'grocery') render() }
+        })
+      }
+    }
+  };
 }
-async function healPantry(){
-  const fix=(await db.pantryItems.toArray()).filter(i=>(i.unit==='kg'||i.unit==='l')&&i.qty>0&&i.capacity>=200&&i.capacity/i.qty>=50);
-  if(fix.length)await db.pantryItems.bulkPut(fix.map(i=>({...i,capacity:Math.max(i.qty,i.capacity/1000)})));
-  return fix.length>0;
+async function healPantry() {
+  const fix = (await db.pantryItems.toArray()).filter(i => (i.unit === 'kg' || i.unit === 'l') && i.qty > 0 && i.capacity >= 200 && i.capacity / i.qty >= 50);
+  if (fix.length) await db.pantryItems.bulkPut(fix.map(i => ({ ...i, capacity: Math.max(i.qty, i.capacity / 1000) })));
+  return fix.length > 0;
 }
-const offline=()=>$('#ob').classList.toggle('on',!navigator.onLine);
-addEventListener('online',()=>{offline();autoSync()});addEventListener('offline',offline);
-let gBadge=0;
-const drawNav=()=>{$('#n').innerHTML=[['plan','Plan'],['pantry','Pantry'],['grocery','Grocery'],['settings','Settings']].filter(([k])=>KITCHEN||k!=='pantry').map(([k,l])=>`<button data-t="${k}" class="${k===tab?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${l}${k==='grocery'&&gBadge?`<span class="bd">${gBadge}</span>`:''}</button>`).join('')};
-function goHash(h){
-  const k=String(h||'').replace(/^.*#/,'');
-  if(k==='checkin'&&KITCHEN){tab='pantry';render().then(()=>checkinSheet())}
-  else if(['plan','pantry','grocery','settings'].includes(k)){tab=k;render()}
+const offline = () => $('#ob').classList.toggle('on', !navigator.onLine);
+addEventListener('online', () => { offline(); autoSync() }); addEventListener('offline', offline);
+let gBadge = 0;
+const drawNav = () => { $('#n').innerHTML = [['plan', 'Plan'], ['pantry', 'Pantry'], ['grocery', 'Grocery'], ['settings', 'Settings']].filter(([k]) => KITCHEN || k !== 'pantry').map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${l}${k === 'grocery' && gBadge ? `<span class="bd">${gBadge}</span>` : ''}</button>`).join('') };
+function goHash(h) {
+  const k = String(h || '').replace(/^.*#/, '');
+  if (k === 'checkin' && KITCHEN) { tab = 'pantry'; render().then(() => checkinSheet()) }
+  else if (['plan', 'pantry', 'grocery', 'settings'].includes(k)) { tab = k; render() }
 }
-async function render(){
-  const t0=performance.now();
-  if(!KITCHEN&&tab==='pantry')tab='plan';
+async function render() {
+  const t0 = performance.now();
+  if (!KITCHEN && tab === 'pantry') tab = 'plan';
   drawNav();
-  const [n]=await Promise.all([db.groceryList.where('checked').equals(0).count(),({plan:renderPlan,pantry:renderPantry,grocery:renderGrocery,settings:renderSettings}[tab])()]);
-  if(n!==gBadge){gBadge=n;drawNav()}
-  firstUse(topic(),450,true);
-  if(PERF)console.log(`[perf] ${tab} drawn in ${Math.round(performance.now()-t0)} ms`);
+  const [n] = await Promise.all([db.groceryList.where('checked').equals(0).count(), ({ plan: renderPlan, pantry: renderPantry, grocery: renderGrocery, settings: renderSettings }[tab])()]);
+  if (n !== gBadge) { gBadge = n; drawNav() }
+  firstUse(topic(), 450, true);
+  if (PERF) console.log(`[perf] ${tab} drawn in ${Math.round(performance.now() - t0)} ms`);
 }
-async function safeRender(){
-  const stuck=await Promise.race([render().then(()=>false),sleep(4000).then(()=>true)]);
-  if(stuck){try{db.close();await db.open()}catch{}await render()}
+async function safeRender() {
+  const stuck = await Promise.race([render().then(() => false), sleep(4000).then(() => true)]);
+  if (stuck) { try { db.close(); await db.open() } catch { } await render() }
 }
-$('#n').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t&&t!==tab){tab=t;scrollTo(0,0);m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);render().then(()=>pop(m))}};
-const hb=document.createElement('div');hb.id='hb';
-hb.innerHTML=`<button id="rf" aria-label="Refresh and sync">${ic('refresh-cw',17)}</button><button id="hp" aria-label="Help">?</button>`;
+$('#n').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t && t !== tab) { tab = t; scrollTo(0, 0); m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); render().then(() => pop(m)) } };
+const hb = document.createElement('div'); hb.id = 'hb';
+hb.innerHTML = `<button id="rf" aria-label="Refresh and sync">${ic('refresh-cw', 17)}</button><button id="hp" aria-label="Help">?</button>`;
 $('header').append(hb);
-$('#hp').onclick=()=>helpSheet(topic());
-$('#rf').onclick=async e=>{
-  const b=e.currentTarget;if(b.classList.contains('spin'))return;
-  b.classList.add('spin');const t0=Date.now();
-  const r=await syncNow();await render();
-  const w=700-(Date.now()-t0);if(w>0)await sleep(w);
+$('#hp').onclick = () => helpSheet(topic());
+$('#rf').onclick = async e => {
+  const b = e.currentTarget; if (b.classList.contains('spin')) return;
+  b.classList.add('spin'); const t0 = Date.now();
+  const r = await syncNow(); await render();
+  const w = 700 - (Date.now() - t0); if (w > 0) await sleep(w);
   b.classList.remove('spin');
-  toast(r==='pulled'?'Updated from your other device':r==='dirty'?'Changes synced':r==='same'?'Already up to date':r==='anon'?'Sign in to sync between devices':r==='off'?'Cloud backup isn’t available':r==='err'?'Couldn’t sync. Check your connection.':'Already syncing');
+  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? 'Couldn’t sync. Check your connection.' : 'Already syncing');
 };
 offline();
-(async()=>{
-  try{
-    requestPersistence().catch(()=>{});
-    if(await autoRestore())cloud.resetSync();
+(async () => {
+  try {
+    requestPersistence().catch(() => { });
+    if (await autoRestore()) cloud.resetSync();
     await loadPrefs();
-    const fresh=await maybeWelcome();
-    if(fresh)markNotice();
-    m.classList.add('stagger');setTimeout(()=>m.classList.remove('stagger'),600);
-    setOnChange(async()=>{
-      if(!cloud.isReady())return;
-      const r=await cloud.sync();
-      if(r==='pulled'){await loadPrefs();if(!sheetStack.length)render()}
+    const fresh = await maybeWelcome();
+    if (fresh) markNotice();
+    m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600);
+    setOnChange(async () => {
+      if (!cloud.isReady()) return;
+      const r = await cloud.sync();
+      if (r === 'pulled') { await loadPrefs(); if (!sheetStack.length) render() }
     });
     await safeRender();
-    window.__ok=1;const bt=document.getElementById('boot');if(bt)bt.style.display='none';
-    timers.resume();drawTimers();
-    if(location.hash)goHash(location.hash);
-    if(KITCHEN)loadEngine().then(()=>{Promise.all([healPantry(),backfill()]).then(r=>r.some(Boolean)&&render());return syncSoon()}).catch(()=>{});
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!sheetStack.length){cloud.touchOpen();if(!db.isOpen())db.open().catch(()=>{});safeRender();autoSync()}});
-    cloud.init().then(async ok=>{if(!ok||!cloud.signedIn())return;cloud.touchOpen();
-      const r=await cloud.sync();lastPull=Date.now();
-      if(r==='pulled'){await loadPrefs();render()}
-      if(tab==='settings')render()}).catch(()=>{});
-    if(!fresh)setTimeout(updateNotice,900);
-    setInterval(autoSync,30000);
-    if('serviceWorker'in navigator){
-      const hadController=!!navigator.serviceWorker.controller;let reloading=false;
-      navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloading){reloading=true;location.reload()}});
-      navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(async r=>{try{await r.periodicSync?.register('shortage-check',{minInterval:36e5})}catch{}}).catch(()=>{});
-      navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='check-shortages')checkUpcomingMenuShortages(48).catch(()=>{});else if(e.data&&e.data.go)goHash(e.data.go)})}
-    setInterval(()=>checkUpcomingMenuShortages(48).catch(()=>{}),36e5);
-  }catch(e){
+    window.__ok = 1; const bt = document.getElementById('boot'); if (bt) bt.style.display = 'none';
+    preppy.init({busy:()=>sheetStack.length>0||tab==='settings',state:async()=>{const t=today(),e=addDays(t,2),[p,g]=await Promise.all([db.mealPlans.where('date').between(t,e,true,true).count(),db.groceryList.where('checked').equals(0).count()]);return {plan:p===0,list:p>0&&g===0&&habits.usualDays().includes(weekdayOf(Date.now(),habits.get().tz))}},act:k=>{if(k==='plan'){tab='plan';sel=today();const h=new Date().getHours();render().then(()=>addSheet(h<11?'breakfast':h<16?'lunch':'dinner'))}else{tab='grocery';render()}}});
+    timers.resume(); drawTimers();
+    if (location.hash) goHash(location.hash);
+    if (KITCHEN) loadEngine().then(() => { Promise.all([healPantry(), backfill()]).then(r => r.some(Boolean) && render()); return syncSoon() }).catch(() => { });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !sheetStack.length) { cloud.touchOpen(); if (!db.isOpen()) db.open().catch(() => { }); safeRender(); autoSync() } });
+    cloud.init().then(async ok => {
+      if (!ok || !cloud.signedIn()) return; cloud.touchOpen();
+      const r = await cloud.sync(); lastPull = Date.now();
+      if (r === 'pulled') { await loadPrefs(); render() }
+      if (tab === 'settings') render()
+    }).catch(() => { });
+    if (!fresh) setTimeout(updateNotice, 900);
+    setInterval(autoSync, 30000);
+    if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller; let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload() } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async r => { try { await r.periodicSync?.register('shortage-check', { minInterval: 36e5 }) } catch { } }).catch(() => { });
+      navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'check-shortages') checkUpcomingMenuShortages(48).catch(() => { }); else if (e.data && e.data.go) goHash(e.data.go) })
+    }
+    setInterval(() => checkUpcomingMenuShortages(48).catch(() => { }), 36e5);
+  } catch (e) {
     console.error(e);
-    const blocked=/indexeddb|storage|quota|dexie|database|openerror|invalidstate/i.test(String(e?.name)+' '+String(e?.message));
-    errorScreen(blocked?'Storage is blocked':'Prepd couldn’t start',blocked?'Prepd needs to save data on your device, but your browser is blocking storage. Turn off private browsing or allow site data, then reload.':'Something went wrong while opening the app. Your data is safe. Try reloading.');
+    const blocked = /indexeddb|storage|quota|dexie|database|openerror|invalidstate/i.test(String(e?.name) + ' ' + String(e?.message));
+    errorScreen(blocked ? 'Storage is blocked' : 'Prepd couldn’t start', blocked ? 'Prepd needs to save data on your device, but your browser is blocking storage. Turn off private browsing or allow site data, then reload.' : 'Something went wrong while opening the app. Your data is safe. Try reloading.');
   }
 })();
