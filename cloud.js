@@ -79,12 +79,12 @@ async function run(){
     if(i>=q.length-1&&!r.more)break;
   }
   commit();s.pull=top;s.push=t0-1;ls(sk(),JSON.stringify(s));
-  return pulled?'pulled':rows.length?'dirty':'same';
+  lastError='';return pulled?'pulled':rows.length?'dirty':'same';
 }
 export function sync(){
   if(!user)return Promise.resolve('off');
   if(busy){again=true;return busy}
-  busy=run().catch(()=>'err').finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
+  busy=run().catch(e=>{lastError=String(e&&e.message||e);return 'err'}).finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
   return busy;
 }
 export async function shareRecipe(name,ingredients,servings,sourceUrl,steps=[]){
