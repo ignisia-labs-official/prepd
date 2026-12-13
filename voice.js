@@ -5,10 +5,8 @@ const get=k=>{try{return localStorage.getItem(k)}catch{return null}},set=k=>{try
 let ctx=null,tts=null,asr=null,cur=null,paused=false,tok=0,hook=null,natC=null,natR=null,W=null,seq=0;const cache=new Map(),pend=new Map();
 const AC=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)());
 export const unlock=()=>{try{const a=AC();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}catch{}};
-export const mem=()=>navigator.deviceMemory||0;
-export const kind=c=>c==='en'&&mem()>=6?'kokoro':'piper';
-export const size=c=>Math.round(((kind(c)==='kokoro'?92:65)+(c==='en'?40:45))/10)*10;
-export const ready=c=>!!get(`pbv_${kind(c)}_${c}`);
+export const size=c=>Math.round((65+(c==='en'?40:45))/10)*10;
+export const ready=c=>!!get(`pbv_piper_${c}`);
 const wk=()=>{
   if(W)return W;
   W=new Worker('tts-worker.js',{type:'module'});
@@ -27,21 +25,20 @@ async function nat(c){
   return natR;
 }
 export async function prepare(c,cb=()=>{}){
-  unlock();const k=kind(c),L=lg(c);
-  if(!tts||tts.k!==k||tts.c!==c){await rpc({op:'init',kind:k,voice:L.v},p=>cb(p*.6));tts={k,c}}
+  unlock();
+  if(!tts||tts.c!==c){await rpc({op:'init',voice:lg(c).v},p=>cb(p*.6));tts={c}}
   if(!(await nat(c))&&(!asr||asr.c!==c)){
     const T=await import(TF);
     asr={c,f:await T.pipeline('automatic-speech-recognition',c==='en'?'Xenova/whisper-tiny.en':'Xenova/whisper-tiny',{progress_callback:(f=>p=>{if(p&&p.status==='progress'&&p.total){f[p.file]=[p.loaded,p.total];let l=0,t=0;for(const v of Object.values(f)){l+=v[0];t+=v[1]}cb(.6+l/t*.4)}})({})})};
   }
-  cb(1);set(`pbv_${k}_${c}`);
+  cb(1);set(`pbv_piper_${c}`);
 }
 const play=b=>new Promise(r=>{const s=AC().createBufferSource();s.buffer=b;s.connect(ctx.destination);s.onended=r;cur=s;s.start()});
 async function synth(t,c){
   const d=await rpc({op:'say',text:t,voice:lg(c).v});
-  if(d.t==='k'){const b=AC().createBuffer(1,d.audio.length,d.sr);b.copyToChannel(d.audio,0);return b}
   return AC().decodeAudioData(d.buf);
 }
-const parts=t=>(String(t).match(/[^.!?…;:\n]+[.!?…;:]*/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
+const parts=t=>(String(t).match(/[^.!?…;:\n。！？]+[.!?…;:。！？]*/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
 const sys=(t,c)=>new Promise(r=>{try{const s=speechSynthesis,v=s.getVoices().find(x=>x.localService&&x.lang.toLowerCase().startsWith(c));if(!v)return r();const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;u.onend=u.onerror=r;s.speak(u)}catch{r()}});
 export function stop(){tok++;try{cur&&cur.stop()}catch{}cur=null;try{speechSynthesis.cancel()}catch{}paused=false}
 export async function speak(t,c){
