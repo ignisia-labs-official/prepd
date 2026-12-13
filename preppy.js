@@ -265,7 +265,7 @@ function pk(o){
   if($('#pbw'))return;
   const side=Math.random()<.5?'l':'r',w=document.createElement('div');w.id='pbw';w.className=side+(o?' n':'');
   if(!o)w.style.bottom=(24+Math.random()*28)+'%';
-  const b=o?`<div class="pbq">${esc(o.t)}</div><div class="pbk">${o.b.map((x,k)=>`<button class="cp" data-k="${k}">${esc(x[0])}</button>`).join('')}</div>`:`<div class="pbq">${esc(pick('wave'))}</div>`;
+  const b=o?`<div class="pbq">${esc(o.t)}</div><div class="pbk">${o.b.map((x,k)=>`<button class="cp" data-k="${k}">${esc(x[0])}</button>`).join('')}</div>`:``;
   w.innerHTML=`<button class="pbw1" aria-label="Preppy">${face()}</button><div class="pbwb">${b}</div>`;document.body.append(w);
   const out=()=>{w.classList.remove('in','wv');setTimeout(()=>w.remove(),600)};
   w.onclick=e=>{
