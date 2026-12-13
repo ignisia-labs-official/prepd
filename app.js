@@ -1273,7 +1273,7 @@ $('#rf').onclick = async e => {
   const r = await syncNow(); await render();
   const w = 700 - (Date.now() - t0); if (w > 0) await sleep(w);
   b.classList.remove('spin');
-  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r==='err'?('Couldn’t sync: '+(cloud.getError()||'check your connection')):
+  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? `Couldn’t sync: ${cloud.getError() || 'check your connection'}` : 'Already syncing');
 };
 offline();
 (async () => {
