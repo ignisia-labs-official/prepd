@@ -158,7 +158,8 @@ function openOv(){
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{if(A)A.wl=w;else w.release()}).catch(()=>{})}catch{}
 }
 function closeOv(){if(A&&A.ov){A.ov.remove();A.ov=null}}
-const stT=i=>detectTimers(A.c.steps[i]).map((d,k)=>({...d,k:`${A.c.id}:${i}:${k}`}));
+const os=()=>A.c.orig||A.c.steps;
+const stT=i=>detectTimers(os()[i]).map((d,k)=>({...d,k:`${A.c.id}:${i}:${k}`}));
 const running=()=>timers.all().filter(t=>String(t.id).startsWith(A.c.id+':'));
 const tn=t=>String(t.label).split(' · ').slice(1).join(' · ')||t.label;
 function rend(){
@@ -236,7 +237,7 @@ async function act(r){
   }
   case 'timer_stop':{const rn=running();if(!rn.length)return say(pick('tnostop'));rn.forEach(t=>timers.stop(t.id));rend();return say(pick('tstop'))}
   case 'timer_status':{const rn=running();return say(rn.length?rn.map(t=>pick('tleft',{t:tn(t),d:dur(timers.left(t))})).join(' '):pick('tnoleft'))}
-  case 'temperature':{const m=A.c.steps[i].match(/\d{2,3}\s*(?:°|º|degrees?)\s*[CF]?/i);return say(m?pick('temp',{x:m[0].replace(/°|º/,' degrees ').replace(/\s+/g,' ').trim()}):pick('tempN'))}
+  case 'temperature':{const m=os()[i].match(/\d{2,3}\s*(?:°|º|degrees?)\s*[CF]?/i);return say(m?pick('temp',{x:m[0].replace(/°|º/,' degrees ').replace(/\s+/g,' ').trim()}):pick('tempN'))}
   case 'duration':{const d=stT(i).reduce((a,x)=>a+x.seconds,0);return say(d?pick('dur',{d:dur(d)}):pick('durN'))}
   case 'wait':return say(pick('hold'));
   case 'sleep':case 'quit':await say(pick('sleep'));return sleep(0);
@@ -265,7 +266,7 @@ function pk(o){
   if($('#pbw'))return;
   const side=Math.random()<.5?'l':'r',w=document.createElement('div');w.id='pbw';w.className=side+(o?' n':'');
   if(!o)w.style.bottom=(24+Math.random()*28)+'%';
-  const b=o?`<div class="pbq">${esc(o.t)}</div><div class="pbk">${o.b.map((x,k)=>`<button class="cp" data-k="${k}">${esc(x[0])}</button>`).join('')}</div>`:``;
+  const b=o?`<div class="pbq">${esc(o.t)}</div><div class="pbk">${o.b.map((x,k)=>`<button class="cp" data-k="${k}">${esc(x[0])}</button>`).join('')}</div>`:'';
   w.innerHTML=`<button class="pbw1" aria-label="Preppy">${face()}</button><div class="pbwb">${b}</div>`;document.body.append(w);
   const out=()=>{w.classList.remove('in','wv');setTimeout(()=>w.remove(),600)};
   w.onclick=e=>{
