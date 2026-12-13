@@ -21,7 +21,7 @@ import { ic, ib, badge } from './icons.js';
 import * as pk from './passkey.js';
 import * as diet from './diet.js';
 import { clean, cleanText } from './sanitize.js';
-import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto } from './i18n.js'; import { combo } from './combo.js'; import * as preppy from './preppy.js';
+import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, trList, startTranslate } from './i18n.js'; import { combo } from './combo.js'; import * as preppy from './preppy.js';
 let DP = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); DP = e });
 addEventListener('appinstalled', () => { DP = null; toast('Prepd installed') });
@@ -173,7 +173,7 @@ function helloCard(todayPlans, groceryN, eaten, planned, nudge, checkDue) {
   cloud.enabled && !cloud.signedIn() ? `<button class="cp" data-acct="1">Back up my data</button>` : '',
   nudge && nudge.send ? `<button class="cp ghost" data-dismiss="1">Not now</button>` : ''].join('');
   const pct = planned ? Math.min(100, Math.round(eaten / planned * 100)) : 0;
-  return `<div class="hello"><div class="hi">Hey ${esc(who() || 'there')}</div><div class="hq">${line2}</div>${planned ? `<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>` : ''}<div class="chips">${chips}</div></div>`;
+  return `<div class="hello"><div class="hi">Hey <span data-nt>${esc(who() || 'there')}</span></div><div class="hq">${line2}</div>${planned ? `<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>` : ''}<div class="chips">${chips}</div></div>`;
 }
 function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.add('on'))); setTimeout(() => { e.classList.remove('on'); setTimeout(() => e.remove(), 400) }, 2600) }
 const head = (t, s = '') => { $('#t').textContent = t; $('#s').textContent = s };
@@ -311,7 +311,7 @@ async function syncNow() {
     if (!cloud.enabled || !await cloud.init()) return 'off';
     if (!cloud.signedIn()) return 'anon';
     const r = await cloud.sync();
-    if (r === 'pulled') await loadPrefs(); await initLang();
+    if (r === 'pulled') await loadPrefs();
     lastPull = Date.now(); return r;
   } catch { return 'err' } finally { pulling = false }
 }
@@ -652,15 +652,18 @@ async function recipesSheet() {
   sh.el.oninput = e => { if (e.target.id !== 'rq') return; const q = lk(e.target.value); sh.q('#rl').innerHTML = rs.filter(r => lk(r.name).includes(q)).map(row).join('') };
   sh.el.onclick = e => { const b = e.target.closest('[data-rv]'); if (!b) return; const r = rs.find(x => x.id === +b.dataset.rv); if (r) stepsSheet(r, st(r)) };
 }
-async function stepsSheet(r, steps, p) {
+async function stepsSheet(r, steps0, p) {
   await loadEngine();
   firstUse('steps', 650);
-  const key = (i, k) => `${r.id}:${i}:${k}`, sv0 = r.servings || 1, ings = r.ingredients || [], srcU = r.sourceUrl || r.source_url;
+  const ings = r.ingredients || [];
+  let name = r.name, steps = steps0, inames = ings.map(i => i.name);
+  if (curLang() !== 'en') { const T = await trList([r.name, ...steps0, ...inames]); name = T[0]; steps = T.slice(1, 1 + steps0.length); inames = T.slice(1 + steps0.length) }
+  const key = (i, k) => `${r.id}:${i}:${k}`, sv0 = r.servings || 1, srcU = r.sourceUrl || r.source_url;
   let mk = p ? (p.portions ?? (p.scale || 1) * sv0) : sv0;
-  const secs = steps.reduce((a, t) => a + detectTimers(t).reduce((x, d) => x + d.seconds, 0) + 120, 0), mins = steps.length ? Math.max(5, Math.round(secs / 300) * 5) : 0, kc = ings.length ? Math.round(kcal(r) / sv0) : 0;
-  const igs = () => ings.map(i => `<div class="ig"><span>${esc(i.name)}</span><b>${q1(i.qty * mk / sv0)} ${i.unit}</b></div>`).join('');
-  const txt = () => `${r.name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map(i => `- ${q1(i.qty * mk / sv0)} ${i.unit} ${i.name}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
-  const sh = sheet(`<h3>${esc(r.name)}</h3><div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>` : ''}${steps.length ? `<h4>Steps</h4>${steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(t).map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`, () => pb.close()); const pb = preppy.attach(sh, { id: r.id, name: r.name, steps, ings, sv0, mk: () => mk });
+  const secs = steps0.reduce((a, t) => a + detectTimers(t).reduce((x, d) => x + d.seconds, 0) + 120, 0), mins = steps0.length ? Math.max(5, Math.round(secs / 300) * 5) : 0, kc = ings.length ? Math.round(kcal(r) / sv0) : 0;
+  const igs = () => ings.map((i, k) => `<div class="ig"><span>${esc(inames[k])}</span><b>${q1(i.qty * mk / sv0)} ${i.unit}</b></div>`).join('');
+  const txt = () => `${name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map((i, k) => `- ${q1(i.qty * mk / sv0)} ${i.unit} ${inames[k]}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
+  const sh = sheet(`<h3>${esc(name)}</h3><div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4><div class="ing" id="ig">${igs()}</div>` : ''}${steps.length ? `<h4>Steps</h4>${steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`, () => pb.close()); const pb = preppy.attach(sh, { id: r.id, name, steps, orig: steps0, ings: ings.map((i, k) => ({ ...i, name: inames[k] })), sv0, mk: () => mk });
   const upd = () => {
     if (!document.body.contains(sh.el)) { off(); return }
     sh.el.querySelectorAll('.tm').forEach(b => {
@@ -673,13 +676,13 @@ async function stepsSheet(r, steps, p) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'cl') return sh.close();
     if (b.id === 'rpl') return planPick(r, mk);
-    if (b.id === 'rsh') { const t = txt(); if (navigator.share) navigator.share({ title: r.name, text: t }).catch(() => { }); else navigator.clipboard?.writeText(t).then(() => toast('Recipe copied'), () => toast('Couldn’t copy')); return }
+    if (b.id === 'rsh') { const t = txt(); if (navigator.share) navigator.share({ title: name, text: t }).catch(() => { }); else navigator.clipboard?.writeText(t).then(() => toast('Recipe copied'), () => toast('Couldn’t copy')); return }
     if (b.dataset.sc) { mk = Math.max(.5, mk + (+b.dataset.sc) * .5); sh.q('#mk').textContent = q1(mk); const g = sh.q('#ig'); if (g) g.innerHTML = igs(); return }
     if (b.dataset.done !== undefined) { const on = b.closest('.step').classList.toggle('done'); b.classList.toggle('on', on); b.textContent = on ? '✓' : '' }
     if (b.dataset.tk) {
       if (timers.find(b.dataset.tk)) timers.stop(b.dataset.tk);
       else {
-        timers.start(b.dataset.tk, `${r.name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started');
+        timers.start(b.dataset.tk, `${name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started');
         askNotif()
       }
     }
@@ -906,7 +909,7 @@ async function renderSettings() {
   const pst = await push.status(), dd = habits.daysSinceCheckin();
   const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
   const acct = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
-    : cloud.signedIn() ? `<div class="acct"><div class="av">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@${esc(who())}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
+    : cloud.signedIn() ? `<div class="acct"><div class="av">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span></b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
       : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
   const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
   const rcpRow = `<button class="row" id="rcps"><span class="em sm">${ic('list', 22)}</span><div class="t"><b>Recipes</b><div class="s">Open, share or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
@@ -914,7 +917,7 @@ async function renderSettings() {
   const lgRows = ['privacy', 'terms', 'cookies'].map(k => `<button class="row" data-lg="${k}"><div class="t"><b>${LEGAL[k].t}</b></div><span style="color:var(--mute)">›</span></button>`).join('');
   const dxChips = () => { const d = diet.get(); return diet.PRESETS.filter(([k]) => d.p.includes(k)).map(([k, l]) => `<span class="chip">${l}<button data-dpx="${k}" aria-label="Remove ${l}">✕</button></span>`).join('') + d.c.map((x, i) => `<span class="chip">${esc(x.w)}${x.a ? ` → ${esc(x.a)}` : ''}<button data-dx="${i}" aria-label="Remove ${esc(x.w)}">✕</button></span>`).join('') };
   const dietHtml = `<h4>Dietary preferences</h4>${note('Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.')}<div id="dxl" style="margin-bottom:.4rem">${dxChips()}</div><div id="dxc"></div><label class="tog"><div><b>Strict mode</b><div class="s">On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.</div></div><input type="checkbox" class="sw" id="dxs" ${diet.get().s ? 'checked' : ''}></label>`;
-  const langHtml = `<h4>Language</h4>${note('The app and Preppy use this language. It starts as your device language.')}<div class="acct"><div class="av">${ic('globe', 22)}</div><div class="t"><b>${esc(langName(curLang()))}</b><div class="s">${isAuto() ? 'Device language' : 'Chosen by you'}</div></div>${isAuto() ? '' : '<button class="g" id="lgauto">Use device</button>'}</div><div id="lgc"></div>`;
+  const langHtml = `<h4>Language</h4>${note('The app and Preppy use this language. It starts as your device language.')}<div class="acct"><div class="av">${ic('globe', 22)}</div><div class="t"><b data-nt>${esc(langName(curLang()))}</b><div class="s">${isAuto() ? 'Device language' : 'Chosen by you'}</div></div>${isAuto() ? '' : '<button class="g" id="lgauto">Use device</button>'}</div><div id="lgc"></div>`;
   const pbHtml = `<h4>Preppy</h4><label class="tog"><div><b>Preppy peeks and nudges</b><div class="s">He waves now and then and reminds you to plan. Voice cooking works either way.</div></div><input type="checkbox" class="sw" id="pbtg" ${preppy.nudges() ? 'checked' : ''}></label>${note('Preppy runs fully on your device. Your voice is never sent anywhere.')}`; m.innerHTML = featCard + rcpRow + instRow + `<div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k, l]) => `<button data-dt="${k}"${k === getDetail() ? ' class="on"' : ''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen ? 'open' : ''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length === 1 ? '' : 's'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}` +
     (names.length ? names.map(n => {
       const p = pkgFor({ name: n, unit: seen.get(n) });
@@ -1276,11 +1279,15 @@ $('#rf').onclick = async e => {
   toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? `Couldn’t sync: ${cloud.getError() || 'check your connection'}` : 'Already syncing');
 };
 offline();
+let trc = null;
+const trProg = p => { if (!trc) { trc = document.createElement('div'); trc.className = 'toast on'; trc.dataset.nt = '1'; document.body.append(trc) } trc.textContent = `Downloading translator… ${Math.round(p * 100)}%` };
+const trDone = () => { if (trc) { trc.remove(); trc = null } };
 (async () => {
   try {
     requestPersistence().catch(() => { });
     if (await autoRestore()) cloud.resetSync();
     await loadPrefs();
+    await initLang();
     const fresh = await maybeWelcome();
     if (fresh) markNotice();
     m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600);
@@ -1291,7 +1298,8 @@ offline();
     });
     await safeRender();
     window.__ok = 1; const bt = document.getElementById('boot'); if (bt) bt.style.display = 'none';
-    preppy.init({busy:()=>sheetStack.length>0||tab==='settings',state:async()=>{const t=today(),e=addDays(t,2),[p,g]=await Promise.all([db.mealPlans.where('date').between(t,e,true,true).count(),db.groceryList.where('checked').equals(0).count()]);return {plan:p===0,list:p>0&&g===0&&habits.usualDays().includes(weekdayOf(Date.now(),habits.get().tz))}},act:k=>{if(k==='plan'){tab='plan';sel=today();const h=new Date().getHours();render().then(()=>addSheet(h<11?'breakfast':h<16?'lunch':'dinner'))}else{tab='grocery';render()}}});
+    if (curLang() !== 'en') startTranslate(trProg).then(r => { trDone(); if (r === 'fail') toast('Couldn’t load the translator. Some text stays in English.') }).catch(trDone);
+    preppy.init({ busy: () => sheetStack.length > 0 || tab === 'settings', state: async () => { const t = today(), e = addDays(t, 2), [p, g] = await Promise.all([db.mealPlans.where('date').between(t, e, true, true).count(), db.groceryList.where('checked').equals(0).count()]); return { plan: p === 0, list: p > 0 && g === 0 && habits.usualDays().includes(weekdayOf(Date.now(), habits.get().tz)) } }, act: k => { if (k === 'plan') { tab = 'plan'; sel = today(); const h = new Date().getHours(); render().then(() => addSheet(h < 11 ? 'breakfast' : h < 16 ? 'lunch' : 'dinner')) } else { tab = 'grocery'; render() } } });
     timers.resume(); drawTimers();
     if (location.hash) goHash(location.hash);
     if (KITCHEN) loadEngine().then(() => { Promise.all([healPantry(), backfill()]).then(r => r.some(Boolean) && render()); return syncSoon() }).catch(() => { });
