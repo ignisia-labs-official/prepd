@@ -1,15 +1,22 @@
 import {LANGS} from './i18n.js';
-const TF='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm',KK='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm',PP='https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm';
+const TF='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm';
 const lg=c=>LANGS.find(x=>x.c===c)||LANGS[0];
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}},set=k=>{try{localStorage.setItem(k,'1')}catch{}};
-let ctx=null,tts=null,asr=null,cur=null,paused=false,tok=0,hook=null,natC=null,natR=null;const cache=new Map();
+let ctx=null,tts=null,asr=null,cur=null,paused=false,tok=0,hook=null,natC=null,natR=null,W=null,seq=0;const cache=new Map(),pend=new Map();
 const AC=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)());
 export const unlock=()=>{try{const a=AC();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}catch{}};
 export const mem=()=>navigator.deviceMemory||0;
 export const kind=c=>c==='en'&&mem()>=6?'kokoro':'piper';
 export const size=c=>Math.round(((kind(c)==='kokoro'?92:65)+(c==='en'?40:45))/10)*10;
 export const ready=c=>!!get(`pbv_${kind(c)}_${c}`);
-const agg=cb=>{const f={};return p=>{if(p&&p.status==='progress'&&p.total){f[p.file]=[p.loaded,p.total];let l=0,t=0;for(const v of Object.values(f)){l+=v[0];t+=v[1]}cb(l/t)}}};
+const wk=()=>{
+  if(W)return W;
+  W=new Worker('tts-worker.js',{type:'module'});
+  W.onmessage=e=>{const d=e.data,p=pend.get(d.id);if(!p)return;if(d.t==='p'){p.cb&&p.cb(d.p);return}pend.delete(d.id);d.t==='e'?p.rej(new Error(d.m)):p.res(d)};
+  W.onerror=()=>{for(const p of pend.values())p.rej(new Error('tts'));pend.clear();try{W.terminate()}catch{}W=null;tts=null};
+  return W;
+};
+const rpc=(m,cb)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej,cb});wk().postMessage({id,...m})});
 async function nat(c){
   if(natC===c)return natR;
   natC=c;natR=null;
@@ -21,39 +28,50 @@ async function nat(c){
 }
 export async function prepare(c,cb=()=>{}){
   unlock();const k=kind(c),L=lg(c);
-  if(!tts||tts.k!==k||tts.c!==c){
-    if(k==='kokoro'){const {KokoroTTS}=await import(KK);tts={k,c,m:await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',progress_callback:agg(p=>cb(p*.6))})}}
-    else{const m=await import(PP);await m.download(L.v,p=>p&&p.total&&cb(p.loaded/p.total*.6));tts={k,c,m}}
-  }
+  if(!tts||tts.k!==k||tts.c!==c){await rpc({op:'init',kind:k,voice:L.v},p=>cb(p*.6));tts={k,c}}
   if(!(await nat(c))&&(!asr||asr.c!==c)){
     const T=await import(TF);
-    asr={c,f:await T.pipeline('automatic-speech-recognition',c==='en'?'Xenova/whisper-tiny.en':'Xenova/whisper-tiny',{progress_callback:agg(p=>cb(.6+p*.4))})};
+    asr={c,f:await T.pipeline('automatic-speech-recognition',c==='en'?'Xenova/whisper-tiny.en':'Xenova/whisper-tiny',{progress_callback:(f=>p=>{if(p&&p.status==='progress'&&p.total){f[p.file]=[p.loaded,p.total];let l=0,t=0;for(const v of Object.values(f)){l+=v[0];t+=v[1]}cb(.6+l/t*.4)}})({})})};
   }
   cb(1);set(`pbv_${k}_${c}`);
 }
 const play=b=>new Promise(r=>{const s=AC().createBufferSource();s.buffer=b;s.connect(ctx.destination);s.onended=r;cur=s;s.start()});
 async function synth(t,c){
-  if(tts.k==='kokoro'){const a=await tts.m.generate(t,{voice:'af_heart'}),b=AC().createBuffer(1,a.audio.length,a.sampling_rate);b.copyToChannel(a.audio,0);return b}
-  const w=await tts.m.predict({text:t,voiceId:lg(c).v});return AC().decodeAudioData(await w.arrayBuffer());
+  const d=await rpc({op:'say',text:t,voice:lg(c).v});
+  if(d.t==='k'){const b=AC().createBuffer(1,d.audio.length,d.sr);b.copyToChannel(d.audio,0);return b}
+  return AC().decodeAudioData(d.buf);
 }
+const parts=t=>(String(t).match(/[^.!?…;:\n]+[.!?…;:]*/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
 const sys=(t,c)=>new Promise(r=>{try{const s=speechSynthesis,v=s.getVoices().find(x=>x.localService&&x.lang.toLowerCase().startsWith(c));if(!v)return r();const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;u.onend=u.onerror=r;s.speak(u)}catch{r()}});
 export function stop(){tok++;try{cur&&cur.stop()}catch{}cur=null;try{speechSynthesis.cancel()}catch{}paused=false}
 export async function speak(t,c){
   stop();const my=++tok;paused=true;
+  const buf=s=>{const k=c+s,h=cache.get(k);if(h)return Promise.resolve(h);return synth(s,c).then(x=>{cache.set(k,x);if(cache.size>60)cache.delete(cache.keys().next().value);return x})};
   try{
-    if(tts){let b=cache.get(c+t);if(!b){b=await synth(t,c);if(my!==tok)return;cache.set(c+t,b);if(cache.size>40)cache.delete(cache.keys().next().value)}await play(b)}
-    else await sys(t,c);
+    if(tts){
+      const ps=parts(t);let nx=buf(ps[0]);
+      for(let i=0;i<ps.length;i++){
+        const b=await nx;if(my!==tok)return;
+        nx=i+1<ps.length?buf(ps[i+1]):null;nx&&nx.catch(()=>{});
+        await play(b);if(my!==tok)return;
+      }
+    }else await sys(t,c);
   }catch{if(my===tok)await sys(t,c)}
   finally{if(my===tok)setTimeout(()=>{if(my===tok){paused=false;hook&&hook()}},400)}
 }
 function nl(SR,c,h){
-  let on=1,r,t,buf='';
+  let on=1,r,t,buf='',fails=0,t1=0;
   const fire=()=>{const s=buf.trim();buf='';hook&&hook();if(s)h.onText(s)};
   const go=()=>{
-    if(!on)return;r=new SR();r.lang=lg(c).b;r.continuous=true;r.interimResults=true;r.processLocally=true;
+    if(!on)return;t1=performance.now();r=new SR();r.lang=lg(c).b;r.continuous=true;r.interimResults=true;r.processLocally=true;
     r.onresult=e=>{if(paused)return;buf=[...e.results].map(x=>x[0].transcript).join(' ');h.onHear(buf);clearTimeout(t);t=setTimeout(fire,2000)};
-    r.onend=()=>{if(on)setTimeout(go,100)};
-    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){on=0;h.onError()}};
+    r.onend=()=>{
+      if(!on)return;
+      fails=performance.now()-t1<1500?fails+1:0;
+      if(fails>6){on=0;h.onError();return}
+      setTimeout(go,fails>2?800:150);
+    };
+    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='language-not-supported'){on=0;h.onError()}};
     try{r.start()}catch{}
   };
   hook=()=>{buf='';clearTimeout(t);try{r.abort()}catch{}};
