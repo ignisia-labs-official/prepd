@@ -311,7 +311,7 @@ async function syncNow() {
     if (!cloud.enabled || !await cloud.init()) return 'off';
     if (!cloud.signedIn()) return 'anon';
     const r = await cloud.sync();
-    if (r === 'pulled') await loadPrefs();
+    if (r === 'pulled') await loadPrefs(); await initLang();
     lastPull = Date.now(); return r;
   } catch { return 'err' } finally { pulling = false }
 }
@@ -966,7 +966,7 @@ async function renderSettings() {
     if (b.id === 'si') authSheet('signin');
     if (b.id === 'so') { await cloud.signOut(); toast('Signed out. Your data stays on this device.'); render() }
     if (b.id === 'da') deleteFlow();
-    if (d.rs) { await saveSet('staples', staples.filter(x => x !== d.rs)); await loadPrefs(); await initLang(); render(); syncSoon() }
+    if (d.rs) { await saveSet('staples', staples.filter(x => x !== d.rs)); await loadPrefs(); render(); syncSoon() }
     if (b.id === 'addst') {
       const add = $('#st').value.split(',').map(x => clean(x, 40).toLowerCase()).filter(Boolean); if (!add.length) return;
       await saveSet('staples', [...new Set([...staples, ...add])]); await loadPrefs();
@@ -1273,7 +1273,7 @@ $('#rf').onclick = async e => {
   const r = await syncNow(); await render();
   const w = 700 - (Date.now() - t0); if (w > 0) await sleep(w);
   b.classList.remove('spin');
-  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? 'Couldn’t sync. Check your connection.' : 'Already syncing');
+  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r==='err'?('Couldn’t sync: '+(cloud.getError()||'check your connection')):
 };
 offline();
 (async () => {
