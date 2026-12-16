@@ -1,0 +1,261 @@
+{
+  "ui": {
+    "Cook with Preppy": "Masak bersama Preppy",
+    "Wake Preppy": "Bangunkan Preppy",
+    "Step {a} of {b}": "Langkah {a} dari {b}",
+    "Close": "Tutup",
+    "Previous step": "Langkah sebelumnya",
+    "Next step": "Langkah berikutnya",
+    "Download": "Unduh",
+    "Not now": "Nanti saja",
+    "Retry": "Coba lagi",
+    "Plan": "Rencanakan",
+    "Open list": "Buka daftar",
+    "Later": "Nanti",
+    "Dietary preferences": "Pilihan diet",
+    "Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.": "“Kejutkan aku” melewati resep yang melanggar ini, dan setiap makanan yang kamu tambahkan akan diperiksa. Kemungkinan besar cocok dan item “mungkin mengandung” juga ditandai, lengkap dengan penggantinya. Pencocokan berdasarkan nama bahan, jadi selalu periksa label jika kamu punya alergi.",
+    "Strict mode": "Mode ketat",
+    "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "Aktif: tidak ada yang ditandai atau belum pasti yang bisa direncanakan, dan “Kejutkan aku” hanya menampilkan resep yang bersih. Nonaktif: bahan yang ditandai ditampilkan dengan pengganti dan kamu tetap bisa menambahkan makanannya.",
+    "Language": "Bahasa",
+    "The app and Preppy use this language. It starts as your device language.": "Aplikasi dan Preppy memakai bahasa ini. Awalnya mengikuti bahasa perangkatmu.",
+    "Device language": "Bahasa perangkat",
+    "Chosen by you": "Pilihanmu",
+    "Use device": "Pakai bahasa perangkat",
+    "Preppy peeks and nudges": "Preppy mengintip dan mengingatkan",
+    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Dia melambai sesekali dan mengingatkanmu untuk merencanakan. Masak dengan suara tetap bisa.",
+    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy berjalan sepenuhnya di perangkatmu. Suaramu tidak pernah dikirim ke mana pun.",
+    "Search languages": "Cari bahasa",
+    "Already using": "Sedang dipakai",
+    "No language matches “{q}”. Preppy can speak {l}.": "Tidak ada bahasa yang cocok dengan “{q}”. Preppy bisa berbicara {l}.",
+    "Diet": "Diet",
+    "Avoid “{q}”": "Hindari “{q}”",
+    "Add to my list": "Tambahkan ke daftarku",
+    "Already on your list": "Sudah ada di daftarmu",
+    "You can add up to 30": "Kamu bisa menambahkan hingga 30",
+    "Not added. Doesn’t fit your diet: {x}": "Tidak ditambahkan. Tidak cocok dengan dietmu: {x}",
+    "Heads up: {x} doesn’t fit your diet": "Peringatan: {x} tidak cocok dengan dietmu",
+    "Meet Preppy": "Kenalan dengan Preppy",
+    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Masak tanpa tangan. Preppy membacakan setiap langkah dan mendengarkan perintah lanjut, ulangi, dan lainnya. Dia berjalan sepenuhnya di perangkatmu, dan suaramu tidak pernah meninggalkannya.",
+    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Ketuk Preppy untuk memasak tanpa tangan. Dia membacakan setiap langkah dan mendengarkan perintah lanjut, ulangi, jelaskan, timer, dan lainnya. Ketuk lagi untuk menidurkannya.",
+    "Vegetarian": "Vegetarian",
+    "Vegan": "Vegan",
+    "Pescatarian": "Pescatarian",
+    "Eggless": "Tanpa telur",
+    "Dairy-free": "Bebas susu",
+    "Gluten-free": "Bebas gluten",
+    "Nut-free": "Bebas kacang",
+    "Soy-free": "Bebas kedelai",
+    "Shellfish-free": "Bebas kerang",
+    "No pork": "Tanpa babi",
+    "No beef": "Tanpa sapi",
+    "Halal": "Halal",
+    "Jain": "Jain"
+  },
+  "pp": {
+    "prep": [
+      "Sedang bangun…",
+      "Merapikan topi…",
+      "Sebentar…"
+    ],
+    "ready": [
+      "Ayo masak!",
+      "Oke, ayo mulai memasak!",
+      "Pakai celemek, ayo!"
+    ],
+    "step": [
+      "Langkah {n}. {t}",
+      "Oke, langkah {n}. {t}",
+      "Baik, langkah {n}. {t}",
+      "Berikutnya langkah {n}. {t}"
+    ],
+    "last": [
+      "Ini langkah terakhir.",
+      "Yang terakhir!",
+      "Langkah akhir."
+    ],
+    "done": [
+      "Dan selesai! Selamat menikmati.",
+      "Semua selesai! Kelihatannya lezat.",
+      "Selesai! Masakan yang hebat."
+    ],
+    "prev": [
+      "Kembali.",
+      "Oke, kita kembali.",
+      "Tidak masalah."
+    ],
+    "jump": [
+      "Pindah ke langkah {n}.",
+      "Oke, langkah {n}.",
+      "Baik, langkah {n}."
+    ],
+    "atfirst": [
+      "Ini langkah pertama.",
+      "Kita masih di awal sekali."
+    ],
+    "repeat": [
+      "Oke, sekali lagi.",
+      "Sekali lagi.",
+      "Tentu."
+    ],
+    "clar": [
+      "Saya jelaskan lebih rinci.",
+      "Oke, dalam bagian lebih kecil.",
+      "Tentu, pelan-pelan kali ini."
+    ],
+    "need": [
+      "Kamu akan memakai {l}.",
+      "Ini yang masuk: {l}."
+    ],
+    "ingS": [
+      "Untuk langkah ini kamu perlu {l}.",
+      "Langkah ini memakai {l}."
+    ],
+    "ingN": [
+      "Langkah ini tidak butuh bahan apa pun.",
+      "Tidak ada yang perlu ditakar untuk langkah ini."
+    ],
+    "ingA": [
+      "Kalau digabung, kamu perlu {l}.",
+      "Daftar lengkapnya: {l}."
+    ],
+    "qty": [
+      "Kamu perlu {q} {i}.",
+      "{q} {i}.",
+      "Itu {q} {i}."
+    ],
+    "qtyN": [
+      "Aku tidak menemukan {i} di resep ini.",
+      "Hmm, aku tidak melihat {i} di sini."
+    ],
+    "tset": [
+      "Timer disetel {d}. Aku kabari kalau sudah selesai.",
+      "Oke, {d} di jam.",
+      "Timer dimulai, {d}."
+    ],
+    "tnone": [
+      "Tidak ada waktu di langkah ini. Coba bilang setel timer lima menit.",
+      "Aku tidak melihat waktu di sini. Bilang berapa lama."
+    ],
+    "tstop": [
+      "Timer dihentikan.",
+      "Oke, timer dimatikan."
+    ],
+    "tnostop": [
+      "Tidak ada timer yang berjalan."
+    ],
+    "tleft": [
+      "{t} tersisa {d}.",
+      "{d} tersisa untuk {t}."
+    ],
+    "tnoleft": [
+      "Tidak ada timer yang berjalan sekarang."
+    ],
+    "tdone": [
+      "{t} sudah selesai!",
+      "Ding! {t} sudah siap.",
+      "Timer {t} baru saja berbunyi."
+    ],
+    "temp": [
+      "Setel ke {x}.",
+      "Langkahnya bilang {x}."
+    ],
+    "tempN": [
+      "Langkah ini tidak menyebut suhu."
+    ],
+    "dur": [
+      "Langkah ini butuh sekitar {d}.",
+      "Sekitar {d}."
+    ],
+    "durN": [
+      "Langkah ini tidak memberi waktu. Lihat saja tampilan dan rasanya."
+    ],
+    "sleep": [
+      "Oke, aku tidur sebentar. Ketuk aku kalau perlu.",
+      "Aku tidur dulu. Ketuk aku untuk bangun."
+    ],
+    "thanks": [
+      "Sama-sama!",
+      "Dengan senang hati!",
+      "Senang bisa membantu!"
+    ],
+    "greet": [
+      "Hai lagi!",
+      "Halo! Siap untuk bagian berikutnya?"
+    ],
+    "unk": [
+      "Maaf, aku tidak menangkap itu. Coba bilang lanjut, ulangi, atau apa yang aku butuhkan.",
+      "Hmm, ulangi lagi?",
+      "Aku melewatkannya. Kamu bisa bilang lanjut, ulangi, atau jelaskan."
+    ],
+    "hold": [
+      "Santai saja. Bilang lanjut kalau sudah siap.",
+      "Tidak perlu terburu-buru, aku menunggu."
+    ],
+    "dl": [
+      "Aku perlu unduhan suara sekali saja, sekitar {mb} MB. Tersimpan di perangkatmu, dan semua yang aku dengar diproses di sini. Wi-Fi paling baik."
+    ],
+    "dling": [
+      "Menyiapkan suaraku… {p}%"
+    ],
+    "dlfail": [
+      "Aku belum bisa siap. Periksa koneksimu lalu coba lagi."
+    ],
+    "mic": [
+      "Aku tidak bisa mendengarmu. Izinkan mikrofon, lalu ketuk aku lagi."
+    ],
+    "nplan": [
+      "Belum ada yang direncanakan. Mau merencanakan sesuatu?",
+      "Lapar? Ayo rencanakan makanan.",
+      "Rencanamu kosong. Mau kita isi?"
+    ],
+    "nlist": [
+      "Makanan sudah direncanakan. Siap membuat daftar belanja?",
+      "Waktunya memeriksa daftar belanjamu?"
+    ],
+    "wave": [
+      "Hai!",
+      "Hei!",
+      "Pst, halo!"
+    ],
+    "u.g": [
+      "gram",
+      "gram"
+    ],
+    "u.kg": [
+      "kilogram",
+      "kilogram"
+    ],
+    "u.ml": [
+      "mililiter",
+      "mililiter"
+    ],
+    "u.l": [
+      "liter",
+      "liter"
+    ],
+    "u.oz": [
+      "ons",
+      "ons"
+    ],
+    "u.lb": [
+      "pon",
+      "pon"
+    ],
+    "u.tsp": [
+      "sendok teh",
+      "sendok teh"
+    ],
+    "u.tbsp": [
+      "sendok makan",
+      "sendok makan"
+    ],
+    "u.cup": [
+      "cangkir",
+      "cangkir"
+    ],
+    "u.pcs": [
+      "",
+      ""
+    ]
+  }
+}

@@ -1,0 +1,261 @@
+{
+  "ui": {
+    "Cook with Preppy": "Pika na Preppy",
+    "Wake Preppy": "Amka Preppy",
+    "Step {a} of {b}": "Hatua {a} kati ya {b}",
+    "Close": "Funga",
+    "Previous step": "Hatua iliyopita",
+    "Next step": "Hatua inayofuata",
+    "Download": "Pakua",
+    "Not now": "Si sasa",
+    "Retry": "Jaribu tena",
+    "Plan": "Panga",
+    "Open list": "Fungua orodha",
+    "Later": "Baadaye",
+    "Dietary preferences": "Mapendeleo ya lishe",
+    "Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.": "Kitendakazi cha Nishangae hakichukui mapishi yanayokiuka masharti haya, na kila mlo unaoongeza hukaguliwa. Vitu vinavyofanana kwa uwezekano mkubwa na vile vilivyoandikwa “vinaweza kuwa na” pia huwekwa alama, pamoja na mbadala. Ulinganishaji ni kwa jina la kiambato, kwa hiyo angalia lebo kila mara ikiwa una mzio.",
+    "Strict mode": "Hali kali",
+    "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "Imewashwa: hakuna kitu kilicho alama au kisichokuwa hakika kinachoweza kupangwa, na Nishangae huonyesha mapishi safi tu. Imezimwa: viambato vilivyo alama huonyeshwa pamoja na mbadala, na bado unaweza kuongeza mlo.",
+    "Language": "Lugha",
+    "The app and Preppy use this language. It starts as your device language.": "Programu na Preppy hutumia lugha hii. Huanza na lugha ya kifaa chako.",
+    "Device language": "Lugha ya kifaa",
+    "Chosen by you": "Umeichagua mwenyewe",
+    "Use device": "Tumia lugha ya kifaa",
+    "Preppy peeks and nudges": "Preppy kuchungulia na kukumbusha",
+    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Yeye hupungia mkono mara kwa mara na kukukumbusha kupanga. Kupika kwa sauti hufanya kazi hata hivyo.",
+    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy hufanya kazi kabisa kwenye kifaa chako. Sauti yako haitumwi mahali popote.",
+    "Search languages": "Tafuta lugha",
+    "Already using": "Inatumika tayari",
+    "No language matches “{q}”. Preppy can speak {l}.": "Hakuna lugha inayolingana na “{q}”. Preppy anaweza kuzungumza {l}.",
+    "Diet": "Lishe",
+    "Avoid “{q}”": "Epuka “{q}”",
+    "Add to my list": "Ongeza kwenye orodha yangu",
+    "Already on your list": "Tayari iko kwenye orodha yako",
+    "You can add up to 30": "Unaweza kuongeza hadi 30",
+    "Not added. Doesn’t fit your diet: {x}": "Haijaongezwa. Haifai lishe yako: {x}",
+    "Heads up: {x} doesn’t fit your diet": "Angalizo: {x} haifai lishe yako",
+    "Meet Preppy": "Kutana na Preppy",
+    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Pika bila kutumia mikono. Preppy husoma kila hatua na kusikiliza neno la hatua inayofuata, kurudia na zaidi. Hufanya kazi kabisa kwenye kifaa chako, na sauti yako haitoki kamwe humo.",
+    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Gusa Preppy kupika bila mikono. Husoma kila hatua na kusikiliza hatua inayofuata, kurudia, kueleza, vipima muda na zaidi. Mguse tena ili alale.",
+    "Vegetarian": "Mla mboga",
+    "Vegan": "Vegan",
+    "Pescatarian": "Mla samaki",
+    "Eggless": "Bila mayai",
+    "Dairy-free": "Bila maziwa",
+    "Gluten-free": "Bila gluteni",
+    "Nut-free": "Bila njugu",
+    "Soy-free": "Bila soya",
+    "Shellfish-free": "Bila samaki wa gamba",
+    "No pork": "Bila nguruwe",
+    "No beef": "Bila nyama ya ng'ombe",
+    "Halal": "Halali",
+    "Jain": "Jaini"
+  },
+  "pp": {
+    "prep": [
+      "Ninaamka…",
+      "Nanyoosha kofia yangu…",
+      "Ngoja kidogo…"
+    ],
+    "ready": [
+      "Tupike!",
+      "Sawa, tuanze kupika!",
+      "Vaa aproni, twende!"
+    ],
+    "step": [
+      "Hatua {n}. {t}",
+      "Sawa, hatua {n}. {t}",
+      "Vizuri, hatua {n}. {t}",
+      "Hii ni hatua {n}. {t}"
+    ],
+    "last": [
+      "Hiyo ni hatua ya mwisho.",
+      "Hatua ya mwisho!",
+      "Hatua ya mwisho kabisa."
+    ],
+    "done": [
+      "Na ndivyo ilivyo! Karibu mlo wako.",
+      "Imekamilika! Inaonekana tamu sana.",
+      "Imemalizika! Kupika kuzuri."
+    ],
+    "prev": [
+      "Ninarudi nyuma.",
+      "Sawa, twende nyuma.",
+      "Hakuna shida."
+    ],
+    "jump": [
+      "Ninaruka hadi hatua {n}.",
+      "Sawa, hatua {n}.",
+      "Sawa basi, hatua {n}."
+    ],
+    "atfirst": [
+      "Hii ni hatua ya kwanza.",
+      "Tuko mwanzoni kabisa."
+    ],
+    "repeat": [
+      "Sawa, tena.",
+      "Mara moja zaidi.",
+      "Bila shaka."
+    ],
+    "clar": [
+      "Nivunje kwa vipande vidogo.",
+      "Sawa, kwa vipande vidogo.",
+      "Sawa, polepole safari hii."
+    ],
+    "need": [
+      "Utatumia {l}.",
+      "Hivi ndivyo vinavyoingia: {l}."
+    ],
+    "ingS": [
+      "Kwa hatua hii unahitaji {l}.",
+      "Hatua hii hutumia {l}."
+    ],
+    "ingN": [
+      "Hatua hii haihitaji viambato.",
+      "Hakuna kipimo kwa hatua hii."
+    ],
+    "ingA": [
+      "Kwa jumla unahitaji {l}.",
+      "Orodha kamili: {l}."
+    ],
+    "qty": [
+      "Unahitaji {q} ya {i}.",
+      "{q} ya {i}.",
+      "Hiyo ni {q} ya {i}."
+    ],
+    "qtyN": [
+      "Sikuipata {i} kwenye mapishi haya.",
+      "Hmm, sionioni {i} hapa."
+    ],
+    "tset": [
+      "Kipima muda kimewekwa kwa {d}. Nitakuambia kinapomalizika.",
+      "Sawa, {d} kwenye saa.",
+      "Kipima muda kimeanza, {d}."
+    ],
+    "tnone": [
+      "Hakuna muda kwenye hatua hii. Sema kitu kama weka kipima muda cha dakika tano.",
+      "Sioni muda hapa. Niambie ni muda gani."
+    ],
+    "tstop": [
+      "Kipima muda kimesimamishwa.",
+      "Sawa, kipima muda kimezimwa."
+    ],
+    "tnostop": [
+      "Hakuna vipima muda vinavyoenda."
+    ],
+    "tleft": [
+      "{t} ina {d} iliyobaki.",
+      "{d} imebaki kwa {t}."
+    ],
+    "tnoleft": [
+      "Hakuna vipima muda sasa hivi."
+    ],
+    "tdone": [
+      "{t} imemalizika!",
+      "Ding! {t} iko tayari.",
+      "Kipima muda chako cha {t} kimeisha sasa hivi."
+    ],
+    "temp": [
+      "Weka kwa {x}.",
+      "Hatua inasema {x}."
+    ],
+    "tempN": [
+      "Hatua hii haijataja halijoto."
+    ],
+    "dur": [
+      "Hatua hii huchukua kama {d}.",
+      "Karibu {d}."
+    ],
+    "durN": [
+      "Hatua hii haitoi muda. Fuata muonekano na hisia."
+    ],
+    "sleep": [
+      "Sawa, nitalala kidogo. Niguse unaponihitaji.",
+      "Ninaenda kulala. Niguse ili uniamsishe."
+    ],
+    "thanks": [
+      "Karibu wakati wowote!",
+      "Tafadhali!",
+      "Nafurahi kusaidia!"
+    ],
+    "greet": [
+      "Habari tena!",
+      "Habari! Uko tayari kwa sehemu inayofuata?"
+    ],
+    "unk": [
+      "Samahani, sikulisikia vizuri. Jaribu inayofuata, kurudia, au ninahitaji nini.",
+      "Hmm, sema tena tafadhali?",
+      "Sikupata hiyo. Unaweza kusema inayofuata, kurudia au eleza."
+    ],
+    "hold": [
+      "Chukua muda wako. Sema inayofuata ukiwa tayari.",
+      "Hakuna haraka, nitasubiri."
+    ],
+    "dl": [
+      "Ninahitaji upakuaji wa sauti wa mara moja, takriban MB {mb}. Hubaki kwenye kifaa chako, na kila ninachosikia huchakatwa hapa hapa. Wi-Fi ni bora."
+    ],
+    "dling": [
+      "Ninatayarisha sauti yangu… {p}%"
+    ],
+    "dlfail": [
+      "Sikuweza kujiandaa. Angalia muunganisho wako na ujaribu tena."
+    ],
+    "mic": [
+      "Sikuweza kukusikia. Ruhusu maikrofoni, kisha niguse tena."
+    ],
+    "nplan": [
+      "Hakuna kilichopangwa bado. Unataka kupanga kitu?",
+      "Una njaa? Tupange mlo.",
+      "Mpango wako hauna kitu. Tuurekebishe?"
+    ],
+    "nlist": [
+      "Milo imepangwa. Uko tayari kutengeneza orodha?",
+      "Ni wakati wa kuangalia orodha yako ya manunuzi?"
+    ],
+    "wave": [
+      "Habari!",
+      "Hujambo!",
+      "Psst, habari!"
+    ],
+    "u.g": [
+      "gramu",
+      "gramu"
+    ],
+    "u.kg": [
+      "kilo",
+      "kilo"
+    ],
+    "u.ml": [
+      "mililita",
+      "mililita"
+    ],
+    "u.l": [
+      "lita",
+      "lita"
+    ],
+    "u.oz": [
+      "aunsi",
+      "aunsi"
+    ],
+    "u.lb": [
+      "pauni",
+      "pauni"
+    ],
+    "u.tsp": [
+      "kijiko cha chai",
+      "vijiko vya chai"
+    ],
+    "u.tbsp": [
+      "kijiko cha kulia",
+      "vijiko vya kulia"
+    ],
+    "u.cup": [
+      "kikombe",
+      "vikombe"
+    ],
+    "u.pcs": [
+      "",
+      ""
+    ]
+  }
+}

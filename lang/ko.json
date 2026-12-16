@@ -1,0 +1,261 @@
+{
+  "ui": {
+    "Cook with Preppy": "Preppy와 함께 요리하기",
+    "Wake Preppy": "Preppy 깨우기",
+    "Step {a} of {b}": "{b}단계 중 {a}단계",
+    "Close": "닫기",
+    "Previous step": "이전 단계",
+    "Next step": "다음 단계",
+    "Download": "다운로드",
+    "Not now": "지금은 아니에요",
+    "Retry": "다시 시도",
+    "Plan": "계획",
+    "Open list": "목록 열기",
+    "Later": "나중에",
+    "Dietary preferences": "식단 선호도",
+    "Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.": "‘놀라게 해 줘’는 이런 조건에 맞지 않는 레시피를 건너뛰고, 추가하는 모든 식사를 검사해요. 가능성이 높은 재료와 ‘함유 가능성 있음’ 항목도 대체 재료와 함께 표시해요. 재료 이름으로 비교하니 알레르기가 있다면 라벨을 꼭 확인하세요.",
+    "Strict mode": "엄격 모드",
+    "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "켜짐: 표시되거나 불확실한 재료가 있는 식사는 계획할 수 없고, ‘놀라게 해 줘’는 안전한 레시피만 보여줘요. 꺼짐: 표시된 재료는 대체 재료와 함께 보이며, 그래도 식사를 추가할 수 있어요.",
+    "Language": "언어",
+    "The app and Preppy use this language. It starts as your device language.": "앱과 Preppy가 이 언어를 사용해요. 처음에는 기기 언어로 시작해요.",
+    "Device language": "기기 언어",
+    "Chosen by you": "직접 선택함",
+    "Use device": "기기 언어 사용",
+    "Preppy peeks and nudges": "Preppy의 깜짝 등장과 알림",
+    "He waves now and then and reminds you to plan. Voice cooking works either way.": "가끔 나타나서 식단을 짜라고 알려줘요. 음성 요리는 어느 쪽이든 작동해요.",
+    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy는 전부 기기에서 실행돼요. 음성은 어디로도 전송되지 않아요.",
+    "Search languages": "언어 검색",
+    "Already using": "이미 사용 중",
+    "No language matches “{q}”. Preppy can speak {l}.": "‘{q}’와 일치하는 언어가 없어요. Preppy가 말할 수 있는 언어: {l}.",
+    "Diet": "식단",
+    "Avoid “{q}”": "‘{q}’ 피하기",
+    "Add to my list": "내 목록에 추가",
+    "Already on your list": "이미 목록에 있어요",
+    "You can add up to 30": "최대 30개까지 추가할 수 있어요",
+    "Not added. Doesn’t fit your diet: {x}": "추가하지 않았어요. 식단에 맞지 않아요: {x}",
+    "Heads up: {x} doesn’t fit your diet": "주의: {x} 항목이 식단에 맞지 않아요",
+    "Meet Preppy": "Preppy 소개",
+    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "손을 쓰지 않고 요리해요. Preppy가 각 단계를 읽고 다음, 반복 등에 반응해요. 전부 기기에서 실행되고 음성은 기기를 떠나지 않아요.",
+    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Preppy를 탭하면 손을 쓰지 않고 요리할 수 있어요. 각 단계를 읽고 다음, 반복, 설명, 타이머 등에 반응해요. 다시 탭하면 잠들어요.",
+    "Vegetarian": "베지테리언",
+    "Vegan": "비건",
+    "Pescatarian": "페스카테리언",
+    "Eggless": "달걀 없음",
+    "Dairy-free": "유제품 없음",
+    "Gluten-free": "글루텐 프리",
+    "Nut-free": "견과류 없음",
+    "Soy-free": "대두 없음",
+    "Shellfish-free": "갑각류 없음",
+    "No pork": "돼지고기 없음",
+    "No beef": "소고기 없음",
+    "Halal": "할랄",
+    "Jain": "자이나교"
+  },
+  "pp": {
+    "prep": [
+      "깨어나는 중…",
+      "모자 펴는 중…",
+      "잠시만요…"
+    ],
+    "ready": [
+      "요리 시작해요!",
+      "좋아요, 요리해 봐요!",
+      "앞치마 두르고 가요!"
+    ],
+    "step": [
+      "{n}단계. {t}",
+      "네, {n}단계예요. {t}",
+      "좋아요, {n}단계. {t}",
+      "이제 {n}단계예요. {t}"
+    ],
+    "last": [
+      "마지막 단계예요.",
+      "마지막이에요!",
+      "끝 단계예요."
+    ],
+    "done": [
+      "다 됐어요! 맛있게 드세요.",
+      "완성! 정말 맛있어 보여요.",
+      "끝났어요! 요리 잘하셨어요."
+    ],
+    "prev": [
+      "뒤로 갈게요.",
+      "그래요, 돌아가요.",
+      "문제없어요."
+    ],
+    "jump": [
+      "{n}단계로 갈게요.",
+      "네, {n}단계요.",
+      "좋아요, {n}단계."
+    ],
+    "atfirst": [
+      "첫 번째 단계예요.",
+      "지금 맨 처음이에요."
+    ],
+    "repeat": [
+      "네, 다시 읽어요.",
+      "한 번 더요.",
+      "물론이죠."
+    ],
+    "clar": [
+      "쉽게 풀어볼게요.",
+      "네, 잘게 나눠서 설명할게요.",
+      "천천히 다시 설명할게요."
+    ],
+    "need": [
+      "이번에 쓰는 건 {l}이에요.",
+      "들어가는 재료는 {l}이에요."
+    ],
+    "ingS": [
+      "이 단계에서 필요한 재료는 {l}이에요.",
+      "이 단계에서 쓰는 재료는 {l}이에요."
+    ],
+    "ingN": [
+      "이 단계에는 재료가 필요 없어요.",
+      "이 단계에서 계량할 건 없어요."
+    ],
+    "ingA": [
+      "전부 합치면 필요한 재료는 {l}이에요.",
+      "전체 재료는 {l}이에요."
+    ],
+    "qty": [
+      "{i} {q} 필요해요.",
+      "{i} {q}.",
+      "필요한 건 {i} {q}이에요."
+    ],
+    "qtyN": [
+      "이 레시피에 {i} 항목이 없어요.",
+      "음, 여기서 {i} 항목은 안 보여요."
+    ],
+    "tset": [
+      "{d} 타이머를 맞췄어요. 끝나면 알려줄게요.",
+      "좋아요, {d}로 재볼게요.",
+      "타이머 시작, {d}이에요."
+    ],
+    "tnone": [
+      "이 단계에는 시간이 없어요. ‘5분 타이머 맞춰 줘’처럼 말해 보세요.",
+      "여기엔 시간이 안 보여요. 몇 분인지 알려주세요."
+    ],
+    "tstop": [
+      "타이머를 멈췄어요.",
+      "네, 타이머를 껐어요."
+    ],
+    "tnostop": [
+      "작동 중인 타이머가 없어요."
+    ],
+    "tleft": [
+      "{t} 타이머가 {d} 남았어요.",
+      "남은 시간은 {t} {d}이에요."
+    ],
+    "tnoleft": [
+      "지금은 작동 중인 타이머가 없어요."
+    ],
+    "tdone": [
+      "{t} 타이머가 끝났어요!",
+      "띵동! {t} 준비됐어요.",
+      "방금 {t} 타이머가 끝났어요."
+    ],
+    "temp": [
+      "{x}로 맞춰 주세요.",
+      "이 단계에는 {x}라고 나와 있어요."
+    ],
+    "tempN": [
+      "이 단계에는 온도가 없어요."
+    ],
+    "dur": [
+      "이 단계는 약 {d} 걸려요.",
+      "대략 {d} 정도예요."
+    ],
+    "durN": [
+      "이 단계에는 시간이 안 나와 있어요. 보고 느낌으로 맞춰요."
+    ],
+    "sleep": [
+      "좋아요, 좀 쉴게요. 필요하면 탭해 주세요.",
+      "잘게요. 깨울 때는 탭해 주세요."
+    ],
+    "thanks": [
+      "천만에요!",
+      "별말씀을요!",
+      "도움이 돼서 기뻐요!"
+    ],
+    "greet": [
+      "또 안녕하세요!",
+      "안녕하세요! 다음 요리할 준비 됐어요?"
+    ],
+    "unk": [
+      "죄송해요, 잘 못 들었어요. 다음, 반복, 필요한 재료처럼 말해 보세요.",
+      "음, 다시 한 번 말해 줄래요?",
+      "놓쳤어요. 다음, 반복, 설명이라고 말할 수 있어요."
+    ],
+    "hold": [
+      "천천히 하세요. 준비되면 다음이라고 말해 주세요.",
+      "서두르지 않아도 돼요. 기다릴게요."
+    ],
+    "dl": [
+      "처음 한 번만 음성을 다운로드해요. 약 {mb}MB예요. 기기에 저장되고, 제가 듣는 모든 내용은 여기서 처리돼요. Wi-Fi가 좋아요."
+    ],
+    "dling": [
+      "목소리를 준비하는 중… {p}%"
+    ],
+    "dlfail": [
+      "준비하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    ],
+    "mic": [
+      "잘 안 들려요. 마이크를 허용한 뒤 저를 다시 탭해 주세요."
+    ],
+    "nplan": [
+      "아직 계획된 게 없어요. 뭐 좀 계획해 볼까요?",
+      "배고파요? 같이 식사를 정해요.",
+      "계획이 비어 있어요. 채워 볼까요?"
+    ],
+    "nlist": [
+      "식사는 계획됐어요. 장 보기 목록을 만들까요?",
+      "장 보기 목록을 확인할까요?"
+    ],
+    "wave": [
+      "안녕하세요!",
+      "안녕!",
+      "쉿, 안녕하세요!"
+    ],
+    "u.g": [
+      "그램",
+      "그램"
+    ],
+    "u.kg": [
+      "킬로그램",
+      "킬로그램"
+    ],
+    "u.ml": [
+      "밀리리터",
+      "밀리리터"
+    ],
+    "u.l": [
+      "리터",
+      "리터"
+    ],
+    "u.oz": [
+      "온스",
+      "온스"
+    ],
+    "u.lb": [
+      "파운드",
+      "파운드"
+    ],
+    "u.tsp": [
+      "작은술",
+      "작은술"
+    ],
+    "u.tbsp": [
+      "큰술",
+      "큰술"
+    ],
+    "u.cup": [
+      "컵",
+      "컵"
+    ],
+    "u.pcs": [
+      "",
+      ""
+    ]
+  }
+}

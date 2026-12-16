@@ -1,0 +1,261 @@
+{
+  "ui": {
+    "Cook with Preppy": "Főzz a Preppyvel",
+    "Wake Preppy": "Ébreszd fel a Preppyt",
+    "Step {a} of {b}": "{a}. lépés a {b}-ból",
+    "Close": "Bezárás",
+    "Previous step": "Előző lépés",
+    "Next step": "Következő lépés",
+    "Download": "Letöltés",
+    "Not now": "Most nem",
+    "Retry": "Újrapróbálás",
+    "Plan": "Terv",
+    "Open list": "Lista megnyitása",
+    "Later": "Később",
+    "Dietary preferences": "Étrendi beállítások",
+    "Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.": "A „Lepj meg” kihagyja azokat a recepteket, amelyek nem felelnek meg ezeknek, és minden hozzáadott ételt ellenőriz. A valószínű egyezések és a „may contain” tételek is megjelölésre kerülnek, cserékkel. Az egyeztetés az összetevő neve alapján történik, ezért allergia esetén mindig ellenőrizd a címkéket.",
+    "Strict mode": "Szigorú mód",
+    "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "Be: semmi megjelölt vagy bizonytalan nem tervezhető, és a „Lepj meg” csak tiszta recepteket mutat. Ki: a megjelölt összetevők cserékkel láthatók, és az ételt akkor is hozzáadhatod.",
+    "Language": "Nyelv",
+    "The app and Preppy use this language. It starts as your device language.": "Az alkalmazás és a Preppy ezt a nyelvet használja. Kezdetben az eszközöd nyelve.",
+    "Device language": "Eszköz nyelve",
+    "Chosen by you": "Általad választott",
+    "Use device": "Eszköz nyelvének használata",
+    "Preppy peeks and nudges": "Preppy bekukucskál és emlékeztet",
+    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Néha int egyet, és emlékeztet a tervezésre. A hangos főzés ettől függetlenül működik.",
+    "Preppy runs fully on your device. Your voice is never sent anywhere.": "A Preppy teljesen az eszközödön fut. A hangod soha nem kerül sehová.",
+    "Search languages": "Nyelvek keresése",
+    "Already using": "Már ezt használod",
+    "No language matches “{q}”. Preppy can speak {l}.": "Egyetlen nyelv sem felel meg a „{q}” keresésnek. A Preppy ezeken tud beszélni: {l}.",
+    "Diet": "Étrend",
+    "Avoid “{q}”": "„{q}” elkerülése",
+    "Add to my list": "Hozzáadás a listámhoz",
+    "Already on your list": "Már rajta van a listádon",
+    "You can add up to 30": "Legfeljebb 30-at adhatsz hozzá",
+    "Not added. Doesn’t fit your diet: {x}": "Nem lett hozzáadva. Nem illik az étrendedhez: {x}",
+    "Heads up: {x} doesn’t fit your diet": "Figyelem: {x} nem illik az étrendedhez",
+    "Meet Preppy": "Ismerd meg a Preppyt",
+    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Főzz kéz nélkül. A Preppy felolvassa az egyes lépéseket, és figyel a „következő”, „ismétlés” és más szavakra. Teljesen az eszközödön fut, és a hangod soha nem hagyja el azt.",
+    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Koppints a Preppyre a kéz nélküli főzéshez. Felolvassa az egyes lépéseket, és figyel a „következő”, „ismétlés”, „magyarázat”, időzítők és más szavakra. Koppints rá újra, hogy elaludjon.",
+    "Vegetarian": "Vegetáriánus",
+    "Vegan": "Vegán",
+    "Pescatarian": "Peszkétáriánus",
+    "Eggless": "Tojásmentes",
+    "Dairy-free": "Tejmentes",
+    "Gluten-free": "Gluténmentes",
+    "Nut-free": "Diómentes",
+    "Soy-free": "Szójamentes",
+    "Shellfish-free": "Kagylómentes",
+    "No pork": "Sertésmentes",
+    "No beef": "Marhamentes",
+    "Halal": "Halal",
+    "Jain": "Dzsain"
+  },
+  "pp": {
+    "prep": [
+      "Ébredek…",
+      "Igazgatom a kalapomat…",
+      "Egy pillanat…"
+    ],
+    "ready": [
+      "Főzzünk!",
+      "Rendben, kezdjük a főzést!",
+      "Kötény fel, indulás!"
+    ],
+    "step": [
+      "{n}. lépés. {t}",
+      "Rendben, {n}. lépés. {t}",
+      "Jó, {n}. lépés. {t}",
+      "Íme a {n}. lépés. {t}"
+    ],
+    "last": [
+      "Ez az utolsó lépés.",
+      "Az utolsó!",
+      "Végső lépés."
+    ],
+    "done": [
+      "És kész! Jó étvágyat.",
+      "Minden kész! Finomnak tűnik.",
+      "Befejezted! Szép főzés volt."
+    ],
+    "prev": [
+      "Visszamegyek.",
+      "Persze, vissza.",
+      "Semmi baj."
+    ],
+    "jump": [
+      "Ugrás a {n}. lépésre.",
+      "Persze, {n}. lépés.",
+      "Rendben, {n}. lépés."
+    ],
+    "atfirst": [
+      "Ez az első lépés.",
+      "Mindjárt az elején vagyunk."
+    ],
+    "repeat": [
+      "Persze, még egyszer.",
+      "Még egyszer.",
+      "Hogyne."
+    ],
+    "clar": [
+      "Kifejtem.",
+      "Rendben, kisebb részekre.",
+      "Persze, most lassabban."
+    ],
+    "need": [
+      "Használni fogod ezt: {l}.",
+      "Ezek kerülnek bele: {l}."
+    ],
+    "ingS": [
+      "Ehhez a lépéshez erre van szükséged: {l}.",
+      "Ez a lépés ezt használja: {l}."
+    ],
+    "ingN": [
+      "Ehhez a lépéshez nem kell összetevő.",
+      "Itt semmit sem kell kimérni."
+    ],
+    "ingA": [
+      "Összesen erre van szükséged: {l}.",
+      "A teljes lista: {l}."
+    ],
+    "qty": [
+      "{q} {i} kell.",
+      "{q} {i}.",
+      "Ez {q} {i}."
+    ],
+    "qtyN": [
+      "Nem találom ezt a receptben: {i}.",
+      "Hmm, nem látom itt: {i}."
+    ],
+    "tset": [
+      "Időzítő beállítva ennyire: {d}. Szólok, ha kész.",
+      "Rendben, {d} az órám.",
+      "Időzítő elindítva, {d}."
+    ],
+    "tnone": [
+      "Ebben a lépésben nincs idő. Mondd például, hogy „állíts időzítőt öt percre”.",
+      "Nem látok itt időt. Mondd meg, mennyi."
+    ],
+    "tstop": [
+      "Időzítő leállítva.",
+      "Rendben, az időzítő ki."
+    ],
+    "tnostop": [
+      "Nincs futó időzítő."
+    ],
+    "tleft": [
+      "{t}: még {d} van hátra.",
+      "Hátra van {d}: {t}."
+    ],
+    "tnoleft": [
+      "Most nincs futó időzítő."
+    ],
+    "tdone": [
+      "{t} kész!",
+      "Csing! {t} kész.",
+      "Az időzítőd, {t}, most lejárt."
+    ],
+    "temp": [
+      "Állítsd erre: {x}.",
+      "A lépés ezt írja: {x}."
+    ],
+    "tempN": [
+      "Ez a lépés nem említ hőmérsékletet."
+    ],
+    "dur": [
+      "Ez a lépés nagyjából {d} ideig tart.",
+      "Körülbelül {d}."
+    ],
+    "durN": [
+      "Ez a lépés nem ad meg időt. Nézd és érezd, mikor jó."
+    ],
+    "sleep": [
+      "Rendben, szundítok egyet. Koppints rám, ha kellek.",
+      "Alszom. Koppints rám, hogy felébredjek."
+    ],
+    "thanks": [
+      "Szívesen!",
+      "Nincs mit!",
+      "Örülök, hogy segíthettem!"
+    ],
+    "greet": [
+      "Szia újra!",
+      "Hello! Készen állsz a folytatásra?"
+    ],
+    "unk": [
+      "Bocsi, nem értettem. Próbáld: következő, ismétlés vagy mire van szükségem.",
+      "Hmm, mondd még egyszer?",
+      "Nem kaptam el. Mondhatod, hogy következő, ismétlés vagy magyarázat."
+    ],
+    "hold": [
+      "Nyugodtan. Mondd, hogy következő, ha készen állsz.",
+      "Semmi sietség, várok."
+    ],
+    "dl": [
+      "Egyszeri hangletöltésre van szükségem, körülbelül {mb} MB. Az eszközödön marad, és minden, amit hallok, itt dolgozódik fel. A Wi-Fi a legjobb."
+    ],
+    "dling": [
+      "Készítem a hangomat… {p}%"
+    ],
+    "dlfail": [
+      "Nem sikerült felkészülni. Ellenőrizd a kapcsolatot, és próbáld újra."
+    ],
+    "mic": [
+      "Nem hallak. Engedélyezd a mikrofont, aztán koppints rám újra."
+    ],
+    "nplan": [
+      "Még nincs semmi betervezve. Tervezzünk valamit?",
+      "Éhes vagy? Tervezzünk egy ételt.",
+      "A terved üres. Tegyük rendbe?"
+    ],
+    "nlist": [
+      "Az ételek be vannak tervezve. Készen állsz a lista összeállítására?",
+      "Ideje átnézni a bevásárlólistát?"
+    ],
+    "wave": [
+      "Szia!",
+      "Hé!",
+      "Psszt, hello!"
+    ],
+    "u.g": [
+      "gramm",
+      "gramm"
+    ],
+    "u.kg": [
+      "kilogramm",
+      "kilogramm"
+    ],
+    "u.ml": [
+      "milliliter",
+      "milliliter"
+    ],
+    "u.l": [
+      "liter",
+      "liter"
+    ],
+    "u.oz": [
+      "uncia",
+      "uncia"
+    ],
+    "u.lb": [
+      "font",
+      "font"
+    ],
+    "u.tsp": [
+      "teáskanál",
+      "teáskanál"
+    ],
+    "u.tbsp": [
+      "evőkanál",
+      "evőkanál"
+    ],
+    "u.cup": [
+      "csésze",
+      "csésze"
+    ],
+    "u.pcs": [
+      "",
+      ""
+    ]
+  }
+}
