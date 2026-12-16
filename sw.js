@@ -16,7 +16,7 @@ self.addEventListener('fetch',e=>{
 self.addEventListener('periodicsync',e=>{if(e.tag==='shortage-check')e.waitUntil(self.clients.matchAll().then(cs=>cs.forEach(c=>c.postMessage('check-shortages'))))});
 self.addEventListener('push',e=>{
   let d={};try{d=e.data.json()}catch{d={body:e.data?e.data.text():''}}
-  e.waitUntil(e.registration.showNotification(d.title||'Prepd',{body:d.body||'',icon:'icon-192.png',badge:'icon-192.png',tag:d.tag||'prepd',data:{url:d.url||'./'}}));
+  e.waitUntil(self.registration.showNotification(d.title||'Prepd',{body:d.body||'',icon:'icon-192.png',badge:'icon-192.png',tag:d.tag||'prepd',data:{url:d.url||'./'}}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
