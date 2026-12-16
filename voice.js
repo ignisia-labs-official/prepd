@@ -17,30 +17,18 @@ const wk=()=>{
   return W;
 };
 const rpc=(m,cb)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej,cb});wk().postMessage({id,...m})});
-const norm=s=>String(s||'').toLowerCase().trim().replace(/_/g,'-').replace(/^(nb|nn)(?=-|$)/,'no').replace(/^iw(?=-|$)/,'he').replace(/^in(?=-|$)/,'id');
-const getVoices=()=>new Promise(r=>{
-  try{
-    const s=window.speechSynthesis;if(!s)return r([]);
-    let d=0;
-    const g=()=>{let l=[];try{l=s.getVoices()||[]}catch{}if(l.length&&!d){d=1;r(l)}};
-    g();
-    try{s.addEventListener?.('voiceschanged',g,{once:true})}catch{}
-    s.onvoiceschanged=g;
-    setTimeout(()=>{if(!d){d=1;try{r(s.getVoices()||[])}catch{r([])}}},1500);
-  }catch{r([])}
-});
-const vs=()=>{if(VS)return VS;const p=getVoices();VS=p.then(l=>{if(!l.length)VS=null;return l});return VS};
+const vs=()=>VS||(VS=new Promise(r=>{try{const s=speechSynthesis;let d=0;const g=()=>{const l=s.getVoices();if(l.length&&!d){d=1;r(l)}};g();s.onvoiceschanged=g;setTimeout(()=>{if(!d){d=1;r(s.getVoices())}},1500)}catch{r([])}}));
 const BAD=/\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|agnes|princess|hysterical|deranged)\b/i;
 async function best(c){
   if(SV.has(c))return SV.get(c);
-  const want=norm(lg(c).b),f=want.split('-')[0];let b=null,bs=-9;
+  const want=lg(c).b.toLowerCase(),f=want.split('-')[0];let b=null,bs=-9;
   for(const v of await vs()){
-    if(!v.localService)continue;
-    const l=norm(v.lang);if(l.split('-')[0]!==f)continue;
-    const n=v.name||'',s=(/premium/i.test(n)?4:0)+(/enhanced|siri/i.test(n)?3:0)+(l===want?2:0)+(v.default?1:0)-(BAD.test(n)?5:0);
+    const l=v.lang.toLowerCase().replace('_','-');
+    if(!v.localService||l.split('-')[0]!==f)continue;
+    const n=v.name,s=(/premium/i.test(n)?4:0)+(/enhanced|siri/i.test(n)?3:0)+(l===want?2:0)+(v.default?1:0)-(BAD.test(n)?5:0);
     if(s>bs){bs=s;b=v}
   }
-  if(b)SV.set(c,b);return b;
+  SV.set(c,b);return b;
 }
 async function nat(c){
   if(natC===c)return natR;
@@ -67,38 +55,22 @@ export async function prepare(c,cb=()=>{}){
   }
   cb(1);set('pbw_'+c,tts.m==='sys'?'sys':tts.v);
 }
-const play=b=>new Promise((r,j)=>{
-  try{
-    const a=AC(),s=a.createBufferSource(),g=a.createGain(),t=a.currentTime,d=b.duration||.05;
-    try{a.resume?.()}catch{}
-    s.buffer=b;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.015);
-    const e=Math.max(t+.015,t+d-.03);
-    g.gain.setValueAtTime(1,e);g.gain.linearRampToValueAtTime(0,Math.max(e+.005,t+d));
-    s.connect(g);g.connect(a.destination);
-    s.onended=()=>r();s.onerror=()=>r();
-    cur=s;s.start(t);
-  }catch{j(new Error('play'))}
+const play=b=>new Promise(r=>{
+  const a=AC(),s=a.createBufferSource(),g=a.createGain(),t=a.currentTime,d=b.duration;
+  s.buffer=b;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.015);g.gain.setValueAtTime(1,t+Math.max(.015,d-.03));g.gain.linearRampToValueAtTime(0,t+d);
+  s.connect(g);g.connect(a.destination);s.onended=r;cur=s;s.start(t);
 });
 async function synth(t){
   const d=await rpc({op:'say',text:t,voice:tts.v});
   return AC().decodeAudioData(d.buf);
 }
 const parts=t=>(String(t).match(/[^.!?…;:\n。！？؟]+[.!?…;:。！？؟]*/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
-const sysOne=async(t,c)=>{
-  try{
-    const v=SV.get(c)||await best(c);if(!v)return;
-    const s=window.speechSynthesis;if(!s)return;
-    await new Promise(r=>{try{const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;u.onend=u.onerror=()=>r();s.speak(u)}catch{r()}});
-  }catch{}
-};
+const sysOne=(t,c)=>new Promise(r=>{try{const v=SV.get(c);if(!v)return r();const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;u.onend=u.onerror=()=>r();speechSynthesis.speak(u)}catch{r()}});
 const sess=t=>{try{if(AP&&navigator.audioSession)navigator.audioSession.type=t}catch{}};
 export function stop(){tok++;try{cur&&cur.stop()}catch{}cur=null;try{speechSynthesis.cancel()}catch{}paused=false}
 export async function speak(t,c){
-  stop();const my=++tok;
+  stop();const my=++tok;paused=true;mic&&mic.pause();sess('playback');
   const ps=parts(t);
-  if(!ps.length){if(mic){sess('play-and-record');mic.resume();hook&&hook()}return}
-  paused=true;mic&&mic.pause();sess('playback');
   try{
     if(tts&&tts.m==='piper'){
       const buf=s=>{const k=tts.v+s,h=cache.get(k);if(h)return Promise.resolve(h);return synth(s).then(x=>{cache.set(k,x);if(cache.size>60)cache.delete(cache.keys().next().value);return x})};
@@ -109,10 +81,8 @@ export async function speak(t,c){
         await play(b);if(my!==tok)return;
       }
     }else for(const s of ps){if(my!==tok)return;await sysOne(s,c)}
-  }catch{
-    if(my===tok)for(const s of ps){if(my!==tok)return;await sysOne(s,c)}
-  }
-  finally{if(my===tok)setTimeout(()=>{if(my===tok){paused=false;sess(mic?'play-and-record':'playback');mic&&mic.resume();hook&&hook()}},400)}
+  }catch{if(my===tok){await best(c);for(const s of ps){if(my!==tok)return;await sysOne(s,c)}}}
+  finally{if(my===tok)setTimeout(()=>{if(my===tok){paused=false;sess('play-and-record');mic&&mic.resume();hook&&hook()}},400)}
 }
 function nl(SR,c,h){
   let on=1,r,t,buf='',fails=0,t1=0;
@@ -161,16 +131,15 @@ async function wl(c,h){
   const open=async()=>{
     if(!on||st||opening)return;opening=1;
     try{
-      sess('play-and-record');
       const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!AP,noiseSuppression:!AP,autoGainControl:!AP}});
-      if(!on||paused){s.getTracks().forEach(t=>t.stop());sess('playback');return}
+      if(!on||paused){s.getTracks().forEach(t=>t.stop());return}
       st=s;src=ac.createMediaStreamSource(s);sp=ac.createScriptProcessor(4096,1,1);sp.onaudioprocess=proc;src.connect(sp);sp.connect(z);
-    }catch(e){sess('playback');throw e}finally{opening=0}
+    }finally{opening=0}
   };
-  const shut=()=>{try{sp&&(sp.onaudioprocess=null,sp.disconnect());src&&src.disconnect()}catch{}if(st)st.getTracks().forEach(t=>t.stop());st=src=sp=null;sess('playback')};
+  const shut=()=>{try{sp&&(sp.onaudioprocess=null,sp.disconnect());src&&src.disconnect()}catch{}if(st)st.getTracks().forEach(t=>t.stop());st=src=sp=null};
   await open();if(!st)throw new Error('mic');
   hook=reset;mic={pause(){shut();reset()},resume(){open().catch(()=>{})}};
-  return()=>{on=0;hook=null;mic=null;shut();try{z.disconnect()}catch{}};
+  return()=>{on=0;hook=null;mic=null;shut()};
 }
 export async function listen(c,h){
   const SR=await nat(c);

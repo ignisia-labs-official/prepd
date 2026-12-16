@@ -7,8 +7,7 @@ st.textContent=`.fl{display:block;font-size:.8rem;font-weight:650;color:var(--mu
 document.head.append(st);
 const SK=new Set(['checkbox','radio','hidden','file','submit','button','range','image','reset']);
 const cut=s=>String(s||'').split('\n')[0].replace(/\s*,?\s*(e\.g\.|for example).*$/i,'').trim();
-let uid=0;
-const mk=(t,el)=>{const l=document.createElement('label');l.className='fl';l.textContent=t;if(!el.id){do{el.id='fl'+(++uid)}while(document.getElementById(el.id))}l.htmlFor=el.id;return l};
+const mk=(t,el)=>{const l=document.createElement('label');l.className='fl';l.textContent=t;if(el.id)l.htmlFor=el.id;return l};
 function fix(el){
   if(el.dataset.lb)return;el.dataset.lb=1;
   if(SK.has(el.type)||(el.hidden&&!el.dataset.dd))return;
@@ -27,7 +26,7 @@ const Q='input,select,textarea',q=new Set();let raf=0;
 const flush=()=>{raf=0;for(const n of q)if(n.isConnected){if(n.matches&&n.matches(Q))fix(n);n.querySelectorAll&&n.querySelectorAll(Q).forEach(fix)}q.clear()};
 new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(n=>{if(n.nodeType===1)q.add(n)});if(q.size&&!raf)raf=requestAnimationFrame(flush)}).observe(document.body,{childList:true,subtree:true});
 document.body.querySelectorAll(Q).forEach(fix);
-const EX='[data-sc],[data-pv],.ddo,.dd,.sgr,.cbl button,[data-nocd],.pbp button,#pbf,.pbw1',cd=new WeakMap();
+const EX='[data-sc],[data-pv],.ddo,.dd,.pbp button,#pbf,.pbw1,[data-nocd]',cd=new WeakMap();
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('button');if(!b||b.disabled||b.dataset.armed||b.matches(EX))return;
   const n=performance.now();

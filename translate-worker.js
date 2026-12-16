@@ -1,19 +1,6 @@
 const TF='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm';
 let p=null,mode='',q=Promise.resolve();
-const split=t=>{
-  const s=String(t),out=[];let a=0;
-  for(let i=0;i<s.length;i++){
-    const ch=s[i];
-    if(ch==='.'||ch==='!'||ch==='?'||ch==='。'||ch==='！'||ch==='？'){
-      const nx=s[i+1];
-      if(ch==='.'&&/\d/.test(s[i-1]||'')&&/\d/.test(nx||''))continue;
-      if((ch==='.'||ch==='!'||ch==='?')&&nx&&!/\s/.test(nx))continue;
-      out.push(s.slice(a,i+1));a=i+1;
-    }
-  }
-  if(a<s.length)out.push(s.slice(a));
-  return out.length?out:[s];
-};
+const split=t=>t.match(/[^.!?。！？]+[.!?。！？]*\s*/g)||[t];
 const run=async d=>{
   const id=d.id;
   try{
@@ -33,8 +20,7 @@ const run=async d=>{
     }
     if(!p)throw new Error('not ready');
     const parts=[];
-    d.texts.forEach((t,i)=>split(t).forEach(s=>{s=s.trim();if(s)parts.push({i,s})}));
-    if(!parts.length)return postMessage({id,t:'r',r:d.texts.map(x=>String(x))});
+    d.texts.forEach((t,i)=>split(String(t)).forEach(s=>{s=s.trim();if(s)parts.push({i,s})}));
     const ord=parts.map((_,k)=>k).sort((a,b)=>parts[a].s.length-parts[b].s.length),out=new Array(parts.length);
     const opt=mode==='nllb'?{src_lang:'eng_Latn',tgt_lang:d.nllb,max_new_tokens:200,num_beams:1}:{max_new_tokens:200,num_beams:1};
     for(let k=0;k<ord.length;k+=8){

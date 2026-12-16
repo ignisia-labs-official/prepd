@@ -657,17 +657,15 @@ async function stepsSheet(r, steps0, p) {
   firstUse('steps', 650);
   const ings = r.ingredients || [], key = (i, k) => `${r.id}:${i}:${k}`, sv0 = r.servings || 1, srcU = r.sourceUrl || r.source_url;
   let mk = p ? (p.portions ?? (p.scale || 1) * sv0) : sv0, name = r.name, steps = steps0, inames = ings.map(i => i.name), wait = false;
-  const tlabs = [...new Set(steps0.flatMap(t => detectTimers(t).map(d => d.label)))];
-  let labs = new Map(tlabs.map(l => [l, l]));
-  const src = [r.name, ...steps0, ...inames, ...tlabs];
-  const apply = T => { name = T[0]; steps = T.slice(1, 1 + steps0.length); const a = 1 + steps0.length; inames = T.slice(a, a + ings.length); labs = new Map(tlabs.map((l, k) => [l, T[a + ings.length + k] || l])) };
+  const src = [r.name, ...steps0, ...inames];
+  const apply = T => { name = T[0]; steps = T.slice(1, 1 + steps0.length); inames = T.slice(1 + steps0.length) };
   if (curLang() !== 'en') { const c = trCached(src); if (c) apply(c); else wait = true }
   const sk = (n, h) => Array.from({ length: n }, () => `<div class="sk" style="height:${h}rem"></div>`).join('');
   const igs = () => ings.map((i, k) => `<div class="ig"><span>${esc(inames[k])}</span><b>${q1(i.qty * mk / sv0)} ${i.unit}</b></div>`).join('');
   const txt = () => `${name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map((i, k) => `- ${q1(i.qty * mk / sv0)} ${i.unit} ${inames[k]}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
   const html = () => {
     const secs = steps0.reduce((a, t) => a + detectTimers(t).reduce((x, d) => x + d.seconds, 0) + 120, 0), mins = steps0.length ? Math.max(5, Math.round(secs / 300) * 5) : 0, kc = ings.length ? Math.round(kcal(r) / sv0) : 0;
-    return `${wait ? '<div class="sk" style="height:1.7rem;width:65%;margin-bottom:.9rem"></div>' : `<h3>${esc(name)}</h3>`}<div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4>${wait ? sk(Math.min(ings.length, 6), 2.6) : `<div class="ing" id="ig">${igs()}</div>`}` : ''}${steps.length ? `<h4>Steps</h4>${wait ? sk(Math.min(steps.length, 5), 5.2) : steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => { const lab = labs.get(d.label) || d.label; return `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(lab)}">${ic('clock', 14, 'bi')}${esc(lab)}</button>` }).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`;
+    return `${wait ? '<div class="sk" style="height:1.7rem;width:65%;margin-bottom:.9rem"></div>' : `<h3>${esc(name)}</h3>`}<div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4>${wait ? sk(Math.min(ings.length, 6), 2.6) : `<div class="ing" id="ig">${igs()}</div>`}` : ''}${steps.length ? `<h4>Steps</h4>${wait ? sk(Math.min(steps.length, 5), 5.2) : steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Share</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`;
   };
   const pc = { id: r.id, name, steps, orig: steps0, ings: ings.map((i, k) => ({ ...i, name: inames[k] })), sv0, mk: () => mk };
   const sh = sheet(html(), () => pb.close()); const pb = preppy.attach(sh, pc);
@@ -684,7 +682,7 @@ async function stepsSheet(r, steps0, p) {
     pc.name = name; pc.steps = steps; pc.ings = ings.map((i, k) => ({ ...i, name: inames[k] }));
     sh.q('.sb').innerHTML = html(); upd();
   };
-  if (!engine()) loadEngine().catch(() => { });
+  if (!engine()) loadEngine().then(redraw).catch(() => { });
   if (wait) Promise.race([trList(src), sleep(25000).then(() => null)]).then(T => { wait = false; if (T) apply(T); redraw() }).catch(() => { wait = false; redraw() });
   sh.el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1007,13 +1005,14 @@ function resetSheet() {
 }
 function authSheet(mode = 'signup', opts = {}) {
   let md = mode, pending = null, restored = false, LD = '';
+  legal().then(x => { LD = x.LEGAL.date });
   const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
   const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
   const sh = sheet(html(), () => { const f = pending; pending = null; f && f() }); let t;
   const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
   const complete = async () => {
-    if (md === 'signup') { if (!LD) LD = (await legal()).LEGAL.date; await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
+    if (md === 'signup') { await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
     else {
       restored = (await cloud.sync()) === 'pulled';
       if (restored) await loadPrefs();
@@ -1190,7 +1189,7 @@ async function renderGrocery() {
   head('Grocery', g.length ? `${g.length} to buy` : '');
   const row = i => {
     const t = groceryText(i), food = i.food !== false;
-    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name, food ? 'plate' : 'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic ? (i.note ? `<div class="s">${esc(i.note)}</div>` : '') : `<div class="s">${esc(t.sub)}</div>`}${i.auto || i.basic || !KITCHEN ? '' : `<button class="tag" data-food="${i.id}">${food ? 'Goes to pantry' : 'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem">✕</button></div>`
+    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name, food ? 'plate' : 'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic ? (i.note ? `<div class="s">${esc(i.note)}</div>` : '') : `<div class="s">${esc(t.sub)}</div>`}${i.auto || i.basic || !KITCHEN ? '' : `<button class="tag" data-food="${i.id}">${food ? 'Goes to pantry' : 'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem" aria-label="Remove">✕</button></div>`
   };
   const drow = i => `<div class="row" data-row="${i.id}">${badge(i.name, i.food !== false ? 'plate' : 'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${i.id}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
   const dsec = dn.length ? `<details class="fold" id="gd" style="margin-top:1rem"${doneOpen ? ' open' : ''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>` : '';

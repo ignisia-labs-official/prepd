@@ -1,66 +1,7 @@
 import * as T from './translate.js';
 const L0=[
-['en','English','English','en-US','english'],
-['es','Español','Spanish','es-ES','spanish'],
-['fr','Français','French','fr-FR','french'],
-['de','Deutsch','German','de-DE','german'],
-['it','Italiano','Italian','it-IT','italian'],
-['pt','Português','Portuguese','pt-BR','portuguese'],
-['nl','Nederlands','Dutch','nl-NL','dutch'],
-['ru','Русский','Russian','ru-RU','russian'],
-['pl','Polski','Polish','pl-PL','polish'],
-['uk','Українська','Ukrainian','uk-UA','ukrainian'],
-['zh','中文','Chinese','zh-CN','chinese'],
-['tr','Türkçe','Turkish','tr-TR','turkish'],
-['sv','Svenska','Swedish','sv-SE','swedish'],
-['cs','Čeština','Czech','cs-CZ','czech'],
-['vi','Tiếng Việt','Vietnamese','vi-VN','vietnamese'],
-['af','Afrikaans','Afrikaans','af-ZA','afrikaans'],
-['ar','العربية','Arabic','ar-SA','arabic'],
-['bn','বাংলা','Bengali','bn-BD','bengali'],
-['bg','Български','Bulgarian','bg-BG','bulgarian'],
-['ca','Català','Catalan','ca-ES','catalan'],
-['co','Corsu','Corsican','co-FR',''],
-['cy','Cymraeg','Welsh','cy-GB','welsh'],
-['da','Dansk','Danish','da-DK','danish'],
-['et','Eesti','Estonian','et-EE','estonian'],
-['eu','Euskara','Basque','eu-ES','basque'],
-['fa','فارسی','Persian','fa-IR','persian'],
-['fi','Suomi','Finnish','fi-FI','finnish'],
-['gl','Galego','Galician','gl-ES','galician'],
-['ka','ქართული','Georgian','ka-GE','georgian'],
-['el','Ελληνικά','Greek','el-GR','greek'],
-['gu','ગુજરાતી','Gujarati','gu-IN','gujarati'],
-['he','עברית','Hebrew','he-IL','hebrew'],
-['hi','हिन्दी','Hindi','hi-IN','hindi'],
-['hu','Magyar','Hungarian','hu-HU','hungarian'],
-['hy','Հայերեն','Armenian','hy-AM','armenian'],
-['id','Bahasa Indonesia','Indonesian','id-ID','indonesian'],
-['is','Íslenska','Icelandic','is-IS','icelandic'],
-['ja','日本語','Japanese','ja-JP','japanese'],
-['kn','ಕನ್ನಡ','Kannada','kn-IN','kannada'],
-['kk','Қазақша','Kazakh','kk-KZ','kazakh'],
-['ko','한국어','Korean','ko-KR','korean'],
-['ku','Kurdî','Kurdish','ku-TR',''],
-['lb','Lëtzebuergesch','Luxembourgish','lb-LU','luxembourgish'],
-['lt','Lietuvių','Lithuanian','lt-LT','lithuanian'],
-['lv','Latviešu','Latvian','lv-LV','latvian'],
-['ml','മലയാളം','Malayalam','ml-IN','malayalam'],
-['mr','मराठी','Marathi','mr-IN','marathi'],
-['ne','नेपाली','Nepali','ne-NP','nepali'],
-['no','Norsk','Norwegian','nb-NO','norwegian'],
-['ro','Română','Romanian','ro-RO','romanian'],
-['si','සිංහල','Sinhala','si-LK','sinhala'],
-['sk','Slovenčina','Slovak','sk-SK','slovak'],
-['sl','Slovenščina','Slovenian','sl-SI','slovenian'],
-['sq','Shqip','Albanian','sq-AL','albanian'],
-['sr','Српски','Serbian','sr-RS','serbian'],
-['sw','Kiswahili','Swahili','sw-KE','swahili'],
-['ta','தமிழ்','Tamil','ta-IN','tamil'],
-['te','తెలుగు','Telugu','te-IN','telugu'],
-['th','ไทย','Thai','th-TH','thai'],
-['ur','اردو','Urdu','ur-PK','urdu'],
-['uz','Oʻzbekcha','Uzbek','uz-UZ','uzbek']];
+['en','English','English','en-US','english'],['es','Español','Spanish','es-ES','spanish'],['fr','Français','French','fr-FR','french'],['de','Deutsch','German','de-DE','german'],['it','Italiano','Italian','it-IT','italian'],['pt','Português','Portuguese','pt-BR','portuguese'],['nl','Nederlands','Dutch','nl-NL','dutch'],['ru','Русский','Russian','ru-RU','russian'],['pl','Polski','Polish','pl-PL','polish'],['uk','Українська','Ukrainian','uk-UA','ukrainian'],['zh','中文','Chinese','zh-CN','chinese'],['tr','Türkçe','Turkish','tr-TR','turkish'],['sv','Svenska','Swedish','sv-SE','swedish'],['cs','Čeština','Czech','cs-CZ','czech'],['vi','Tiếng Việt','Vietnamese','vi-VN','vietnamese'],
+['af','Afrikaans','Afrikaans','af-ZA','afrikaans'],['ar','العربية','Arabic','ar-SA','arabic'],['bn','বাংলা','Bengali','bn-BD','bengali'],['bg','Български','Bulgarian','bg-BG','bulgarian'],['ca','Català','Catalan','ca-ES','catalan'],['co','Corsu','Corsican','co-FR',''],['cy','Cymraeg','Welsh','cy-GB','welsh'],['da','Dansk','Danish','da-DK','danish'],['et','Eesti','Estonian','et-EE','estonian'],['eu','Euskara','Basque','eu-ES','basque'],['fa','فارسی','Persian','fa-IR','persian'],['fi','Suomi','Finnish','fi-FI','finnish'],['gl','Galego','Galician','gl-ES','galician'],['ka','ქართული','Georgian','ka-GE','georgian'],['el','Ελληνικά','Greek','el-GR','greek'],['gu','ગુજરાતી','Gujarati','gu-IN','gujarati'],['he','עברית','Hebrew','he-IL','hebrew'],['hi','हिन्दी','Hindi','hi-IN','hindi'],['hu','Magyar','Hungarian','hu-HU','hungarian'],['hy','Հայերեն','Armenian','hy-AM','armenian'],['id','Bahasa Indonesia','Indonesian','id-ID','indonesian'],['is','Íslenska','Icelandic','is-IS','icelandic'],['ja','日本語','Japanese','ja-JP','japanese'],['kn','ಕನ್ನಡ','Kannada','kn-IN','kannada'],['kk','Қазақша','Kazakh','kk-KZ','kazakh'],['ko','한국어','Korean','ko-KR','korean'],['ku','Kurdî','Kurdish','ku-TR',''],['lb','Lëtzebuergesch','Luxembourgish','lb-LU','luxembourgish'],['lt','Lietuvių','Lithuanian','lt-LT','lithuanian'],['lv','Latviešu','Latvian','lv-LV','latvian'],['ml','മലയാളം','Malayalam','ml-IN','malayalam'],['mr','मराठी','Marathi','mr-IN','marathi'],['ne','नेपाली','Nepali','ne-NP','nepali'],['no','Norsk','Norwegian','nb-NO','norwegian'],['ro','Română','Romanian','ro-RO','romanian'],['si','සිංහල','Sinhala','si-LK','sinhala'],['sk','Slovenčina','Slovak','sk-SK','slovak'],['sl','Slovenščina','Slovenian','sl-SI','slovenian'],['sq','Shqip','Albanian','sq-AL','albanian'],['sr','Српски','Serbian','sr-RS','serbian'],['sw','Kiswahili','Swahili','sw-KE','swahili'],['ta','தமிழ்','Tamil','ta-IN','tamil'],['te','తెలుగు','Telugu','te-IN','telugu'],['th','ไทย','Thai','th-TH','thai'],['ur','اردو','Urdu','ur-PK','urdu'],['uz','Oʻzbekcha','Uzbek','uz-UZ','uzbek']];
 export const LANGS=L0.map(([c,n,e,b,w])=>({c,n,e,b,w}));
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null};
 export const byCode=c=>LANGS.find(x=>x.c===c);
@@ -96,15 +37,13 @@ function txt(n){
   if(!n.nodeValue||SKIP.has(n.parentNode?.nodeName)||n.parentNode?.closest?.('[data-nt]'))return;
   const v=tr(n.nodeValue);if(v&&v!==n.nodeValue)n.nodeValue=v;
 }
-const SKA=new Set(['SCRIPT','STYLE','NOSCRIPT']);
-function att(e){if(SKA.has(e.nodeName)||e.closest?.('[data-nt]'))return;for(const a of ATTR){const x=e.getAttribute?.(a);if(x){const v=tr(x);if(v&&v!==x)e.setAttribute(a,v)}}}
+function att(e){if(e.closest?.('[data-nt]'))return;for(const a of ATTR){const x=e.getAttribute?.(a);if(x){const v=tr(x);if(v&&v!==x)e.setAttribute(a,v)}}}
 function walk(r){
   if(r.nodeType===3)return txt(r);
-  if(r.nodeType!==1)return;
+  if(r.nodeType!==1||SKIP.has(r.nodeName))return;
   att(r);
-  if(SKIP.has(r.nodeName))return;
   const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let n;
-  while((n=w.nextNode())){if(n.nodeType===3)txt(n);else att(n)}
+  while((n=w.nextNode())){if(n.nodeType===3)txt(n);else if(!SKIP.has(n.nodeName))att(n)}
 }
 const save=()=>{clearTimeout(svT);svT=setTimeout(()=>{try{const e=[...dyn.entries()].slice(-2500);ls('prepd_dyn_'+L,JSON.stringify(Object.fromEntries(e)))}catch{}},1000)};
 const sched=()=>{clearTimeout(tmr);tmr=setTimeout(flush,250)};
