@@ -688,7 +688,7 @@ async function stepsSheet(r, steps0, p) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'cl') return sh.close();
     if (b.id === 'rpl') return planPick(r, mk);
-    if (b.id === 'rsh') { const t = txt(); if (navigator.share) navigator.share({ title: name, text: t }).catch(() => { }); else navigator.clipboard?.writeText(t).then(() => toast('Recipe copied'), () => toast('Couldn’t copy')); return }
+    if (b.id === 'rsh') { const data = { name, servings: sv0, ingredients: ings.map((i, k) => ({ name: inames[k], qty: i.qty, unit: i.unit })), steps: steps0, sourceUrl: safeUrl(srcU) || '' }; const enc = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); const url = `${location.origin}${location.pathname}#recipe=${enc}`; if (navigator.share) navigator.share({ title: name, text: 'Recipe shared from Prepd', url }).catch(() => { }); else navigator.clipboard?.writeText(url).then(() => toast('Recipe link copied'), () => toast('Couldn’t copy the link')); return }
     if (b.dataset.sc) { mk = Math.max(.5, mk + (+b.dataset.sc) * .5); sh.q('#mk').textContent = q1(mk); const g = sh.q('#ig'); if (g) g.innerHTML = igs(); return }
     if (b.dataset.done !== undefined) { const on = b.closest('.step').classList.toggle('done'); b.classList.toggle('on', on); b.textContent = on ? '✓' : '' }
     if (b.dataset.tk) {
@@ -1263,6 +1263,7 @@ let gBadge = 0;
 const drawNav = () => { $('#n').innerHTML = [['plan', 'Plan'], ['pantry', 'Pantry'], ['grocery', 'Grocery'], ['settings', 'Settings']].filter(([k]) => KITCHEN || k !== 'pantry').map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>${l}${k === 'grocery' && gBadge ? `<span class="bd">${gBadge}</span>` : ''}</button>`).join('') };
 function goHash(h) {
   const k = String(h || '').replace(/^.*#/, '');
+  if (k.startsWith('recipe=')) { try { const raw = k.slice(7).replace(/-/g, '+').replace(/_/g, '/'), json = decodeURIComponent(escape(atob(raw))); const r = JSON.parse(json); if (r && typeof r.name === 'string' && Array.isArray(r.ingredients) && Array.isArray(r.steps)) { const recipe = { id: 'shared-' + Date.now(), name: clean(r.name), servings: Math.max(1, +r.servings || 1), ingredients: r.ingredients.filter(i => i && typeof i.name === 'string').map(i => ({ name: clean(i.name), qty: +i.qty || 0, unit: String(i.unit || '') })), sourceUrl: safeUrl(r.sourceUrl) || '' }; tab = 'plan'; render().then(() => stepsSheet(recipe, r.steps.filter(x => typeof x === 'string'))) } } catch { toast('This recipe link is invalid.') } return }
   if (k === 'checkin' && KITCHEN) { tab = 'pantry'; render().then(() => checkinSheet()) }
   else if (['plan', 'pantry', 'grocery', 'settings'].includes(k)) { tab = k; render() }
 }
