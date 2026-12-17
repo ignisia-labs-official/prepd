@@ -6,7 +6,8 @@ async function pick(fam,reg){
   try{
     if(!cat){const a=await p.voices();cat=Array.isArray(a)?a:Object.values(a)}
     const c=cat.filter(v=>v.language&&v.language.family===fam).sort((a,b)=>((b.language.code===reg)-(a.language.code===reg))||((RK[b.quality]??0)-(RK[a.quality]??0)));
-    if(c[0])return c[0].key;
+    const exact=c.find(v=>v.language.code===reg);if(exact)return exact.key;
+    const sameLocale=c.find(v=>v.language.code.split('_')[0]===reg.split('_')[0]);if(sameLocale)return sameLocale.key;
   }catch{}
   return FB[fam]||null;
 }
