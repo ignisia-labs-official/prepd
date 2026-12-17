@@ -44,10 +44,7 @@ export async function prepare(c,cb=()=>{}){
   if(!tts||tts.c!==c){
     const L=lg(c);
     if(AP&&await best(c))tts={c,m:'sys'};
-    else{
-      try{const d=await rpc({op:'init',fam:L.f||c,reg:L.b.replace('-','_')},p=>cb(p*.6));tts={c,m:'piper',v:d.voice}}
-      catch(e){if(!await best(c))throw e;tts={c,m:'sys'}}
-    }
+    else{try{const d=await rpc({op:'init',fam:L.f||c,reg:L.b.replace('-','_')},p=>cb(p*.6));tts={c,m:'piper',v:d.voice}}catch(e){if(!await best(c))throw e;tts={c,m:'sys'}}}
   }
   if(!(await nat(c))&&(!asr||asr.c!==c)){
     const T=await import(TF);
