@@ -5,7 +5,7 @@ let p=null,cat=null,q=Promise.resolve();
 async function pick(fam,reg){
   try{
     if(!cat){const a=await p.voices();cat=Array.isArray(a)?a:Object.values(a)}
-    const exact=cat.find(v=>v.language&&v.language.family===fam&&v.language.code===reg&&RK[v.quality]);
+    const exact=cat.filter(v=>v.language&&v.language.family===fam&&v.language.code===reg&&RK[v.quality]).sort((a,b)=>(RK[b.quality]||0)-(RK[a.quality]||0))[0];
     if(exact)return exact.key;
   }catch{}
   return null;
