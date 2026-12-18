@@ -37,8 +37,8 @@ thanks:['Anytime!',"You're welcome!",'Happy to help!'],
 greet:['Hi again!','Hello! Ready for the next bit?'],
 unk:["Sorry, I didn't catch that. Try next, repeat, or what do I need.",'Hmm, say that again?','I missed that. You can say next, repeat or explain.'],
 hold:['Take your time. Say next when you are ready.',"No rush, I'll wait."],
-dl:['Apple devices use system speech. Other devices download a Piper voice once for on-device speech.'],
-dling:['Getting my voice ready… {p}%'],
+dl:['Download Pocket TTS (about {mb} MB) for on-device speech.'],
+dling:['Getting Pocket TTS ready… {p}%'],
 dlfail:["I couldn't get ready. Check your connection and try again."],
 mic:["I can't hear you. Allow the microphone, then tap me again."],
 nplan:['Nothing planned yet. Want to plan something?','Hungry? Let us plan a meal.','Your plan is empty. Shall we fix that?'],
@@ -104,6 +104,7 @@ function bub(h,btns=[],ms=0){
 function unb(){const b=$('#pbb');if(!b)return;b.classList.remove('on');setTimeout(()=>{if(b.isConnected&&!b.classList.contains('on'))b.remove()},260)}
 export function attach(sh,c){
   if(A)A.close();
+  if(!Array.isArray(c?.steps)||!c.steps.some(x=>String(x||'').trim()))return {close(){}};
   const el=document.createElement('button');el.id='pbf';el.type='button';el.setAttribute('aria-label','Cook with Preppy');
   el.innerHTML=face()+'<span class="pbl"></span>';document.body.append(el);
   A={c,el,mode:'off',i:0,sid:0,close:()=>{if(!A||A.el!==el)return;stopAll();el.remove();unb();A=null}};
@@ -123,6 +124,7 @@ function askDl(c){
   });
 }
 async function start(){
+  if(!Array.isArray(A?.c?.steps)||!A.c.steps.some(x=>String(x||'').trim()))return;
   const c=I.curLang();A.busy=1;
   try{
     if(!V.ready(c)&&!await askDl(c))return;

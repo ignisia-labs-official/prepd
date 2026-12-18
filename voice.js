@@ -1,14 +1,16 @@
 import {LANGS} from './i18n.js';
 const TF='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm',UA=navigator.userAgent;
 const AP=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||(/Macintosh/.test(UA)&&!/Chrome|Chromium|Edg|Firefox/.test(UA));
+const MODEL={en:'english_2026-04',es:'spanish',fr:'french_24l',de:'german',it:'italian',pt:'portuguese'};
+const voiceId=()=>get('prepd_pocket_voice')||'af_heart';
 const lg=c=>LANGS.find(x=>x.c===c)||LANGS[0];
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 let ctx=null,tts=null,asr=null,cur=null,paused=false,tok=0,hook=null,natC=null,natR=null,W=null,seq=0,mic=null,VS=null;
 const cache=new Map(),pend=new Map(),SV=new Map();
 const AC=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)());
 export const unlock=()=>{try{const a=AC();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}catch{}};
-export const size=c=>Math.round(((AP?0:65)+(c==='en'?40:45))/10)*10;
-export const ready=c=>!!get('pbw_'+c);
+export const size=c=>AP?0:c==='fr'?230:150;
+export const ready=c=>AP||get('pbw_'+c)===`${MODEL[c]}:${voiceId()}`;
 const wk=()=>{
   if(W)return W;
   W=new Worker('tts-worker.js',{type:'module'});
@@ -41,16 +43,16 @@ async function nat(c){
 }
 export async function prepare(c,cb=()=>{}){
   unlock();
-  if(!tts||tts.c!==c){
-    const L=lg(c);
-    if(AP&&await best(c))tts={c,m:'sys'};
-    else{try{const d=await rpc({op:'init',fam:L.f||c,reg:L.b.replace('-','_')},p=>cb(p*.6));tts={c,m:'piper',v:d.voice}}catch(e){if(!await best(c))throw e;tts={c,m:'sys'}}}
+  const voice=voiceId();
+  if(!tts||tts.c!==c||tts.voice!==voice){
+    if(AP){await best(c);tts={c,m:'sys',voice}}
+    else{const d=tts&&tts.c===c&&tts.m==='pocket'?await rpc({op:'voice',voice}):await rpc({op:'init',language:MODEL[c],voice},p=>cb(p*.85));tts={c,m:'pocket',v:d.voice,voice}}
   }
   if(!(await nat(c))&&(!asr||asr.c!==c)){
     const T=await import(TF);
     asr={c,f:await T.pipeline('automatic-speech-recognition',c==='en'?'Xenova/whisper-tiny.en':'Xenova/whisper-tiny',{progress_callback:(f=>p=>{if(p&&p.status==='progress'&&p.total){f[p.file]=[p.loaded,p.total];let l=0,t=0;for(const v of Object.values(f)){l+=v[0];t+=v[1]}cb(.6+l/t*.4)}})({})})};
   }
-  cb(1);set('pbw_'+c,tts.m==='sys'?'sys':tts.v);
+  cb(1);set('pbw_'+c,tts.m==='sys'?'sys':`${MODEL[c]}:${tts.voice}`);
 }
 const play=b=>new Promise(r=>{
   const a=AC(),s=a.createBufferSource(),g=a.createGain(),t=a.currentTime,d=b.duration;
@@ -69,8 +71,8 @@ export async function speak(t,c){
   stop();const my=++tok;paused=true;mic&&mic.pause();sess('playback');
   const ps=parts(t);
   try{
-    if(tts&&tts.m==='piper'){
-      const buf=s=>{const k=tts.v+s,h=cache.get(k);if(h)return Promise.resolve(h);return synth(s).then(x=>{cache.set(k,x);if(cache.size>60)cache.delete(cache.keys().next().value);return x})};
+    if(tts&&tts.m==='pocket'){
+      const buf=s=>{const k=tts.c+':'+tts.v+':'+s,h=cache.get(k);if(h)return Promise.resolve(h);return synth(s).then(x=>{cache.set(k,x);if(cache.size>60)cache.delete(cache.keys().next().value);return x})};
       let nx=buf(ps[0]);
       for(let i=0;i<ps.length;i++){
         const b=await nx;if(my!==tok)return;

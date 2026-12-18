@@ -1,0 +1,10 @@
+Pocket TTS Kokoro voice previews
+
+Preview WAV files in this directory are from lineofflight/pocket-tts-kokoro-voices:
+https://huggingface.co/lineofflight/pocket-tts-kokoro-voices
+
+The previews and generated voice states are licensed CC BY 4.0. Kokoro voicepacks are Apache-2.0. ff_siwis is derived from the SIWIS French Speech Synthesis Database and also carries CC BY 4.0. The voice names and Kokoro grades below identify the upstream voices; grades refer to Kokoro source data, not to the Pocket TTS clones.
+
+Attribution: Kokoro-82M by hexgrad; Pocket TTS by Kyutai Labs; for ff_siwis, the SIWIS French Speech Synthesis Database (Yamagishi, Honnet, Garner and Lazaridis, University of Edinburgh).
+
+Upstream model card, voice table, sample text, and license details: https://huggingface.co/lineofflight/pocket-tts-kokoro-voices

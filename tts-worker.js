@@ -1,28 +1,8 @@
-const PP='https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm';
-
-const RK={medium:1,high:2};
-let p=null,cat=null,q=Promise.resolve();
-async function pick(fam,reg){
-  try{
-    if(!cat){const a=await p.voices();cat=Array.isArray(a)?a:Object.values(a)}
-    const exact=cat.filter(v=>v.language&&v.language.family===fam&&v.language.code===reg&&RK[v.quality]).sort((a,b)=>(RK[b.quality]||0)-(RK[a.quality]||0))[0];
-    if(exact)return exact.key;
-  }catch{}
-  return null;
-}
-const run=async d=>{
-  const {id,op}=d;
-  try{
-    if(op==='init'){
-      p=p||await import(PP);
-      const v=await pick(d.fam,d.reg);
-      if(!v)throw new Error('nov');
-      await p.download(v,x=>x&&x.total&&postMessage({id,t:'p',p:x.loaded/x.total}));
-      return postMessage({id,t:'d',voice:v});
-    }
-    if(!p)throw new Error('not ready');
-    const buf=await(await p.predict({text:d.text,voiceId:d.voice})).arrayBuffer();
-    postMessage({id,t:'w',buf},[buf]);
-  }catch(e){postMessage({id,t:'e',m:String(e&&e.message||e)})}
-};
+import {PocketTTS} from './vendor/pocket-tts-js/index.js';
+let p=null,ref=null,voice=null,q=Promise.resolve();
+const say=(id,p)=>postMessage({id,t:'p',p});
+function wav(ab){const v=new DataView(ab),n=v.byteLength;let o=12,fmt=1,ch=1,rate=24000,bits=16,off=0,len=0;while(o+8<=n){const s=v.getUint32(o+4,true),k=String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3));if(k==='fmt '){fmt=v.getUint16(o+8,true);ch=v.getUint16(o+10,true);rate=v.getUint32(o+12,true);bits=v.getUint16(o+22,true)}if(k==='data'){off=o+8;len=Math.min(s,n-off);break}o+=8+s+(s&1)}if(!off||!ch||![16,32].includes(bits))throw Error('voice sample');const count=Math.floor(len/(bits/8)/ch),pcm=new Float32Array(count);for(let i=0;i<count;i++){let x=0;for(let j=0;j<ch;j++){const b=off+(i*ch+j)*(bits/8);x+=fmt===3&&bits===32?v.getFloat32(b,true):v.getInt16(b,true)/32768}pcm[i]=x/ch}return{pcm,rate}}
+async function loadVoice(id,name){if(voice===name&&ref)return ref;const r=await fetch(new URL('./voices/'+name+'.wav',self.location.href));if(!r.ok)throw Error('voice sample');const{pcm,rate}=wav(await r.arrayBuffer());ref=await p.cloneVoice(pcm,{inputSampleRate:rate,name:'kokoro:'+name});voice=name;return ref}
+function pack(chunks){let n=0;for(const x of chunks)n+=x.length;const a=new Float32Array(n);let i=0;for(const x of chunks){a.set(x,i);i+=x.length}const b=new ArrayBuffer(44+n*2),v=new DataView(b),u=new Uint8Array(b);u.set([82,73,70,70,0,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,2,0,16,0,100,97,116,97,0,0,0,0]);v.setUint32(4,36+n*2,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint32(40,n*2,true);for(let j=0;j<n;j++)v.setInt16(44+j*2,Math.max(-32768,Math.min(32767,Math.round(a[j]*32767))),true);return b}
+async function run(d){const{id,op}=d;try{if(op==='init'){if(p)p.destroy();p=new PocketTTS({language:d.language,quantized:true,voiceCloning:true,maxThreads:2,cache:true,cacheName:'prepd-pocket-tts-v1'});await p.load(x=>x.total&&say(id,x.loaded/x.total));ref=null;voice=null;await loadVoice(id,d.voice);postMessage({id,t:'d',voice:d.voice});return}if(op==='voice'){await loadVoice(id,d.voice);postMessage({id,t:'d',voice:d.voice});return}if(op==='say'){if(!p||!ref)throw Error('not ready');const chunks=[];await p.generate(d.text,{voice:ref,onChunk:a=>chunks.push(a instanceof Float32Array?a:new Float32Array(a))});const buf=pack(chunks);postMessage({id,t:'w',buf},[buf]);return}throw Error('operation')}catch(e){postMessage({id,t:'e',m:String(e?.message||e)})}}
 onmessage=e=>{q=q.then(()=>run(e.data))};
