@@ -685,7 +685,7 @@ async function stepsSheet(r, steps0, p) {
   };
   if (!engine()) loadEngine().then(redraw).catch(() => { });
   if (wait) Promise.race([trList(src), sleep(25000).then(() => null)]).then(T => { wait = false; if (T) apply(T); redraw() }).catch(() => { wait = false; redraw() });
-  sh.el.onclick = e => {
+  sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'cl') return sh.close();
     if (b.id === 'rpl') return planPick(r, mk);
