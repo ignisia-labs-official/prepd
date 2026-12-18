@@ -88,9 +88,13 @@ export function sync(){
   return busy;
 }
 export async function shareRecipe(name,ingredients,servings,sourceUrl,steps=[]){
-  if(!user||!name||ingredients.length<2||ingredients.length>60)return;
+  if(!user||!name||ingredients.length<2||ingredients.length>60)return null;
   const slim=ingredients.map(i=>({name:i.name,qty:i.qty,unit:i.unit,macros:i.macros,taste:!!i.taste,d:i.d??null,pc:i.pc??null}));
-  try{await api('/recipes/share',{name,key:keyOf(name),ingredients:slim,servings:servings||1,url:sourceUrl||null,steps:(steps||[]).slice(0,60)})}catch{}
+  try{return (await api('/recipes/share',{name,key:keyOf(name),ingredients:slim,servings:servings||1,url:sourceUrl||null,steps:(steps||[]).slice(0,60)})).id||null}catch{return null}
+}
+export async function getSharedRecipe(id){
+  if(!enabled||!id)return null;
+  try{return (await api('/recipes/get',{id},null)).r||null}catch{return null}
 }
 export async function findCommunity(name){
   if(!user)return null;

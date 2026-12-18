@@ -149,12 +149,20 @@ H['/recipes/share']=async c=>{
   const name=cs(b.name,80),key=cs(b.key,100),ing=(Array.isArray(b.ingredients)?b.ingredients:[]).slice(0,60).map(cleanIng).filter(Boolean);
   if(!name||!key||ing.length<2)return {ok:0};
   const ij=JSON.stringify(ing);if(ij.length>40000)return {ok:0};
-  if(await first(env,'SELECT 1 x FROM recipes_public WHERE created_by=? AND name_key=?',u.id,key))return {ok:0};
+  const ex=await first(env,'SELECT id FROM recipes_public WHERE created_by=? AND name_key=?',u.id,key);
+  if(ex)return {ok:1,id:ex.id};
   const id=crypto.randomUUID(),url=/^https?:\/\//i.test(String(b.url||''))?cs(b.url,500).replace(/\s/g,''):null;
   await env.DB.batch([
     env.DB.prepare('INSERT INTO recipes_public(id,name,name_key,ingredients,servings,source_url,steps,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,name,key,ij,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),url,JSON.stringify((Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>cs(s,1000)).filter(Boolean)),u.id,Date.now()),
     env.DB.prepare("INSERT OR IGNORE INTO recipe_ings(name,recipe_id) SELECT DISTINCT lower(trim(json_extract(value,'$.name'))),?1 FROM json_each(?2) WHERE json_extract(value,'$.name') IS NOT NULL").bind(id,ij)]);
-  return {ok:1};
+  return {ok:1,id};
+};
+H['/recipes/get']=async c=>{
+  const id=String(c.b.id||'').slice(0,60);if(!id)return {r:null};
+  const r=await first(c.env,'SELECT id,name,ingredients,servings,source_url,steps FROM recipes_public WHERE id=?',id);
+  if(!r)return {r:null};
+  let ing=[],st=[];try{ing=JSON.parse(r.ingredients)}catch{}try{st=JSON.parse(r.steps||'[]')}catch{}
+  return {r:{id:r.id,name:r.name,servings:r.servings,ingredients:ing,sourceUrl:r.source_url||'',steps:st}};
 };
 H['/recipes/find']=async c=>{
   await who(c);const key=String(c.b.key||'').slice(0,100);if(!key)return {r:null};
