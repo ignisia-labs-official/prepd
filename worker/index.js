@@ -1,5 +1,5 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
-const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']);
+const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','passw0rd','12345678','123456789','1234567890','qwertyuiop','qwerty123','iloveyou','11111111','00000000','abcd1234','prepd123','letmein1']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
 const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map(),SC=new Map();
@@ -136,10 +136,24 @@ H['/sync']=async c=>{
     const q=await first(env,'SELECT COUNT(*) n FROM (SELECT 1 FROM sync_rows WHERE user_id=? LIMIT 20001)',u.id);
     if(q.n>QUOTA)throw new E('Storage limit reached. Remove some old items.',413);
   }
-  const sel=env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(u.id,since,dev);
-  let out;
-  if(rows.length)out=(await env.DB.batch([env.DB.prepare(INS).bind(u.id,Date.now()*1000,dev,JSON.stringify(rows)),sel]))[1].results;
-  else out=(await sel.all()).results;
+  const fam=await first(env,'SELECT family_id FROM family_members WHERE user_id=?',u.id);
+  const fid=fam?.family_id||null;
+  const userRows=[],famRows=[];
+  for(const r of rows)(fid&&SHARED_TBL.has(r.t)?famRows:userRows).push(r);
+  const selU=env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(u.id,since,dev);
+  const selF=fid?env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(fid,since,dev):null;
+  const stmts=[],ts=Date.now()*1000;
+  if(userRows.length)stmts.push(env.DB.prepare(INS).bind(u.id,ts,dev,JSON.stringify(userRows)));
+  const uIdx=stmts.length;stmts.push(selU);
+  let fIdx=-1;
+  if(fid){
+    if(famRows.length)stmts.push(env.DB.prepare(INS).bind(fid,ts,dev,JSON.stringify(famRows)));
+    fIdx=stmts.length;stmts.push(selF);
+  }
+  const res=await env.DB.batch(stmts);
+  let out=res[uIdx].results||[];
+  if(fIdx>=0)out=out.concat(res[fIdx].results||[]);
+  out.sort((a,b)=>a.st-b.st);
   const more=out.length>500;if(more)out.length=500;
   return {rows:out,more,cursor:out.length?out[out.length-1].st:since};
 };
@@ -173,6 +187,85 @@ H['/recipes/find']=async c=>{
   return {r:null};
 };
 H['/recipes/use']=async c=>{const u=await who(c);await limit(c,'write',u.id);if(c.b.id)await run(c.env,'UPDATE recipes_public SET uses=uses+1 WHERE id=?',String(c.b.id).slice(0,60));return {ok:1}};
+H['/inbox/send']=async c=>{
+  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
+  const to=String(b.to||'').trim().toLowerCase();
+  if(!NAME.test(to))throw new E('Enter a valid username.');
+  const target=await first(env,'SELECT id,username FROM users WHERE uk=?',to);
+  if(!target)throw new E('No user found with that username.',404);
+  if(target.id===u.id)throw new E('You can’t send a recipe to yourself.');
+  const sent=await first(env,'SELECT COUNT(*) n FROM shared_inbox WHERE from_user=? AND created>?',u.id,Date.now()-864e5);
+  if((sent?.n||0)>=20)throw new E('Daily sharing limit reached (20 recipes/day). Try again tomorrow.',429);
+  const name=cs(b.name,80),ing=(Array.isArray(b.ingredients)?b.ingredients:[]).slice(0,60).map(i=>({name:cs(i?.name,60),qty:num(i?.qty,0,100000)||0,unit:String(i?.unit||'').slice(0,12)})).filter(i=>i.name);
+  if(!name||!ing.length)throw new E('Recipe needs a name and at least one ingredient.');
+  const st=(Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>cs(s,1000)).filter(Boolean);
+  const url=/^https?:\/\//i.test(String(b.sourceUrl||''))?cs(b.sourceUrl,500).replace(/\s/g,''):null;
+  const id=crypto.randomUUID();
+  await run(env,'INSERT INTO shared_inbox(id,from_user,from_name,to_user,name,servings,ingredients,steps,source_url,created) VALUES(?,?,?,?,?,?,?,?,?,?)',id,u.id,u.name,target.id,name,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),JSON.stringify(ing),JSON.stringify(st),url,Date.now());
+  return {ok:1,id,to:target.username};
+};
+H['/inbox/list']=async c=>{
+  const u=await who(c);
+  const rs=await all(c.env,'SELECT id,from_name,name,servings,ingredients,steps,source_url,created FROM shared_inbox WHERE to_user=? ORDER BY created DESC LIMIT 50',u.id);
+  return {items:rs.map(r=>{let ing=[],st=[];try{ing=JSON.parse(r.ingredients)}catch{}try{st=JSON.parse(r.steps||'[]')}catch{}return {id:r.id,from:r.from_name,name:r.name,servings:r.servings,ingredients:ing,steps:st,sourceUrl:r.source_url||'',created:r.created}})};
+};
+H['/inbox/delete']=async c=>{
+  const u=await who(c),id=String(c.b.id||'').slice(0,60);if(!id)throw new E('Bad request');
+  await run(c.env,'DELETE FROM shared_inbox WHERE id=? AND to_user=?',id,u.id);return {ok:1};
+};
+H['/family/status']=async c=>{
+  const {env}=c,u=await who(c);
+  const m=await first(env,'SELECT f.id,f.name,f.owner_id,fm.role FROM family_members fm JOIN families f ON f.id=fm.family_id WHERE fm.user_id=?',u.id);
+  const members=m?await all(env,'SELECT u.id,u.username,fm.role,fm.joined FROM family_members fm JOIN users u ON u.id=fm.user_id WHERE fm.family_id=? ORDER BY fm.joined',m.id):[];
+  const invites=await all(env,'SELECT id,family_id,family_name,from_name,created FROM family_invites WHERE to_user=? ORDER BY created DESC LIMIT 20',u.id);
+  return {family:m?{id:m.id,name:m.name,role:m.role}:null,members,invites};
+};
+H['/family/create']=async c=>{
+  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
+  const ex=await first(env,'SELECT family_id FROM family_members WHERE user_id=?',u.id);
+  if(ex)throw new E('Leave your current family before creating a new one.');
+  const name=cs(b.name,60);if(!name)throw new E('Give your family a name.');
+  const id=crypto.randomUUID(),n=Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO families(id,name,owner_id,created) VALUES(?,?,?,?)').bind(id,name,u.id,n),
+    env.DB.prepare('INSERT INTO family_members(family_id,user_id,role,joined) VALUES(?,?,?,?)').bind(id,u.id,'owner',n)]);
+  return {ok:1,id,name};
+};
+H['/family/invite']=async c=>{
+  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
+  const m=await first(env,'SELECT f.id,f.name FROM family_members fm JOIN families f ON f.id=fm.family_id WHERE fm.user_id=?',u.id);
+  if(!m)throw new E('Create or join a family first.');
+  const to=String(b.to||'').trim().toLowerCase();if(!NAME.test(to))throw new E('Enter a valid username.');
+  const target=await first(env,'SELECT id,username FROM users WHERE uk=?',to);
+  if(!target)throw new E('No user found with that username.',404);
+  if(target.id===u.id)throw new E('You’re already in this family.');
+  if(await first(env,'SELECT 1 x FROM family_members WHERE family_id=? AND user_id=?',m.id,target.id))throw new E('They’re already in your family.');
+  if(await first(env,'SELECT 1 x FROM family_invites WHERE family_id=? AND to_user=?',m.id,target.id))throw new E('Invite already sent.');
+  const id=crypto.randomUUID();
+  await run(env,'INSERT INTO family_invites(id,family_id,family_name,from_user,from_name,to_user,created) VALUES(?,?,?,?,?,?,?)',id,m.id,m.name,u.id,u.name,target.id,Date.now());
+  return {ok:1,to:target.username};
+};
+H['/family/respond']=async c=>{
+  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
+  const id=String(c.b.id||'').slice(0,60),inv=await first(env,'SELECT * FROM family_invites WHERE id=? AND to_user=?',id,u.id);
+  if(!inv)throw new E('Invite not found.',404);
+  if(!b.accept){await run(env,'DELETE FROM family_invites WHERE id=?',id);return {ok:1,accepted:false}}
+  if(await first(env,'SELECT 1 x FROM family_members WHERE user_id=?',u.id))throw new E('Leave your current family before accepting another invite.');
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO family_members(family_id,user_id,role,joined) VALUES(?,?,?,?)').bind(inv.family_id,u.id,'member',Date.now()),
+    env.DB.prepare('DELETE FROM family_invites WHERE id=?').bind(id)]);
+  return {ok:1,accepted:true,familyId:inv.family_id};
+};
+H['/family/leave']=async c=>{
+  const {env}=c,u=await who(c);await limit(c,'write',u.id);
+  const m=await first(env,'SELECT family_id,role FROM family_members WHERE user_id=?',u.id);
+  if(!m)return {ok:1};
+  await run(env,'DELETE FROM family_members WHERE family_id=? AND user_id=?',m.family_id,u.id);
+  const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? ORDER BY joined LIMIT 1',m.family_id);
+  if(!next)await env.DB.batch([env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(m.family_id)]);
+  else if(m.role==='owner')await env.DB.batch([env.DB.prepare('UPDATE family_members SET role=? WHERE family_id=? AND user_id=?').bind('owner',m.family_id,next.user_id),env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,m.family_id)]);
+  return {ok:1};
+};
 H['/ingredient/known']=async c=>{
   await who(c);const n=(Array.isArray(c.b.names)?c.b.names:[]).slice(0,4).map(x=>String(x).slice(0,80));if(!n.length)return {known:false};
   return {known:!!await first(c.env,`SELECT 1 x FROM recipe_ings WHERE name IN (${n.map(()=>'?').join(',')}) LIMIT 1`,...n)};

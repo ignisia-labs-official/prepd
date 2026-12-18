@@ -122,3 +122,23 @@ export async function ingredientKnown(name){
 export async function savePushSub(sub,tz){if(!user)return false;try{await api('/push/save',{sub,tz:tz||null});return true}catch{return false}}
 export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
 export async function touchOpen(){if(!user||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
+export async function sendRecipeToUser(to,recipe){
+  if(!user)throw new Error('Sign in to send recipes to other users.');
+  return api('/inbox/send',{to,name:recipe.name,servings:recipe.servings||1,ingredients:recipe.ingredients||[],steps:recipe.steps||[],sourceUrl:recipe.sourceUrl||''});
+}
+export async function listInbox(){
+  if(!user)return [];
+  try{return (await api('/inbox/list')).items||[]}catch{return []}
+}
+export async function deleteInbox(id){
+  if(!user||!id)return;
+  try{await api('/inbox/delete',{id})}catch{}
+}
+export async function familyStatus(){
+  if(!user)return {family:null,members:[],invites:[]};
+  try{return await api('/family/status')}catch{return {family:null,members:[],invites:[]}}
+}
+export const createFamily=name=>api('/family/create',{name});
+export const inviteToFamily=to=>api('/family/invite',{to});
+export const respondFamilyInvite=(id,accept)=>api('/family/respond',{id,accept:!!accept});
+export const leaveFamily=()=>api('/family/leave');

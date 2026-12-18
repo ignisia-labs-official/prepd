@@ -169,26 +169,26 @@ async function mealDb(name,qs){
   return null;
 }
 const readPage=async(l,name)=>{const x=extract(await get(l));if(!x||!rel(name,(x.title||'')+' '+l))throw 0;return {...x,url:l}};
-function race(sites,prio,qs,name,html){
+function race(sites,prio,qs,name,html,customSet=new Set()){
   return new Promise(resolve=>{
     let left=sites.length;if(!left)return resolve(null);
     const no=()=>{if(--left===0)resolve(null)};
     for(const d of sites)
       siteSearch(d,qs,name,html)
         .then(links=>links.length?Promise.any(links.slice(0,2).map(l=>readPage(l,name))):Promise.reject())
-        .then(v=>{const wait=prio.has(d)||!prio.size?0:450;wait?setTimeout(()=>resolve(v),wait):resolve(v)},no);
+        .then(v=>{const wait=customSet.has(d)?0:prio.has(d)?(customSet.size?250:0):(prio.size?450:0);wait?setTimeout(()=>resolve(v),wait):resolve(v)},no);
   });
 }
 const never=new Promise(()=>{});
-export async function findRecipe(name,onStatus=()=>{}){
-  const qs=variants(name),plan=regionPlan(name),prio=new Set(plan.first),all=[...plan.first,...plan.rest];
+export async function findRecipe(name,onStatus=()=>{},customSources=[]){
+  const qs=variants(name),plan=regionPlan(name,customSources),customSet=new Set(plan.custom),prio=new Set(plan.first),all=[...plan.first,...plan.rest];
   const backup=mealDb(name,qs).then(m=>m?new Promise(res=>setTimeout(()=>res(m),2500)):never);
   const deadline=Date.now()+20000;
   const longWords=[...new Set(words(name).filter(w=>w.length>=4))].sort((a,b)=>b.length-a.length).slice(0,2);
   const phases=[
-    [`Searching ${all.length} recipe sites…`,()=>race(all,prio,qs,name,false)],
-    ['Trying site search pages…',()=>race([...plan.first.slice(0,8),...plan.rest.slice(0,8)],prio,qs,name,true)],
-    ['Checking spelling variants…',()=>longWords.length?race(all,prio,longWords,name,false):null]];
+    [`Searching ${all.length} recipe sites…`,()=>race(all,prio,qs,name,false,customSet)],
+    ['Trying site search pages…',()=>race([...plan.first.slice(0,8),...plan.rest.slice(0,8)],prio,qs,name,true,customSet)],
+    ['Checking spelling variants…',()=>longWords.length?race(all,prio,longWords,name,false,customSet):null]];
   let r=null;
   for(const [msg,run] of phases){
     if(Date.now()>deadline)break;

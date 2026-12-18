@@ -17,10 +17,18 @@ const KEYS={
   europe:/\b(pasta|lasagn?a|risotto|pizza|carbonara|pierogi|goulash|paella|schnitzel|gnocchi|ratatouille|quiche|crepes?|borscht|stroganoff|bolognese|tiramisu|moussaka|spanakopita|souvlaki|gyro)\b/};
 const ORDER=['indian','american','mideast','eastasian','seasian','latin','african','europe'];
 export const ALL_SITES=Object.values(REGIONS).flat();
-export function regionPlan(name){
+export function normalizeSite(s){
+  const v=String(s||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[/?#]/)[0].trim();
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)?v:'';
+}
+export function regionPlan(name,customSites=[]){
+  const custom=[...new Set((customSites||[]).map(normalizeSite).filter(Boolean))];
   const q=String(name).toLowerCase(),alt=q.replace(/([bdgkjp])h(?=[aeiou])/g,'$1');
   const hit=Object.keys(KEYS).filter(r=>KEYS[r].test(q)||KEYS[r].test(alt));
-  const first=hit.length?hit:['indian','american'];
-  const rest=ORDER.filter(r=>!first.includes(r));
-  return {first:first.flatMap(r=>REGIONS[r]),rest:rest.flatMap(r=>REGIONS[r])};
+  const firstBase=hit.length?hit:['indian','american'];
+  const restBase=ORDER.filter(r=>!firstBase.includes(r));
+  const cSet=new Set(custom);
+  const first=[...custom,...firstBase.flatMap(r=>REGIONS[r]).filter(d=>!cSet.has(d))];
+  const rest=restBase.flatMap(r=>REGIONS[r]).filter(d=>!cSet.has(d));
+  return {custom,first,rest};
 }
