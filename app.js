@@ -79,7 +79,7 @@ const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDat
 const monday = s => addDays(s, -((new Date(s + 'T12:00').getDay() + 6) % 7));
 const fmt = (s, o) => new Date(s + 'T12:00').toLocaleDateString(curLang(), o);
 const kcal = (r, sc = 1) => Math.round(r.ingredients.reduce((a, i) => a + i.macros.calories, 0) * sc);
-const recMap = async ids => new Map((await db.recipes.bulkGet([...new Set(ids)])).filter(Boolean).map(r => [r.id, r]));
+const recMap = async ids => { const u = [...new Set(ids)].filter(x => x != null); return u.length ? new Map((await db.recipes.bulkGet(u)).filter(Boolean).map(r => [r.id, r])) : new Map() };
 const ICON = { plan: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>', pantry: '<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>', settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', grocery: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' };
 let tab = 'plan', sel = today();
 let VIEW = (() => { try { return localStorage.getItem('prepd_view') === 'week' ? 'week' : 'day' } catch { return 'day' } })();
@@ -560,7 +560,7 @@ async function addSheet(slot, pre, mid) {
     if (b.id === 'find') {
       const name = clean(sh.q('#nm').value); er.textContent = '';
       if (!name) return sh.q('#nm').focus(), er.textContent = 'Type the meal name first.';
-      const customSources = (await db.appSettings.get('customSources'))?.value || [];
+      const customSources = CSRC || (CSRC = (await db.appSettings.get('customSources'))?.value || []);
       const useId = !!mid && name === pre, site = () => findRecipe(name, t => busy(b, 1, t), customSources).then(f => ({ f }), e => ({ e }));
       try {
         const web = useId ? mealById(mid).then(f => ({ f }), e => ({ e })) : site();
@@ -986,7 +986,7 @@ function packSheet(name) {
     await saveSet('packs', cur); await loadPrefs(); sh.close(); toast('Saved'); render(); syncSoon();
   };
 }
-let packsOpen = false;
+let packsOpen = false, CSRC = null;
 const pkRow = l => `<div class="acct"><div class="av">${ic('key', 22)}</div><div class="t"><b>Passkeys</b><div class="s">${l.length ? 'Sign in or reset your password with any of them.' : 'Use your fingerprint or Face ID to sign in, or to reset your password if you forget it.'}</div></div><button class="g" id="pkadd">${l.length ? 'Add another' : 'Set up'}</button></div>${l.map(p => `<div class="row"><div class="t"><b>${esc(p.label)}</b><div class="s">Added ${new Date(p.at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</div></div><button class="r" data-pkid="${esc(p.id)}">Remove</button></div>`).join('')}`;
 const pkRefresh = async () => { const el = $('#pkrow'); if (el) el.innerHTML = pkRow(await pk.status()) };
 const DTL = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
@@ -1026,7 +1026,7 @@ async function renderSettings() {
   $('#pk').ontoggle = e => { packsOpen = e.target.open };
   const drawDx = () => { const l = $('#dxl'); if (l) l.innerHTML = dxChips() };
   combo($('#lgc'), { ph: 'Search languages', opts: () => LANGS.map(l => ({ v: l.c, l: l.n, s: l.e, k: l.e })), pick: c => { if (c === curLang()) return toast('Already using ' + langName(c)); setLang(c); location.reload() }, none: q => `<div class="err">No language matches “${esc(q)}”. Preppy can speak ${LANGS.map(l => esc(l.e)).join(', ')}.</div>` });
-  const drawSrc = async () => { const el = $('#csrcl'); if (!el) return; const list = (await db.appSettings.get('customSources'))?.value || []; el.innerHTML = list.length ? list.map(s => `<span class="chip">${esc(s)}<button data-rsrc="${esc(s)}" aria-label="Remove ${esc(s)}">✕</button></span>`).join('') : '<div class="s" style="color:var(--mute)">No custom sources yet.</div>' };
+  const drawSrc = async () => { const el = $('#csrcl'); if (!el) return; const list = CSRC || (CSRC = (await db.appSettings.get('customSources'))?.value || []); el.innerHTML = list.length ? list.map(s => `<span class="chip">${esc(s)}<button data-rsrc="${esc(s)}" aria-label="Remove ${esc(s)}">✕</button></span>`).join('') : '<div class="s" style="color:var(--mute)">No custom sources yet.</div>' };
   drawSrc();
   combo($('#dxc'), { ph: 'Diet or ingredient, e.g. mushrooms > tofu', opts: () => diet.PRESETS.filter(([k]) => !diet.get().p.includes(k)).map(([k, l]) => ({ v: k, l, s: 'Diet', k: diet.ALIAS[k] || '' })), pick: async k => { const c = diet.get(); diet.setDiet({ ...c, p: [...c.p, k] }); await saveSet('diet', diet.get()); drawDx() }, tail: q => `<button type="button" class="sgr" data-add="1"><b>Avoid “${esc(q)}”</b><span>Add to my list</span></button>`, add: async q => { const [w, a] = q.split('>').map(x => clean(x, 40).toLowerCase()), cur = diet.get(); if (!w) return; if (cur.c.some(x => x.w === w)) return toast('Already on your list'); if (cur.c.length >= 30) return toast('You can add up to 30'); diet.setDiet({ ...cur, c: [...cur.c, { w, a: a || '' }] }); await saveSet('diet', diet.get()); drawDx() } });
   $('#dxs').onchange = async e => { diet.setDiet({ ...diet.get(), s: e.target.checked ? 1 : 0 }); await saveSet('diet', diet.get()) };
@@ -1049,11 +1049,12 @@ async function renderSettings() {
     if (b.id === 'addsrc') {
       const add = $('#csrc').value.split(',').map(x => x.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0]).filter(x => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
       if (!add.length) return toast('Enter a valid domain, like seriouseats.com');
-      const cur = (await db.appSettings.get('customSources'))?.value || [];
-      await saveSet('customSources', [...new Set([...add, ...cur])].slice(0, 20));
+      const cur = CSRC || (await db.appSettings.get('customSources'))?.value || [];
+      CSRC = [...new Set([...add, ...cur])].slice(0, 20);
+      await saveSet('customSources', CSRC);
       $('#csrc').value = ''; drawSrc(); toast('Recipe source added'); return
     }
-    if (d.rsrc) { const cur = (await db.appSettings.get('customSources'))?.value || []; await saveSet('customSources', cur.filter(x => x !== d.rsrc)); drawSrc(); return }
+    if (d.rsrc) { const cur = CSRC || (await db.appSettings.get('customSources'))?.value || []; CSRC = cur.filter(x => x !== d.rsrc); await saveSet('customSources', CSRC); drawSrc(); return }
     if (b.id === 'inst') return installSheet();
     if (b.id === 'rcps') return recipesSheet();
     if (d.lg) return legalSheet(d.lg);

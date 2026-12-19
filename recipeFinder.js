@@ -171,12 +171,14 @@ async function mealDb(name,qs){
 const readPage=async(l,name)=>{const x=extract(await get(l));if(!x||!rel(name,(x.title||'')+' '+l))throw 0;return {...x,url:l}};
 function race(sites,prio,qs,name,html,customSet=new Set()){
   return new Promise(resolve=>{
-    let left=sites.length;if(!left)return resolve(null);
-    const no=()=>{if(--left===0)resolve(null)};
+    let left=sites.length,done=false;const ts=[];
+    if(!left)return resolve(null);
+    const fin=v=>{if(done)return;done=true;for(const t of ts)clearTimeout(t);resolve(v)};
+    const no=()=>{if(!done&&--left===0)fin(null)};
     for(const d of sites)
       siteSearch(d,qs,name,html)
         .then(links=>links.length?Promise.any(links.slice(0,2).map(l=>readPage(l,name))):Promise.reject())
-        .then(v=>{const wait=customSet.has(d)?0:prio.has(d)?(customSet.size?250:0):(prio.size?450:0);wait?setTimeout(()=>resolve(v),wait):resolve(v)},no);
+        .then(v=>{if(done)return;const wait=customSet.has(d)?0:prio.has(d)?(customSet.size?250:0):(prio.size?450:0);wait?ts.push(setTimeout(()=>fin(v),wait)):fin(v)},no);
   });
 }
 const never=new Promise(()=>{});
