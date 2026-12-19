@@ -12,7 +12,6 @@ export const langName=c=>byCode(c)?.n||'English';
 export const isAuto=()=>!byCode(ls('prepd_lang'));
 export const setLang=c=>{if(byCode(c))ls('prepd_lang',c)};
 export const clearLang=()=>ls('prepd_lang',null);
-export const pp=k=>cat?.pp?.[k]||null;
 const NUM=/\d+(?:[.,]\d+)?/g;
 const tpl=k=>{const n=[];const t=k.replace(NUM,m=>{n.push(m);return '{'+(n.length-1)+'}'});return {t,n}};
 const fill=(t,n)=>{for(let i=0;i<n.length;i++)if(!t.includes('{'+i+'}'))return null;return t.replace(/\{(\d+)\}/g,(_,i)=>n[i]??'')};

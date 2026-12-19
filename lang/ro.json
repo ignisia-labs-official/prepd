@@ -1,7 +1,5 @@
 {
   "ui": {
-    "Cook with Preppy": "Gătește cu Preppy",
-    "Wake Preppy": "Trezește-l pe Preppy",
     "Step {a} of {b}": "Pasul {a} din {b}",
     "Close": "Închide",
     "Previous step": "Pasul anterior",
@@ -17,16 +15,11 @@
     "Strict mode": "Mod strict",
     "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "Pornit: nimic marcat sau incert nu poate fi planificat, iar „Surprinde-mă” arată doar rețete curate. Oprit: ingredientele marcate apar cu alternative și poți adăuga în continuare masa.",
     "Language": "Limbă",
-    "The app and Preppy use this language. It starts as your device language.": "Aplicația și Preppy folosesc această limbă. Începe cu limba dispozitivului tău.",
     "Device language": "Limba dispozitivului",
     "Chosen by you": "Aleasă de tine",
     "Use device": "Folosește limba dispozitivului",
-    "Preppy peeks and nudges": "Preppy apare și îți dă indicii",
-    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Salută din când în când și îți amintește să planifici. Gătitul cu vocea funcționează oricum.",
-    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy rulează complet pe dispozitivul tău. Vocea ta nu este trimisă nicăieri.",
     "Search languages": "Caută limbi",
     "Already using": "Deja folosită",
-    "No language matches “{q}”. Preppy can speak {l}.": "Nicio limbă nu corespunde cu „{q}”. Preppy poate vorbi {l}.",
     "Diet": "Dietă",
     "Avoid “{q}”": "Evită „{q}”",
     "Add to my list": "Adaugă în lista mea",
@@ -34,9 +27,6 @@
     "You can add up to 30": "Poți adăuga până la 30",
     "Not added. Doesn’t fit your diet: {x}": "Nu a fost adăugat. Nu se potrivește cu dieta ta: {x}",
     "Heads up: {x} doesn’t fit your diet": "Atenție: {x} nu se potrivește cu dieta ta",
-    "Meet Preppy": "Cunoaște-l pe Preppy",
-    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Gătește fără mâini. Preppy citește fiecare pas și ascultă pentru „următorul”, „repetă” și altele. Rulează complet pe dispozitivul tău, iar vocea ta nu iese niciodată din el.",
-    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Atinge-l pe Preppy ca să gătești fără mâini. Citește fiecare pas și ascultă pentru „următorul”, „repetă”, „explică”, cronometre și altele. Atinge-l din nou ca să-l adormi.",
     "Vegetarian": "Vegetarian",
     "Vegan": "Vegan",
     "Pescatarian": "Pescarian",
@@ -50,212 +40,5 @@
     "No beef": "Fără vită",
     "Halal": "Halal",
     "Jain": "Jain"
-  },
-  "pp": {
-    "prep": [
-      "Mă trezesc…",
-      "Îmi întind pălăria…",
-      "O clipă…"
-    ],
-    "ready": [
-      "Să gătim!",
-      "Bine, hai să gătim!",
-      "Șorțul e pus, să mergem!"
-    ],
-    "step": [
-      "Pasul {n}. {t}",
-      "Bine, pasul {n}. {t}",
-      "Gata, pasul {n}. {t}",
-      "Iată pasul {n}. {t}"
-    ],
-    "last": [
-      "Acesta este ultimul pas.",
-      "Ultimul pas!",
-      "Pasul final."
-    ],
-    "done": [
-      "Și gata! Poftă bună.",
-      "Totul e gata! Arată delicios.",
-      "Terminat! Găteală reușită."
-    ],
-    "prev": [
-      "Mergem înapoi.",
-      "Sigur, înapoi.",
-      "Nicio problemă."
-    ],
-    "jump": [
-      "Sar la pasul {n}.",
-      "Sigur, pasul {n}.",
-      "Bine, pasul {n}."
-    ],
-    "atfirst": [
-      "Acesta este primul pas.",
-      "Suntem chiar la început."
-    ],
-    "repeat": [
-      "Sigur, încă o dată.",
-      "Încă o dată.",
-      "Desigur."
-    ],
-    "clar": [
-      "Hai să o descompun.",
-      "Bine, pe bucăți mai mici.",
-      "Sigur, mai încet de data asta."
-    ],
-    "need": [
-      "Vei folosi {l}.",
-      "Iată ce intră: {l}."
-    ],
-    "ingS": [
-      "Pentru acest pas ai nevoie de {l}.",
-      "Acest pas folosește {l}."
-    ],
-    "ingN": [
-      "Acest pas nu are nevoie de ingrediente.",
-      "Nu trebuie să cântărești nimic la acest pas."
-    ],
-    "ingA": [
-      "În total ai nevoie de {l}.",
-      "Lista completă: {l}."
-    ],
-    "qty": [
-      "Ai nevoie de {q} {i}.",
-      "{q} {i}.",
-      "Adică {q} {i}."
-    ],
-    "qtyN": [
-      "Nu găsesc {i} în rețeta asta.",
-      "Hmm, nu văd {i} aici."
-    ],
-    "tset": [
-      "Cronometru setat pentru {d}. Îți spun când se termină.",
-      "Bine, {d} pe ceas.",
-      "Cronometrul a pornit, {d}."
-    ],
-    "tnone": [
-      "Nu e niciun timp la acest pas. Spune ceva de genul „setează un cronometru pentru cinci minute”.",
-      "Nu văd un timp aici. Spune-mi cât."
-    ],
-    "tstop": [
-      "Cronometrul s-a oprit.",
-      "Bine, cronometrul e oprit."
-    ],
-    "tnostop": [
-      "Nu rulează niciun cronometru."
-    ],
-    "tleft": [
-      "{t} mai are {d}.",
-      "Au mai rămas {d} din {t}."
-    ],
-    "tnoleft": [
-      "Nu rulează niciun cronometru acum."
-    ],
-    "tdone": [
-      "{t} e gata!",
-      "Ding! {t} e gata.",
-      "Cronometrul {t} tocmai s-a terminat."
-    ],
-    "temp": [
-      "Setează la {x}.",
-      "Pasul spune {x}."
-    ],
-    "tempN": [
-      "Acest pas nu menționează o temperatură."
-    ],
-    "dur": [
-      "Acest pas durează aproximativ {d}.",
-      "Aproximativ {d}."
-    ],
-    "durN": [
-      "Acest pas nu dă un timp. Ghidează-te după aspect și atingere."
-    ],
-    "sleep": [
-      "Bine, trag un pui de somn. Atinge-mă când ai nevoie de mine.",
-      "Merg la culcare. Atinge-mă ca să mă trezesc."
-    ],
-    "thanks": [
-      "Cu plăcere!",
-      "Pentru puțin!",
-      "Mă bucur că pot ajuta!"
-    ],
-    "greet": [
-      "Salut din nou!",
-      "Bună! Ești gata pentru ce urmează?"
-    ],
-    "unk": [
-      "Scuze, nu am înțeles. Încearcă „următorul”, „repetă” sau „de ce am nevoie”.",
-      "Hmm, mai spune o dată?",
-      "N-am prins asta. Poți spune „următorul”, „repetă” sau „explică”."
-    ],
-    "hold": [
-      "Fără grabă. Spune „următorul” când ești gata.",
-      "Liniștit, aștept."
-    ],
-    "dl": [
-      "Am nevoie de o descărcare unică pentru voce, cam {mb} MB. Rămâne pe dispozitivul tău, iar tot ce aud este procesat chiar aici. Wi-Fi e cel mai bun."
-    ],
-    "dling": [
-      "Îmi pregătesc vocea… {p}%"
-    ],
-    "dlfail": [
-      "Nu am reușit să mă pregătesc. Verifică conexiunea și încearcă din nou."
-    ],
-    "mic": [
-      "Nu te aud. Permite microfonul, apoi atinge-mă din nou."
-    ],
-    "nplan": [
-      "Nimic planificat încă. Vrei să planificăm ceva?",
-      "Foame? Hai să planificăm o masă.",
-      "Planul tău e gol. Îl reparăm?"
-    ],
-    "nlist": [
-      "Mesele sunt planificate. Ești gata să faci lista?",
-      "E timpul să verifici lista de cumpărături?"
-    ],
-    "wave": [
-      "Bună!",
-      "Salut!",
-      "Pst, bună!"
-    ],
-    "u.g": [
-      "gram",
-      "grame"
-    ],
-    "u.kg": [
-      "kilogram",
-      "kilograme"
-    ],
-    "u.ml": [
-      "mililitru",
-      "mililitri"
-    ],
-    "u.l": [
-      "litru",
-      "litri"
-    ],
-    "u.oz": [
-      "uncie",
-      "uncii"
-    ],
-    "u.lb": [
-      "livră",
-      "livre"
-    ],
-    "u.tsp": [
-      "linguriță",
-      "lingurițe"
-    ],
-    "u.tbsp": [
-      "lingură",
-      "linguri"
-    ],
-    "u.cup": [
-      "cană",
-      "căni"
-    ],
-    "u.pcs": [
-      "",
-      ""
-    ]
   }
 }

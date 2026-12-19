@@ -1,7 +1,5 @@
 {
   "ui": {
-    "Cook with Preppy": "Kokkaa Preppyn kanssa",
-    "Wake Preppy": "Herätä Preppy",
     "Step {a} of {b}": "Vaihe {a} / {b}",
     "Close": "Sulje",
     "Previous step": "Edellinen vaihe",
@@ -17,16 +15,11 @@
     "Strict mode": "Tiukka tila",
     "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "Päällä: mitään merkittyä tai epävarmaa ei voi suunnitella, ja Yllätä minut näyttää vain puhtaat reseptit. Pois: merkityt ainesosat näytetään vaihtoehtoineen, ja voit silti lisätä aterian.",
     "Language": "Kieli",
-    "The app and Preppy use this language. It starts as your device language.": "Sovellus ja Preppy käyttävät tätä kieltä. Aluksi se on laitteesi kieli.",
     "Device language": "Laitteen kieli",
     "Chosen by you": "Valitsemasi",
     "Use device": "Käytä laitteen kieltä",
-    "Preppy peeks and nudges": "Preppyn kurkistukset ja muistutukset",
-    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Hän vilkuttaa silloin tällöin ja muistuttaa suunnittelemaan. Äänellä kokkaaminen toimii silti.",
-    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy toimii kokonaan laitteellasi. Ääntäsi ei lähetetä mihinkään.",
     "Search languages": "Hae kieliä",
     "Already using": "Käytössä jo",
-    "No language matches “{q}”. Preppy can speak {l}.": "Mikään kieli ei vastaa hakuasi “{q}”. Preppy osaa puhua: {l}.",
     "Diet": "Ruokavalio",
     "Avoid “{q}”": "Vältä: “{q}”",
     "Add to my list": "Lisää listalleni",
@@ -34,9 +27,6 @@
     "You can add up to 30": "Voit lisätä enintään 30",
     "Not added. Doesn’t fit your diet: {x}": "Ei lisätty. Ei sovi ruokavalioosi: {x}",
     "Heads up: {x} doesn’t fit your diet": "Huomio: {x} ei sovi ruokavalioosi",
-    "Meet Preppy": "Tutustu Preppyyn",
-    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Kokkaa kädet vapaina. Preppy lukee jokaisen vaiheen ja kuuntelee sanoja seuraava, toista ja muuta. Hän toimii kokonaan laitteellasi, eikä äänesi poistu siltä koskaan.",
-    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Napauta Preppyä ja kokkaa kädet vapaina. Hän lukee jokaisen vaiheen ja kuuntelee sanoja seuraava, toista, selitä, ajastimet ja muuta. Napauta häntä uudelleen, niin hän nukahtaa.",
     "Vegetarian": "Vegetaarinen",
     "Vegan": "Vegaani",
     "Pescatarian": "Pescovegaani",
@@ -50,212 +40,5 @@
     "No beef": "Ei naudanlihaa",
     "Halal": "Halal",
     "Jain": "Jain"
-  },
-  "pp": {
-    "prep": [
-      "Herään…",
-      "Venytän hattuani…",
-      "Hetkinen…"
-    ],
-    "ready": [
-      "Kokataan!",
-      "No niin, aloitetaan kokkaaminen!",
-      "Esiliina päälle, mennään!"
-    ],
-    "step": [
-      "Vaihe {n}. {t}",
-      "Selvä, vaihe {n}. {t}",
-      "Hyvä, vaihe {n}. {t}",
-      "Tässä vaihe {n}. {t}"
-    ],
-    "last": [
-      "Se oli viimeinen vaihe.",
-      "Viimeinen vaihe!",
-      "Vielä viimeinen vaihe."
-    ],
-    "done": [
-      "Ja siinä kaikki! Hyvää ruokahalua.",
-      "Valmista! Herkullisen näköistä.",
-      "Valmista! Hyvää kokkailua."
-    ],
-    "prev": [
-      "Mennään takaisin.",
-      "Totta kai, palataan.",
-      "Eipä mitään."
-    ],
-    "jump": [
-      "Hypätään vaiheeseen {n}.",
-      "Selvä, vaihe {n}.",
-      "Okei, vaihe {n}."
-    ],
-    "atfirst": [
-      "Tämä on ensimmäinen vaihe.",
-      "Olemme aivan alussa."
-    ],
-    "repeat": [
-      "Selvä, uudestaan.",
-      "Vielä kerran.",
-      "Totta kai."
-    ],
-    "clar": [
-      "Selitän sen pienemmissä paloissa.",
-      "Okei, pienempiin osiin.",
-      "Selvä, tällä kertaa hitaasti."
-    ],
-    "need": [
-      "Tarvitset {l}.",
-      "Tässä mitä tulee mukaan: {l}."
-    ],
-    "ingS": [
-      "Tähän vaiheeseen tarvitset {l}.",
-      "Tässä vaiheessa käytetään {l}."
-    ],
-    "ingN": [
-      "Tähän vaiheeseen ei tarvita aineksia.",
-      "Tässä vaiheessa ei ole mitään mitattavaa."
-    ],
-    "ingA": [
-      "Kaikkiaan tarvitset {l}.",
-      "Koko lista: {l}."
-    ],
-    "qty": [
-      "Tarvitset {q} {i}.",
-      "{q} {i}.",
-      "Se on {q} {i}."
-    ],
-    "qtyN": [
-      "En löydä {i} tästä reseptistä.",
-      "Hmm, en näe {i} täällä."
-    ],
-    "tset": [
-      "Ajastin asetettu aikaan {d}. Kerron, kun se on valmis.",
-      "Selvä, {d} kelloon.",
-      "Ajastin käynnistetty, {d}."
-    ],
-    "tnone": [
-      "Tässä vaiheessa ei ole aikaa. Sano esimerkiksi aseta ajastin viidelle minuutille.",
-      "En näe tässä aikaa. Kerro, kuinka kauan."
-    ],
-    "tstop": [
-      "Ajastin pysäytetty.",
-      "Selvä, ajastin pois päältä."
-    ],
-    "tnostop": [
-      "Ajastimia ei ole käynnissä."
-    ],
-    "tleft": [
-      "{t}: aikaa jäljellä {d}.",
-      "{d} jäljellä: {t}."
-    ],
-    "tnoleft": [
-      "Ajastimia ei ole käynnissä juuri nyt."
-    ],
-    "tdone": [
-      "{t} on valmis!",
-      "Pim! {t} on valmis.",
-      "Ajastimesi {t} päättyi juuri."
-    ],
-    "temp": [
-      "Aseta se arvoon {x}.",
-      "Vaiheessa sanotaan {x}."
-    ],
-    "tempN": [
-      "Tässä vaiheessa ei mainita lämpötilaa."
-    ],
-    "dur": [
-      "Tämä vaihe kestää noin {d}.",
-      "Suunnilleen {d}."
-    ],
-    "durN": [
-      "Tässä vaiheessa ei anneta aikaa. Mene ulkonäön ja tuntuman mukaan."
-    ],
-    "sleep": [
-      "Selvä, otan torkut. Napauta, kun tarvitset minua.",
-      "Menen nukkumaan. Napauta minua herättääksesi."
-    ],
-    "thanks": [
-      "Ole hyvä!",
-      "Eipä kestä!",
-      "Mielelläni!"
-    ],
-    "greet": [
-      "Hei taas!",
-      "Hei! Valmis seuraavaan osaan?"
-    ],
-    "unk": [
-      "Anteeksi, en saanut siitä selvää. Kokeile seuraava, toista tai mitä tarvitsen.",
-      "Hmm, sanoitko sen uudestaan?",
-      "En kuullut kunnolla. Voit sanoa seuraava, toista tai selitä."
-    ],
-    "hold": [
-      "Ota rauhassa. Sano seuraava, kun olet valmis.",
-      "Ei kiirettä, odotan."
-    ],
-    "dl": [
-      "Tarvitsen kertaluontoisen äänilatauksen, noin {mb} MB. Se jää laitteellesi, ja kaikki kuulemani käsitellään täällä. Wi-Fi on paras."
-    ],
-    "dling": [
-      "Valmistelen ääntäni… {p}%"
-    ],
-    "dlfail": [
-      "En saanut valmisteltua itseäni. Tarkista yhteys ja yritä uudelleen."
-    ],
-    "mic": [
-      "En kuule sinua. Salli mikrofoni ja napauta minua uudelleen."
-    ],
-    "nplan": [
-      "Mitään ei ole vielä suunniteltu. Haluatko suunnitella jotain?",
-      "Nälkä? Suunnitellaan ateria.",
-      "Suunnitelmasi on tyhjä. Korjataanko se?"
-    ],
-    "nlist": [
-      "Ateriat on suunniteltu. Valmis tekemään listan?",
-      "Onko aika tarkistaa kauppalista?"
-    ],
-    "wave": [
-      "Hei!",
-      "Moi!",
-      "Psst, hei!"
-    ],
-    "u.g": [
-      "gramma",
-      "grammaa"
-    ],
-    "u.kg": [
-      "kilo",
-      "kiloa"
-    ],
-    "u.ml": [
-      "millilitra",
-      "millilitraa"
-    ],
-    "u.l": [
-      "litra",
-      "litraa"
-    ],
-    "u.oz": [
-      "unssi",
-      "unssia"
-    ],
-    "u.lb": [
-      "pauna",
-      "paunaa"
-    ],
-    "u.tsp": [
-      "teelusikallinen",
-      "teelusikallista"
-    ],
-    "u.tbsp": [
-      "ruokalusikallinen",
-      "ruokalusikallista"
-    ],
-    "u.cup": [
-      "kupillinen",
-      "kupillista"
-    ],
-    "u.pcs": [
-      "",
-      ""
-    ]
   }
 }

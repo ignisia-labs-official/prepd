@@ -31,7 +31,8 @@ const cleanName=(v,max=200)=>sstr(v).slice(0,max).replace(/[<>]/g,'').replace(/\
 const fnum=(v,lo,hi,def=null)=>{const n=typeof v==='number'?v:(typeof v==='string'&&v.trim()!==''?+v:NaN);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):def};
 const unitOf=v=>UNITS_SET.has(String(v||''))?String(v):'g';
 const isoDate=v=>typeof v==='string'&&DATE.test(v)?v:'';
-const intId=v=>{const n=typeof v==='number'?v:(typeof v==='string'&&/^\d{1,15}$/.test(v)?+v:NaN);return Number.isInteger(n)&&n>0?n:null};
+// Client-generated row ids are Date.now()*1000 + n (16 digits today) and arrive from sync as strings.
+const intId=v=>{const n=typeof v==='number'?v:(typeof v==='string'&&/^[1-9]\d{0,15}$/.test(v)?+v:NaN);return Number.isSafeInteger(n)&&n>0?n:null};
 const urlOk=v=>{const s=sstr(v).trim().slice(0,500);return /^https?:\/\//i.test(s)?s:''};
 function cleanIng(v){
   if(!isObj(v))return null;

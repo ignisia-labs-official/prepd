@@ -1,7 +1,5 @@
 {
   "ui": {
-    "Cook with Preppy": "Lag mat med Preppy",
-    "Wake Preppy": "Vekk Preppy",
     "Step {a} of {b}": "Trinn {a} av {b}",
     "Close": "Lukk",
     "Previous step": "Forrige trinn",
@@ -17,16 +15,11 @@
     "Strict mode": "Streng modus",
     "On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.": "På: ingenting flagget eller usikkert kan planlegges, og Overrask meg viser bare rene oppskrifter. Av: flaggede ingredienser vises med bytter, og du kan fortsatt legge til måltidet.",
     "Language": "Språk",
-    "The app and Preppy use this language. It starts as your device language.": "Appen og Preppy bruker dette språket. Det starter som enhetsspråket ditt.",
     "Device language": "Enhetsspråk",
     "Chosen by you": "Valgt av deg",
     "Use device": "Bruk enhetens språk",
-    "Preppy peeks and nudges": "Preppys kikk og dytt",
-    "He waves now and then and reminds you to plan. Voice cooking works either way.": "Han vinker innimellom og minner deg på å planlegge. Stemmestyrt matlaging virker likevel.",
-    "Preppy runs fully on your device. Your voice is never sent anywhere.": "Preppy kjører helt på enheten din. Stemmen din sendes aldri noe sted.",
     "Search languages": "Søk etter språk",
     "Already using": "Bruker allerede",
-    "No language matches “{q}”. Preppy can speak {l}.": "Ingen språk matcher “{q}”. Preppy kan snakke {l}.",
     "Diet": "Kost",
     "Avoid “{q}”": "Unngå “{q}”",
     "Add to my list": "Legg til i listen min",
@@ -34,9 +27,6 @@
     "You can add up to 30": "Du kan legge til opptil 30",
     "Not added. Doesn’t fit your diet: {x}": "Ikke lagt til. Passer ikke i kostholdet ditt: {x}",
     "Heads up: {x} doesn’t fit your diet": "Obs: {x} passer ikke i kostholdet ditt",
-    "Meet Preppy": "Møt Preppy",
-    "Cook hands-free. Preppy reads each step and listens for next, repeat and more. He runs entirely on your device, and your voice never leaves it.": "Lag mat med begge hender fri. Preppy leser hvert trinn og lytter etter neste, gjenta og mer. Han kjører helt på enheten din, og stemmen din forlater den aldri.",
-    "Tap Preppy to cook hands-free. He reads each step and listens for next, repeat, explain, timers and more. Tap him again to put him to sleep.": "Trykk på Preppy for å lage mat med hendene fri. Han leser hvert trinn og lytter etter neste, gjenta, forklar, timere og mer. Trykk på ham igjen for å legge ham til å sove.",
     "Vegetarian": "Vegetarisk",
     "Vegan": "Vegansk",
     "Pescatarian": "Pescetarisk",
@@ -50,212 +40,5 @@
     "No beef": "Ikke storfekjøtt",
     "Halal": "Halal",
     "Jain": "Jain"
-  },
-  "pp": {
-    "prep": [
-      "Våkner…",
-      "Strekk i hatten…",
-      "Et øyeblikk…"
-    ],
-    "ready": [
-      "La oss lage mat!",
-      "Okay, la oss komme i gang!",
-      "Forkle på, la oss gå!"
-    ],
-    "step": [
-      "Trinn {n}. {t}",
-      "Okay, trinn {n}. {t}",
-      "Greit, trinn {n}. {t}",
-      "Her er trinn {n}. {t}"
-    ],
-    "last": [
-      "Det var siste trinn.",
-      "Siste trinn!",
-      "Nå er det siste trinn."
-    ],
-    "done": [
-      "Og det var det! Kos deg med maten.",
-      "Ferdig! Det ser deilig ut.",
-      "Ferdig! Flott matlaging."
-    ],
-    "prev": [
-      "Går tilbake.",
-      "Greit, vi går tilbake.",
-      "Ikke noe problem."
-    ],
-    "jump": [
-      "Hopper til trinn {n}.",
-      "Greit, trinn {n}.",
-      "Okay, trinn {n}."
-    ],
-    "atfirst": [
-      "Dette er første trinn.",
-      "Vi er helt i begynnelsen."
-    ],
-    "repeat": [
-      "Greit, en gang til.",
-      "En gang til.",
-      "Selvfølgelig."
-    ],
-    "clar": [
-      "La meg dele det opp.",
-      "Okay, i mindre biter.",
-      "Greit, rolig denne gangen."
-    ],
-    "need": [
-      "Du trenger {l}.",
-      "Her er det som skal oppi: {l}."
-    ],
-    "ingS": [
-      "Til dette trinnet trenger du {l}.",
-      "Dette trinnet bruker {l}."
-    ],
-    "ingN": [
-      "Dette trinnet trenger ingen ingredienser.",
-      "Det er ingenting å måle til dette trinnet."
-    ],
-    "ingA": [
-      "Til sammen trenger du {l}.",
-      "Hele listen: {l}."
-    ],
-    "qty": [
-      "Du trenger {q} av {i}.",
-      "{q} av {i}.",
-      "Det er {q} av {i}."
-    ],
-    "qtyN": [
-      "Jeg finner ikke {i} i denne oppskriften.",
-      "Hmm, jeg ser ikke {i} her."
-    ],
-    "tset": [
-      "Timer satt til {d}. Jeg sier fra når den er ferdig.",
-      "Okay, {d} på klokken.",
-      "Timer startet, {d}."
-    ],
-    "tnone": [
-      "Det er ingen tid i dette trinnet. Si noe som sett en timer på fem minutter.",
-      "Jeg ser ingen tid her. Si hvor lenge."
-    ],
-    "tstop": [
-      "Timer stoppet.",
-      "Okay, timeren er av."
-    ],
-    "tnostop": [
-      "Ingen timere går."
-    ],
-    "tleft": [
-      "{t} har {d} igjen.",
-      "{d} igjen på {t}."
-    ],
-    "tnoleft": [
-      "Ingen timere går akkurat nå."
-    ],
-    "tdone": [
-      "{t} er ferdig!",
-      "Ding! {t} er klar.",
-      "{t}-timeren din er nettopp ferdig."
-    ],
-    "temp": [
-      "Sett den til {x}.",
-      "Trinnet sier {x}."
-    ],
-    "tempN": [
-      "Dette trinnet nevner ingen temperatur."
-    ],
-    "dur": [
-      "Dette trinnet tar omtrent {d}.",
-      "Rundt {d}."
-    ],
-    "durN": [
-      "Dette trinnet oppgir ingen tid. Gå etter utseende og følelse."
-    ],
-    "sleep": [
-      "Okay, jeg tar en lur. Trykk på meg når du trenger meg.",
-      "Jeg går og sover. Trykk på meg for å vekke meg."
-    ],
-    "thanks": [
-      "Bare hyggelig!",
-      "Ingen årsak!",
-      "Glad for å hjelpe!"
-    ],
-    "greet": [
-      "Hei igjen!",
-      "Hei! Klar for neste del?"
-    ],
-    "unk": [
-      "Beklager, jeg fikk ikke med meg det. Prøv neste, gjenta eller hva trenger jeg.",
-      "Hmm, si det en gang til?",
-      "Jeg oppfattet ikke det. Du kan si neste, gjenta eller forklar."
-    ],
-    "hold": [
-      "Ta deg god tid. Si neste når du er klar.",
-      "Ingen hast, jeg venter."
-    ],
-    "dl": [
-      "Jeg trenger en engangs nedlasting av stemmen, omtrent {mb} MB. Den blir på enheten din, og alt jeg hører, behandles her. Wi-Fi er best."
-    ],
-    "dling": [
-      "Gjør stemmen min klar… {p}%"
-    ],
-    "dlfail": [
-      "Jeg fikk ikke gjort meg klar. Sjekk tilkoblingen og prøv igjen."
-    ],
-    "mic": [
-      "Jeg hører deg ikke. Tillat mikrofonen, og trykk på meg igjen."
-    ],
-    "nplan": [
-      "Ingenting planlagt ennå. Vil du planlegge noe?",
-      "Sulten? La oss planlegge et måltid.",
-      "Planen din er tom. Skal vi ordne det?"
-    ],
-    "nlist": [
-      "Måltidene er planlagt. Klar til å lage listen?",
-      "På tide å sjekke handlelisten?"
-    ],
-    "wave": [
-      "Hei!",
-      "Hallo!",
-      "Psst, hei!"
-    ],
-    "u.g": [
-      "gram",
-      "gram"
-    ],
-    "u.kg": [
-      "kilogram",
-      "kilogram"
-    ],
-    "u.ml": [
-      "milliliter",
-      "milliliter"
-    ],
-    "u.l": [
-      "liter",
-      "liter"
-    ],
-    "u.oz": [
-      "ounce",
-      "ounces"
-    ],
-    "u.lb": [
-      "pund",
-      "pund"
-    ],
-    "u.tsp": [
-      "teskje",
-      "teskjeer"
-    ],
-    "u.tbsp": [
-      "spiseskje",
-      "spiseskjeer"
-    ],
-    "u.cup": [
-      "kopp",
-      "kopper"
-    ],
-    "u.pcs": [
-      "",
-      ""
-    ]
   }
 }

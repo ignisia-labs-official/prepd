@@ -42,7 +42,8 @@ async function api(path,body){
   return j;
 }
 const sk=()=>'prepd_sync_'+String(user?.username||ls('prepd_owner')||'').toLowerCase();
-const st=()=>{try{const s=JSON.parse(ls(sk()));if(s&&s.dev)return s}catch{}return {dev:crypto.randomUUID(),pull:0,push:0}};
+// pullFix: one-time full re-pull for devices whose saved cursor passed rows the old id check dropped.
+const st=()=>{try{const s=JSON.parse(ls(sk()));if(s&&s.dev){if(!s.pullFix){s.pull=0;s.pullFix=1}return s}}catch{}return {dev:crypto.randomUUID(),pull:0,push:0,pullFix:1}};
 export const resetSync=()=>ls(sk(),null);
 // Last user known to own the local data; kept across 401 drops so a new account never inherits it.
 const syncOwner=()=>{try{for(const k of Object.keys(localStorage))if(k.startsWith('prepd_sync_')&&k.length>11)return k.slice(11)}catch{}return ''};
