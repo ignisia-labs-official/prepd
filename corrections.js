@@ -1,6 +1,6 @@
 // Self-learning from user corrections. When someone fixes a parsed ingredient (name, amount, unit, or removes it) the
-// fix is remembered on this device and applied the next time the same line appears. Fixes are also shared anonymously;
-// a shared fix is only used once at least two different accounts agree on it.
+// fix is remembered on this device and applied the next time the same line appears. Fixes are also synced to your
+// own account so your other devices reuse them; the server only returns your own corrections, never other users'.
 // Name fixes ("Ground Beef" → "Garlic") are only applied elsewhere after they were made on 2+ different lines, and
 // only to results that look wrong for the line, so one mistaken fix can never rewrite correct ingredients.
 import {db} from './db.js';
@@ -10,17 +10,18 @@ import {suspect} from './quality.js';
 const KEY='parseCorrections';
 let st={lines:{},alias:{}},shared={};
 const lk=l=>String(l||'').toLowerCase().replace(/\s+/g,' ').trim();
+const sk=k=>k.slice(0,200); // server stores line keys truncated to 200 characters
 export async function loadCorrections(){const v=(await db.appSettings.get(KEY))?.value;st=v&&v.lines?{lines:v.lines,alias:v.alias||{}}:{lines:{},alias:{}}}
 const save=()=>db.appSettings.put({key:KEY,value:st});
 export async function prefetch(lines){
-  const keys=[...new Set(lines.map(lk))].filter(k=>k&&!(k in shared)&&!st.lines[k]);
+  const keys=[...new Set(lines.map(lk))].filter(k=>k&&!(sk(k) in shared)&&!st.lines[k]).slice(0,60);
   if(!keys.length||!cloud.isReady())return;
-  try{const got=await cloud.getCorrections(keys);for(const k of keys)shared[k]=got[k]||null}catch{}
+  try{const got=await cloud.getCorrections(keys.map(sk));for(const k of keys)shared[sk(k)]=got[sk(k)]||null}catch{}
 }
 const scale=(m,s)=>Object.fromEntries(Object.entries(m||{}).map(([k,v])=>[k,Math.round(v*s*10)/10]));
 // Applies what was learned to freshly parsed items of one input line. Corrected items get learned:true.
 export function apply(line,items){
-  const c=st.lines[lk(line)]||shared[lk(line)];let out=items;
+  const k=lk(line),c=st.lines[k]||shared[sk(k)];let out=items;
   if(c)out=items.filter(i=>!(c.drop||[]).includes(i.name)).map(i=>{
     const m=(c.items||[]).find(x=>x.from===i.name);
     return m?{...i,name:m.name,qty:m.qty,unit:m.unit,macros:scale(i.macros,m.scale??1),learned:true}:i});

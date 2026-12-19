@@ -36,6 +36,16 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 const hostOf = u => { try { return new URL(u).hostname.replace('www.', '') } catch { return '' } };
 const link = u => { u = safeUrl(u); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(hostOf(u))}</a>` : '' };
+const okUnit = u => UNITS.includes(u) ? u : 'g';
+const safeId = id => /^[A-Za-z0-9_-]{1,60}$/.test(String(id || '')) ? String(id) : '';
+const clampQty = v => { v = +v; return Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0 };
+const normIngredients = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(i => i && typeof i.name === 'string').map(i => ({ name: clean(i.name), qty: clampQty(i.qty), unit: okUnit(String(i.unit || '')) })).filter(i => i.name);
+const normSteps = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(s => typeof s === 'string').map(s => cleanText(s, 1000)).filter(Boolean);
+const normShared = r => {
+  if (!r || typeof r.name !== 'string' || !Array.isArray(r.ingredients) || !Array.isArray(r.steps)) return null;
+  const name = clean(r.name); if (!name) return null;
+  return { id: 'shared-' + (safeId(r.id) || String(Date.now())), name, servings: Math.max(1, Math.min(100, Math.round(+r.servings) || 1)), ingredients: normIngredients(r.ingredients), steps: normSteps(r.steps), sourceUrl: safeUrl(r.sourceUrl) || '' };
+};
 const pwField = (id, ph, ac) => `<div style="position:relative"><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="128" style="padding-right:3rem"><button type="button" class="r" data-pv="1" aria-label="Show password" aria-pressed="false" style="position:absolute;right:.3rem;top:.25rem;padding:.55rem .6rem;color:var(--mute)">${ic('eye', 20)}</button></div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-pv]'); if (!b) return;
@@ -78,7 +88,7 @@ const iso = d => d.toLocaleDateString('sv');
 const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d) };
 const monday = s => addDays(s, -((new Date(s + 'T12:00').getDay() + 6) % 7));
 const fmt = (s, o) => new Date(s + 'T12:00').toLocaleDateString(curLang(), o);
-const kcal = (r, sc = 1) => Math.round(r.ingredients.reduce((a, i) => a + i.macros.calories, 0) * sc);
+const kcal = (r, sc = 1) => Math.round((r.ingredients || []).reduce((a, i) => a + (+(i.macros && i.macros.calories) || 0), 0) * sc);
 const recMap = async ids => { const u = [...new Set(ids)].filter(x => x != null); return u.length ? new Map((await db.recipes.bulkGet(u)).filter(Boolean).map(r => [r.id, r])) : new Map() };
 const ICON = { plan: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>', pantry: '<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>', settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', grocery: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' };
 let tab = 'plan', sel = today();
@@ -349,7 +359,7 @@ async function renderWeek(dx = 0) {
   head(wk === monday(today()) ? 'This week' : fmt(days[0], { day: 'numeric', month: 'short' }) + ' to ' + fmt(days[6], { day: 'numeric', month: 'short' }), `${ps.length} meal${ps.length === 1 ? '' : 's'} planned`);
   m.innerHTML = `<div class="vt">${vt('week')}<div class="wn"><button data-wk="-7" aria-label="Previous week">‹</button><button data-wk="7" aria-label="Next week">›</button></div></div><div id="body">${days.map(d => {
     const dp = ps.filter(p => p.date === d), kc = KITCHEN ? dp.reduce((a, p) => a + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0) : 0;
-    return `<div class="wd${d === today() ? ' t' : ''}${d === sel ? ' s' : ''}"><button class="wh" data-open="${d}"><b>${fmt(d, { weekday: 'long' })}</b><span>${fmt(d, { day: 'numeric', month: 'short' })}</span>${kc ? `<span class="wk2">${kc.toLocaleString()} kcal</span>` : ''}</button>${SLOTS.map(([k, l, c]) => dp.filter(p => p.slot === k).map(p => `<button class="wm" style="--c:var(${c})" data-meal="${p.id}"><i></i><span class="nm">${esc(recs.get(p.recipeId).name)}</span>${p.logged ? '<span class="ok">✓</span>' : ''}</button>`).join('')).join('')}<div class="wa">${SLOTS.filter(([k]) => !dp.some(p => p.slot === k)).map(([k, l]) => `<button class="cp" data-addd="${d}|${k}">+ ${l}</button>`).join('')}</div></div>`
+    return `<div class="wd${d === today() ? ' t' : ''}${d === sel ? ' s' : ''}"><button class="wh" data-open="${d}"><b>${fmt(d, { weekday: 'long' })}</b><span>${fmt(d, { day: 'numeric', month: 'short' })}</span>${kc ? `<span class="wk2">${kc.toLocaleString()} kcal</span>` : ''}</button>${SLOTS.map(([k, l, c]) => dp.filter(p => p.slot === k).map(p => `<button class="wm" style="--c:var(${c})" data-meal="${esc(p.id)}"><i></i><span class="nm">${esc(recs.get(p.recipeId).name)}</span>${p.logged ? '<span class="ok">✓</span>' : ''}</button>`).join('')).join('')}<div class="wa">${SLOTS.filter(([k]) => !dp.some(p => p.slot === k)).map(([k, l]) => `<button class="cp" data-addd="${d}|${k}">+ ${l}</button>`).join('')}</div></div>`
   }).join('')}</div>`;
   if (dx) pop($('#body'), dx * 24);
   m.onclick = async e => {
@@ -381,7 +391,7 @@ async function renderPlan(dx = 0) {
     const ps = dayPlans.filter(x => x.slot === k);
     return ps.map(p => {
       const r = recs.get(p.recipeId);
-      return `<button class="slot" style="--c:var(${c})" data-meal="${p.id}"><span class="em">${ic(ico, 24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN && kcal(r, planScale(p, r)) > 0 ? `<div class="l">${kcal(r, planScale(p, r))} kcal</div>` : ''}</div>${p.logged ? `<span class="ok">✓ ${KITCHEN ? 'Eaten' : 'Done'}</span>` : ''}</button>`
+      return `<button class="slot" style="--c:var(${c})" data-meal="${esc(p.id)}"><span class="em">${ic(ico, 24)}</span><div class="t"><div class="l">${l}</div><div class="nm">${esc(r.name)}</div>${KITCHEN && kcal(r, planScale(p, r)) > 0 ? `<div class="l">${kcal(r, planScale(p, r))} kcal</div>` : ''}</div>${p.logged ? `<span class="ok">✓ ${KITCHEN ? 'Eaten' : 'Done'}</span>` : ''}</button>`
     }).join('') +
       (ps.length ? `<button class="more" style="--c:var(${c})" data-add="${k}">+ Add another ${l.toLowerCase()}</button>`
         : `<button class="slot e" style="--c:var(${c})" data-add="${k}"><span class="em">${ic(ico, 24)}</span><div class="t"><div class="nm">${l}</div></div><span class="plus">+</span></button>`)
@@ -470,8 +480,8 @@ async function surprise(slot, b, sh) {
           items.push(...its);
         }
         if (!items.length) throw new Error('Couldn’t read that recipe. Try another.');
-        const ingredients = items.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => i);
-        const id = await db.recipes.add({ name: clean(f.title), text: ingredients.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), ingredients, sourceUrl: safeUrl(f.url), servings: f.yield, steps: f.steps.map(s => cleanText(s, 1000)), surprise: true });
+        const ingredients = items.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => ({ ...i, name: clean(i.name), qty: clampQty(i.qty), unit: okUnit(String(i.unit || '')) })).filter(i => i.name);
+        const id = await db.recipes.add({ name: clean(f.title), text: ingredients.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), ingredients, sourceUrl: safeUrl(f.url), servings: Math.max(1, Math.min(100, Math.round(+f.yield) || 1)), steps: (Array.isArray(f.steps) ? f.steps : []).map(s => cleanText(s, 1000)), surprise: true });
         if (sw || rm) toast(`${sw} swapped, ${rm} left out`);
         sh.close(); plan(slot, id, 1);
       } catch (y) { er2.textContent = y.message || 'Couldn’t add that. Try another.'; busy(x, 0, bad.length ? 'Add with swaps' : 'Add it') }
@@ -535,10 +545,10 @@ async function addSheet(slot, pre, mid) {
   if (!KITCHEN) return basicAddSheet(slot);
   const label = SLOTS.find(s => s[0] === slot)[1].toLowerCase(), saved = await db.recipes.toArray();
   const FIND = 'Find recipe online';
-  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${r.id}"><button class="r" data-r="${r.id}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${r.id}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
+  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${esc(r.id)}"><button class="r" data-r="${esc(r.id)}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${esc(r.id)}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
   const body = sh.q('.sb'), mainHTML = body.innerHTML; let rv, stash = {}; if (pre) setTimeout(() => sh.q('#find').click(), 0);
   const flag = it => { it.diet = diet.check(it.display || it.name); return it };
-  const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'the Prepd community'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" aria-label="Meal name" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${rv.yield}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${rv.making}" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', i.unit, `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
+  const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'the Prepd community'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" aria-label="Meal name" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${esc(rv.yield)}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${esc(rv.making)}" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', okUnit(i.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
   sh.el.oninput = e => { if (rv && e.target.id === 'nm') rv.name = e.target.value };
   sh.el.onchange = e => {
     if (!rv) return; const t = e.target;
@@ -549,7 +559,7 @@ async function addSheet(slot, pre, mid) {
     if (t.classList.contains('ni')) { const it = rv.items[+t.dataset.k], had = !!it.diet; it.name = clean(t.value, 80) || it.name; t.value = it.name; it.suspect = false; it.diet = diet.check(it.name); t.classList.remove('warnb'); t.parentElement.querySelector('.sus')?.remove(); if (had || it.diet) draw() }
   };
   const finish = async (name, text, ingredients, sourceUrl, servings = 1, portions = 1, share = true, steps = []) => {
-    sourceUrl = safeUrl(sourceUrl); ingredients = ingredients.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => i); const id = await db.recipes.add({ name, text, ingredients, sourceUrl, servings, steps });
+    sourceUrl = safeUrl(sourceUrl); ingredients = ingredients.map(({ orig, suspect, learned, unknown, alts, review, diet: _d, ...i }) => ({ ...i, name: clean(i.name), qty: clampQty(i.qty), unit: okUnit(String(i.unit || '')) })).filter(i => i.name); servings = Math.max(1, Math.min(100, Math.round(+servings) || 1)); const id = await db.recipes.add({ name, text, ingredients, sourceUrl, servings, steps: normSteps(steps) });
     const on = share && await shareOn(); learn(ingredients, on); if (on) cloud.shareRecipe(name, ingredients, servings, sourceUrl, steps); sh.close(); plan(slot, id, portions)
   };
   sh.el.onclick = async e => {
@@ -565,7 +575,7 @@ async function addSheet(slot, pre, mid) {
       try {
         const web = useId ? mealById(mid).then(f => ({ f }), e => ({ e })) : site();
         const c = useId ? null : await Promise.race([cloud.findCommunity(name).catch(() => null), sleep(1500).then(() => null)]);
-        if (c) { stash = { nm: name, tx: sh.q('#tx').value }; rv = { name, url: '', yield: c.yield, making: 1, items: c.items.map(flag), community: true, communityId: c.id, removed: [], steps: c.steps || [] }; draw() }
+        if (c) { stash = { nm: name, tx: sh.q('#tx').value }; rv = { name, url: '', yield: Math.max(1, Math.min(100, Math.round(+c.yield) || 1)), making: 1, items: (Array.isArray(c.items) ? c.items : []).map(i => flag({ ...i, qty: clampQty(i?.qty), unit: okUnit(String(i?.unit || '')) })), community: true, communityId: safeId(c.id), removed: [], steps: normSteps(c.steps || []) }; draw() }
         else {
           let w = await web; if (w.e && useId) w = await site(); if (w.e) throw w.e; const f = w.f; busy(b, 1, 'Checking ingredients…');
           const items = await parseIngredients(f.lines.join('\n'));
@@ -613,7 +623,7 @@ async function checkinSheet() {
   if (!items.length) return toast('Your pantry is empty. Add a few items first.');
   firstUse('checkin', 650);
   const by = new Map(items.map(i => [i.id, i])); let pending = items.length, changed = 0, fin = 0;
-  const sh = sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i => `<div class="row ck" data-id="${i.id}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
+  const sh = sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i => `<div class="row ck" data-id="${esc(i.id)}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
   const finish = async () => { if (fin) return; fin = 1; await habits.markCheckin(); sh.close(); toast(changed ? `Pantry updated, ${changed} change${changed > 1 ? 's' : ''}` : 'Check done'); render(); syncSoon() };
   const slide = r => {
     r.style.pointerEvents = 'none'; r.classList.add('gone');
@@ -649,24 +659,24 @@ function planPick(r, por) {
 async function recipesSheet() {
   const st = r => r.steps?.length ? r.steps : (r.instructions || []);
   const rs = (await db.recipes.toArray()).filter(r => (r.ingredients || []).length || st(r).length).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const row = r => `<button class="row" data-rv="${r.id}"><div class="t"><b>${esc(r.name)}</b><div class="s">${(r.ingredients || []).length} ingredients · ${st(r).length} steps</div></div><span style="color:var(--mute)">›</span></button>`;
+  const row = r => `<button class="row" data-rv="${esc(r.id)}"><div class="t"><b>${esc(r.name)}</b><div class="s">${(r.ingredients || []).length} ingredients · ${st(r).length} steps</div></div><span style="color:var(--mute)">›</span></button>`;
   const sh = sheet(`<h3>Recipes</h3>${rs.length ? `<input id="rq" placeholder="Search recipes" autocomplete="off" maxlength="80"><div id="rl">${rs.map(row).join('')}</div>` : empty('list', 'No recipes yet', 'Meals with ingredients or steps show up here.')}`);
   sh.el.oninput = e => { if (e.target.id !== 'rq') return; const q = lk(e.target.value); sh.q('#rl').innerHTML = rs.filter(r => lk(r.name).includes(q)).map(row).join('') };
   sh.el.onclick = e => { const b = e.target.closest('[data-rv]'); if (!b) return; const r = rs.find(x => x.id === +b.dataset.rv); if (r) stepsSheet(r, st(r)) };
 }
 async function stepsSheet(r, steps0, p) {
   firstUse('steps', 650);
-  const ings = r.ingredients || [], key = (i, k) => `${r.id}:${i}:${k}`, sv0 = r.servings || 1, srcU = r.sourceUrl || r.source_url;
+  const ings = (Array.isArray(r.ingredients) ? r.ingredients : []).map(i => ({ ...i, unit: okUnit(String(i?.unit || '')), qty: clampQty(i?.qty) })), key = (i, k) => `${safeId(r.id) || r.id}:${i}:${k}`, sv0 = Math.max(1, Math.min(1000, +r.servings || 1)), srcU = r.sourceUrl || r.source_url;
   let mk = p ? (p.portions ?? (p.scale || 1) * sv0) : sv0, name = r.name, steps = steps0, inames = ings.map(i => i.name), wait = false;
   const src = [r.name, ...steps0, ...inames];
   const apply = T => { name = T[0]; steps = T.slice(1, 1 + steps0.length); inames = T.slice(1 + steps0.length) };
   if (curLang() !== 'en') { const c = trCached(src); if (c) apply(c); else wait = true }
   const sk = (n, h) => Array.from({ length: n }, () => `<div class="sk" style="height:${h}rem"></div>`).join('');
-  const igs = () => ings.map((i, k) => `<div class="ig"><span>${esc(inames[k])}</span><b>${q1(i.qty * mk / sv0)} ${i.unit}</b></div>`).join('');
-  const txt = () => `${name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map((i, k) => `- ${q1(i.qty * mk / sv0)} ${i.unit} ${inames[k]}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
+  const igs = () => ings.map((i, k) => `<div class="ig"><span>${esc(inames[k])}</span><b>${q1(i.qty * mk / sv0)} ${esc(okUnit(i.unit))}</b></div>`).join('');
+  const txt = () => `${name}\nScaled for ${q1(mk)} portion${mk === 1 ? '' : 's'}\n${ings.length ? '\nIngredients\n' + ings.map((i, k) => `- ${q1(i.qty * mk / sv0)} ${okUnit(i.unit)} ${inames[k]}`).join('\n') + '\n' : ''}${steps.length ? '\nSteps\n' + steps.map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n' : ''}${safeUrl(srcU) ? '\nSource: ' + safeUrl(srcU) + '\n' : ''}\nShared from Prepd`;
   const html = () => {
     const secs = steps0.reduce((a, t) => a + detectTimers(t).reduce((x, d) => x + d.seconds, 0) + 120, 0), mins = steps0.length ? Math.max(5, Math.round(secs / 300) * 5) : 0, kc = ings.length ? Math.round(kcal(r) / sv0) : 0;
-    return `${wait ? '<div class="sk" style="height:1.7rem;width:65%;margin-bottom:.9rem"></div>' : `<h3>${esc(name)}</h3>`}<div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4>${wait ? sk(Math.min(ings.length, 6), 2.6) : `<div class="ing" id="ig">${igs()}</div>`}` : ''}${steps.length ? `<h4>Steps</h4>${wait ? sk(Math.min(steps.length, 5), 5.2) : `<button class="g" id="ltm" style="width:100%;margin-bottom:.7rem">Low-touch cook mode</button>` + steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Send</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`;
+    return `${wait ? '<div class="sk" style="height:1.7rem;width:65%;margin-bottom:.9rem"></div>' : `<h3>${esc(name)}</h3>`}<div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4>${wait ? sk(Math.min(ings.length, 6), 2.6) : `<div class="ing" id="ig">${igs()}</div>`}` : ''}${steps.length ? `<h4>Steps</h4>${wait ? sk(Math.min(steps.length, 5), 5.2) : `<button class="g" id="ltm" style="width:100%;margin-bottom:.7rem">Low-touch cook mode</button>` + steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => `<button class="tm" data-tk="${esc(key(i, k))}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<div class="f" style="margin-top:.4rem"><button id="rpl">Add to meal plan</button><button class="g" id="rsh">Send</button></div><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`;
   };
   const pc = { id: r.id, name, steps, orig: steps0, ings: ings.map((i, k) => ({ ...i, name: inames[k] })), sv0, mk: () => mk };
   const sh = sheet(html());
@@ -690,7 +700,7 @@ async function stepsSheet(r, steps0, p) {
     if (b.id === 'cl') return sh.close();
     if (b.id === 'rpl') return planPick(r, mk);
     if (b.id === 'ltm') return lowTouchMode(name, steps, steps0, key);
-    if (b.id === 'rsh') return sendRecipeSheet({ name, servings: sv0, ingredients: ings.map((i, k) => ({ name: inames[k], qty: i.qty, unit: i.unit })), steps: steps0, sourceUrl: safeUrl(srcU) || '' });
+    if (b.id === 'rsh') return sendRecipeSheet({ name, servings: sv0, ingredients: ings.map((i, k) => ({ name: inames[k], qty: i.qty, unit: okUnit(i.unit) })), steps: steps0, sourceUrl: safeUrl(srcU) || '' });
     if (b.dataset.sc) { mk = Math.max(.5, mk + (+b.dataset.sc) * .5); sh.q('#mk').textContent = q1(mk); const g = sh.q('#ig'); if (g) g.innerHTML = igs(); return }
     if (b.dataset.done !== undefined) { const on = b.closest('.step').classList.toggle('done'); b.classList.toggle('on', on); b.textContent = on ? '✓' : '' }
     if (b.dataset.tk) {
@@ -707,7 +717,7 @@ function lowTouchMode(name, steps, steps0, key) {
   try { navigator.wakeLock?.request('screen').then(w => wake = w).catch(() => { }) } catch { }
   const html = () => {
     const t = steps[i] || '', ds = detectTimers(steps0[i] || '');
-    return `<h3>${esc(name)}</h3><div class="note">Step ${i + 1} of ${steps.length} · Low-touch mode</div><p style="font-size:1.35rem;line-height:1.5;margin:1rem 0">${esc(t)}</p>${ds.map((d, k) => `<button class="tm" data-tk="${key(i, k)}" data-secs="${d.seconds}" data-lab="${esc(d.label)}" style="padding:.8rem 1rem;font-size:1rem;margin:.25rem .25rem .6rem 0">${ic('clock', 16, 'bi')}${esc(d.label)}</button>`).join('')}<div class="f" style="margin-top:1.2rem"><button class="g" id="ltp" style="padding:1rem;font-size:1.05rem"${i === 0 ? ' disabled' : ''}>‹ Prev</button>${i < steps.length - 1 ? '<button id="ltn" style="padding:1rem;font-size:1.05rem">Next ›</button>' : '<button id="ltd" style="padding:1rem;font-size:1.05rem">Done</button>'}</div>`;
+    return `<h3>${esc(name)}</h3><div class="note">Step ${i + 1} of ${steps.length} · Low-touch mode</div><p style="font-size:1.35rem;line-height:1.5;margin:1rem 0">${esc(t)}</p>${ds.map((d, k) => `<button class="tm" data-tk="${esc(key(i, k))}" data-secs="${d.seconds}" data-lab="${esc(d.label)}" style="padding:.8rem 1rem;font-size:1rem;margin:.25rem .25rem .6rem 0">${ic('clock', 16, 'bi')}${esc(d.label)}</button>`).join('')}<div class="f" style="margin-top:1.2rem"><button class="g" id="ltp" style="padding:1rem;font-size:1.05rem"${i === 0 ? ' disabled' : ''}>‹ Prev</button>${i < steps.length - 1 ? '<button id="ltn" style="padding:1rem;font-size:1.05rem">Next ›</button>' : '<button id="ltd" style="padding:1rem;font-size:1.05rem">Done</button>'}</div>`;
   };
   const sh = sheet(html(), () => { try { wake?.release() } catch { } });
   const redraw = () => { if (document.body.contains(sh.el)) sh.q('.sb').innerHTML = html() };
@@ -730,7 +740,7 @@ function sendRecipeSheet(recipe) {
     const to = sh.q('#to').value.trim(), er = sh.q('#er'); er.textContent = '';
     if (!to) return er.textContent = 'Enter a username.';
     busy(b, 1, 'Sending…');
-    try { await cloud.sendRecipeToUser(to, recipe); sh.close(); toast(`Sent to @${to}`) }
+    try { await cloud.sendRecipeToUser(to, recipe); sh.close(); toast(`Sent to @${to} (if that account exists)`) }
     catch (x) { er.textContent = x.message; busy(b, 0, 'Send recipe') }
   };
 }
@@ -748,8 +758,8 @@ async function inboxSheet() {
     if (b.dataset.dm) { await cloud.deleteInbox(b.dataset.dm); items = items.filter(x => x.id !== b.dataset.dm); draw(); return }
     if (b.dataset.op) {
       const r = items.find(x => x.id === b.dataset.op); if (!r) return;
-      const recipe = { id: 'shared-' + r.id, name: clean(r.name), servings: Math.max(1, +r.servings || 1), ingredients: (r.ingredients || []).map(i => ({ name: clean(i.name), qty: +i.qty || 0, unit: String(i.unit || '') })), sourceUrl: safeUrl(r.sourceUrl) || '' };
-      stepsSheet(recipe, (r.steps || []).filter(x => typeof x === 'string'));
+      const recipe = normShared({ ...r, id: String(r.id || '').replace(/^shared-/, '') }); if (!recipe) return toast('This recipe is invalid.');
+      stepsSheet(recipe, recipe.steps);
     }
   };
 }
@@ -759,9 +769,11 @@ async function familySheet() {
   let st = await cloud.familyStatus();
   const draw = () => {
     const el = sh.q('#famb'); if (!el) return;
-    const invHtml = st.invites.length ? `<h4>Invitations</h4>${st.invites.map(v => `<div class="row"><div class="t"><b>${esc(v.family_name)}</b><div class="s">Invited by @${esc(v.from_name)}</div></div><button data-acc="${esc(v.id)}">Join</button><button class="r" data-dec="${esc(v.id)}">Decline</button></div>`).join('')}` : '';
+    const invHtml = (Array.isArray(st.invites) && st.invites.length) ? `<h4>Invitations</h4>${st.invites.map(v => `<div class="row"><div class="t"><b>${esc(v.family_name)}</b><div class="s">Invited by @${esc(v.from_name)}</div></div><button data-acc="${esc(v.id)}">Join</button><button class="r" data-dec="${esc(v.id)}">Decline</button></div>`).join('')}` : '';
     if (st.family) {
-      el.innerHTML = `<div class="note"><b>${esc(st.family.name)}</b> · Pantry, grocery lists, and meal plans sync across everyone in your family.</div><h4>Members</h4>${st.members.map(m => `<div class="row"><div class="t"><b>@${esc(m.username)}</b><div class="s">${esc(m.role)}</div></div></div>`).join('')}<h4>Invite someone</h4><div class="f" style="margin:.4rem 0 1rem"><input id="finv" placeholder="Username" autocomplete="off" autocapitalize="none" maxlength="20" style="margin:0"><button id="fsend" style="flex:none">Invite</button></div>${invHtml}<button class="r" id="fleave" style="width:100%;margin-top:.5rem">Leave family</button>`;
+      const owner = st.family.role === 'owner';
+      const invite = owner ? `<h4>Invite someone</h4><div class="f" style="margin:.4rem 0 1rem"><input id="finv" placeholder="Username" autocomplete="off" autocapitalize="none" maxlength="20" style="margin:0"><button id="fsend" style="flex:none">Invite</button></div>` : '<div class="note" style="margin-top:.8rem">Only the family owner can invite people.</div>';
+      el.innerHTML = `<div class="note"><b>${esc(st.family.name)}</b> · Pantry, grocery lists, and meal plans sync across everyone in your family.</div><h4>Members</h4>${(Array.isArray(st.members) ? st.members : []).map(m => `<div class="row"><div class="t"><b>@${esc(m.username)}</b><div class="s">${esc(m.role)}</div></div></div>`).join('')}${invite}${invHtml}<button class="r" id="fleave" style="width:100%;margin-top:.5rem">Leave family</button>`;
     } else {
       el.innerHTML = `<div class="note">Create a family to share and sync pantries, grocery lists, and meal plans.</div><div class="f" style="margin:.4rem 0 1rem"><input id="fname" placeholder="Family name" maxlength="60" style="margin:0"><button id="fmake" style="flex:none">Create</button></div>${invHtml}`;
     }
@@ -771,7 +783,7 @@ async function familySheet() {
     const b = e.target.closest('button'); if (!b) return;
     try {
       if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); draw(); toast('Family created'); cloud.sync() }
-      else if (b.id === 'fsend') { const to = sh.q('#finv').value.trim(); if (!to) return toast('Enter a username'); busy(b, 1, 'Inviting…'); await cloud.inviteToFamily(to); sh.q('#finv').value = ''; busy(b, 0, 'Invite'); toast(`Invited @${to}`) }
+      else if (b.id === 'fsend') { const to = sh.q('#finv').value.trim(); if (!to) return toast('Enter a username'); busy(b, 1, 'Inviting…'); await cloud.inviteToFamily(to); sh.q('#finv').value = ''; busy(b, 0, 'Invite'); toast(`Invite sent to @${to} (if that account exists)`) }
       else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); draw(); toast('Left family'); cloud.sync() }
       else if (b.dataset.acc) { await cloud.respondFamilyInvite(b.dataset.acc, true); st = await cloud.familyStatus(); draw(); toast('Joined family'); cloud.sync() }
       else if (b.dataset.dec) { await cloud.respondFamilyInvite(b.dataset.dec, false); st = await cloud.familyStatus(); draw() }
@@ -805,7 +817,7 @@ addEventListener('prepd-timer-done', async e => {
 async function mealSheet(id) {
   if (!KITCHEN) return basicMealSheet(id);
   const p = await db.mealPlans.get(id), r = await db.recipes.get(p.recipeId);
-  const steps0 = r.steps?.length ? r.steps : (r.instructions || []), srv = r.servings || 1, por = p.portions ?? (p.scale || 1) * srv, srcU = safeUrl(r.sourceUrl || r.source_url);
+  const steps0 = r.steps?.length ? r.steps : (r.instructions || []), srv = Math.max(1, Math.min(1000, +r.servings || 1)), por = Number.isFinite(+p.portions) ? Math.max(0, Math.min(10000, +p.portions)) : Math.max(0, Math.min(10000, (+p.scale || 1) * srv)), srcU = safeUrl(r.sourceUrl || r.source_url);
   const src = srcU ? `<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(r.source_title || hostOf(srcU))}</a></div>` : '';
   const view = `<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length ? `<div><b>${Math.round(kcal(r) / srv)}</b><span>kcal each</span></div>` : ''}</div>${src}${steps0.length || r.ingredients.length ? '<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>' : ''}<div class="f">${p.logged ? '' : '<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
   const edit = `<h3>Edit meal</h3><input id="nm" aria-label="Meal name" value="${esc(r.name)}" maxlength="80"><h4>Ingredients</h4><textarea id="tx" aria-label="Ingredients" maxlength="5000">${esc(r.text || '')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" style="margin:0"></div><h4>Steps</h4><textarea id="stx" maxlength="5000" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
@@ -842,9 +854,9 @@ async function renderPantry() {
   const row = i => {
     const p = i.capacity ? Math.min(1, i.qty / i.capacity) : 1, st = status(i), l = left(i);
     const bd = st === 'expired' ? '<span class="use x">Expired</span>' : st === 'soon' ? `<span class="use">${l === 0 ? 'Use today' : l === 1 ? 'Use tomorrow' : 'Use in ' + l + ' days'}</span>` : i.loc === 'freezer' ? '<span class="use f">Frozen</span>' : '';
-    const inner = `${badge(i.name)}<div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty, i.capacity)} · ${amt(i)}${i.loc && i.loc !== 'pantry' ? ' · ' + LOCL[i.loc].toLowerCase() : ''}</span><div class="bt"><div class="bf ${p < .2 ? 'low' : ''}" style="width:${p * 100}%"></div></div>`;
-    if (st === 'ok') return `<button class="row" data-i="${i.id}">${inner}</div></button>`;
-    return `<div class="row sx" data-i="${i.id}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${i.id}">Used</button>${i.loc === 'freezer' ? '' : `<button data-q="freeze" data-id="${i.id}">Freeze</button>`}<button data-q="tossed" data-id="${i.id}">Tossed</button></div></div></div>`;
+    const inner = `${badge(i.name)}<div class="t"><b>${esc(i.name)}</b>${bd} <span class="s">${convertMetricToFractionalUI(i.qty, i.capacity)} · ${esc(amt(i))}${i.loc && i.loc !== 'pantry' && LOCL[i.loc] ? ' · ' + esc(String(LOCL[i.loc]).toLowerCase()) : ''}</span><div class="bt"><div class="bf ${p < .2 ? 'low' : ''}" style="width:${p * 100}%"></div></div>`;
+    if (st === 'ok') return `<button class="row" data-i="${esc(i.id)}">${inner}</div></button>`;
+    return `<div class="row sx" data-i="${esc(i.id)}" role="button" tabindex="0">${inner}<div class="seg q"><button data-q="used" data-id="${esc(i.id)}">Used</button>${i.loc === 'freezer' ? '' : `<button data-q="freeze" data-id="${esc(i.id)}">Freeze</button>`}<button data-q="tossed" data-id="${esc(i.id)}">Tossed</button></div></div></div>`;
   };
   m.innerHTML = (due ? `<div class="nudge"><span class="nem">${ic('basket', 22)}</span><div class="t"><b>Pantry check</b><div class="s">${last === null ? 'Not done yet' : `Last checked ${last} day${last === 1 ? '' : 's'} ago`}.</div></div><button id="ck">Start</button></div>` : '')
     + (soon.length ? `<div class="nudge"><span class="nem">${ic('clock', 22)}</span><div class="t"><b>${soon.length} to use soon</b><div class="s">${soon.slice(0, 3).map(i => esc(i.name)).join(', ')}${soon.length > 3 ? '…' : ''}</div></div><button id="uc">Cook</button></div>` : '')
@@ -874,7 +886,7 @@ async function useSheet() {
   const { soon, list } = await sv.recommend(), hr = new Date().getHours(), slot = hr < 11 ? 'breakfast' : hr < 16 ? 'lunch' : 'dinner', body = sh.q('.sb');
   const draw = (ideas = []) => {
     body.innerHTML = `<h3>Use these soon</h3>` + (soon.length ? `<div style="margin-bottom:.6rem">${soon.map(i => { const l = left(i); return `<span class="chip">${esc(i.name)} · ${l < 0 ? 'expired' : l === 0 ? 'today' : l + 'd'}</span>` }).join('')}</div>`
-      + (list.length ? list.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins ? ` · about ${r.mins} min` : ''} · you have ${r.cover}%${r.miss.length ? `<br>Missing: ${r.miss.slice(0, 3).map(esc).join(', ')}${r.miss.length > 3 ? '…' : ''}` : ''}</div></div><button data-plan="${r.id}">Plan</button></div>`).join('') : '<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
+      + (list.length ? list.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="s">Uses ${r.use.map(esc).join(', ')}${r.mins ? ` · about ${r.mins} min` : ''} · you have ${r.cover}%${r.miss.length ? `<br>Missing: ${r.miss.slice(0, 3).map(esc).join(', ')}${r.miss.length > 3 ? '…' : ''}` : ''}</div></div><button data-plan="${esc(r.id)}">Plan</button></div>`).join('') : '<div class="s" style="color:var(--mute);margin-bottom:.6rem">None of your saved meals use these yet.</div>')
       + (ideas.length ? `<h4>More ideas</h4><div class="chips">${ideas.map(x => `<button class="cp" data-idea="${esc(x.name)}" data-mid="${esc(x.id || '')}">${esc(x.name)}</button>`).join('')}</div>` : '')
       : empty('check', 'Nothing is expiring soon', 'Everything is fresh.'))
   };
@@ -891,10 +903,10 @@ function bulkSheet(scan) {
   const SC = 'Scan receipt photo';
   const sh = sheet(`<h3>Stock your pantry</h3><div class="note">Scan a receipt or paste items, one per line. Expiry dates are filled in for you.</div><button class="g" id="sc" style="width:100%;margin-bottom:.8rem">${SC}</button><input type="file" id="rf" accept="image/*" hidden><textarea id="bx" aria-label="Items, one per line" maxlength="8000" placeholder="milk 1 L&#10;2 kg onions&#10;paneer 200 g&#10;AMUL BUTTER 500G 285.00"></textarea><div class="err" id="er"></div><button id="rd" style="width:100%">Read items</button>`);
   const body = sh.q('.sb'), main = body.innerHTML; let rows = [];
-  const draw = () => { body.innerHTML = `<h3>Check items</h3><div class="note">${rows.length} item${rows.length === 1 ? '' : 's'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r, k) => `<div class="row rvr"><div class="t"><input class="ni${r.warn ? ' warnb' : ''}" data-k="${k}" value="${esc(r.name)}" maxlength="80" aria-label="Name">${r.warn ? `<div class="sus">${r.unread ? 'Couldn’t read this line. Check the photo and type the name.' : 'Not sure about this one. Check it or remove it.'}</div>` : ''}${r.snap && (r.warn || r.show) ? `<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show ? 'Hide receipt line' : 'Show receipt line'}</button>` : ''}${r.show && r.img ? `<img class="snip" src="${r.img}" alt="Receipt line">` : ''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('', r.unit, `class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === r.loc ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${r.expiry}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
+  const draw = () => { body.innerHTML = `<h3>Check items</h3><div class="note">${rows.length} item${rows.length === 1 ? '' : 's'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r, k) => `<div class="row rvr"><div class="t"><input class="ni${r.warn ? ' warnb' : ''}" data-k="${k}" value="${esc(r.name)}" maxlength="80" aria-label="Name">${r.warn ? `<div class="sus">${r.unread ? 'Couldn’t read this line. Check the photo and type the name.' : 'Not sure about this one. Check it or remove it.'}</div>` : ''}${r.snap && (r.warn || r.show) ? `<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show ? 'Hide receipt line' : 'Show receipt line'}</button>` : ''}${r.show && r.img ? `<img class="snip" src="${esc(r.img)}" alt="Receipt line">` : ''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('', okUnit(r.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === r.loc ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${esc(r.expiry)}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
   const load = async (entries, strict) => {
     const items = await sv.readEntries(entries, strict); if (!items.length) throw new Error(strict ? 'No food items found on that receipt.' : 'No items found.');
-    rows = items.map(i => { const s = stamp(i.name); return { name: i.name, qty: i.qty, unit: i.unit, warn: !!(i.suspect || i.unknown || i.low || i.unread), unread: !!i.unread, snap: i.src?.snap, est: s.expiry, loc0: s.loc, ...s } }); draw();
+    rows = items.map(i => { const s = stamp(i.name); return { name: i.name, qty: i.qty, unit: okUnit(i.unit), warn: !!(i.suspect || i.unknown || i.low || i.unread), unread: !!i.unread, snap: i.src?.snap, est: s.expiry, loc0: s.loc, ...s } }); draw();
     if (items.skipped) toast(`Skipped ${items.skipped} non-food line${items.skipped > 1 ? 's' : ''}`);
   };
   sh.el.onchange = async e => {
@@ -938,7 +950,7 @@ function bulkSheet(scan) {
 }
 function itemSheet(it) {
   const quick = it ? `<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">Used</button>${it.loc === 'freezer' ? '' : '<button data-q="freeze">Freeze</button>'}<button data-q="tossed">Tossed</button></div>` : '';
-  const sh = sheet(`<h3>${it ? 'Edit item' : 'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it ? esc(it.name) : ''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it ? q1(it.qty) : ''}">${unitSel('u', it ? it.unit : 'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === (it?.loc || 'pantry') ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${it?.expiry || ''}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry ? '' : 'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it ? 'Save' : 'Add item'}</button>${it ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>' : ''}`);
+  const sh = sheet(`<h3>${it ? 'Edit item' : 'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it ? esc(it.name) : ''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it ? q1(it.qty) : ''}">${unitSel('u', it ? okUnit(it.unit) : 'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === (it?.loc || 'pantry') ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${esc(it?.expiry || '')}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry ? '' : 'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it ? 'Save' : 'Add item'}</button>${it ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>' : ''}`);
   let t, touched = !!it, estEx = it?.expiry || '', loc0 = it?.loc || 'pantry';
   const fill = () => { const n = clean(sh.q('#nm').value); if (!n) return; const s = stamp(n, {}); sh.q('#lc').value = s.loc; sh.q('#ex').value = s.expiry; estEx = s.expiry; loc0 = s.loc; sh.q('#eh').textContent = 'Estimated expiry. Change it if you like.' };
   sh.el.oninput = e => { if (e.target.id !== 'nm' || touched) return; clearTimeout(t); t = setTimeout(fill, 150) };
@@ -963,7 +975,7 @@ function itemSheet(it) {
     }
   };
 }
-const amt = i => ['g', 'ml', 'pcs'].includes(i.unit) ? sizeText(i.qty, i.unit) : `${q1(i.qty)} ${i.unit}`;
+const amt = i => { const u = okUnit(i.unit); return ['g', 'ml', 'pcs'].includes(u) ? sizeText(i.qty, u) : `${q1(i.qty)} ${u}`; };
 const saveSet = (key, value) => db.appSettings.put({ key, value });
 async function loadPrefs() { await Promise.all([loadProfiles(), loadCorrections(), habits.loadHabits(), loadOverrides(), loadLists(), loadShelf(), loadHelp(), loadGH()]); const [p, s, f, dt, dv] = await Promise.all([db.appSettings.get('packs'), db.appSettings.get('staples'), db.appSettings.get('features'), db.appSettings.get('detail'), db.appSettings.get('diet')]); setPrefs({ packs: p?.value || {}, staples: s?.value || [] }); setDetail(dt?.value); diet.setDiet(dv?.value); KITCHEN = f?.value?.kitchen !== false }
 function packSheet(name) {
@@ -1070,7 +1082,7 @@ async function renderSettings() {
     if (b.id === 'retry') { busy(b, 1, 'Connecting…'); await cloud.init(); render() }
     if (b.id === 'su') authSheet('signup', { done: () => render() });
     if (b.id === 'si') authSheet('signin');
-    if (b.id === 'so') { await cloud.signOut(); toast('Signed out. Your data stays on this device.'); render() }
+    if (b.id === 'so') { const ok = await cloud.signOut(); toast(ok ? 'Signed out. Local data was removed from this device.' : 'Signed out on this device and local data was removed. The server could not be reached, so the old session was not revoked and will end on its own.'); render() }
     if (b.id === 'da') deleteFlow();
     if (d.rs) { await saveSet('staples', staples.filter(x => x !== d.rs)); await loadPrefs(); render(); syncSoon() }
     if (b.id === 'addst') {
@@ -1152,7 +1164,7 @@ function authSheet(mode = 'signup', opts = {}) {
 }
 async function deleteFlow() {
   const c = await cloud.sharedCounts();
-  const sh = sheet(`<h3>Delete account</h3><div class="note">This permanently deletes <b>@${esc(who())}</b> and its cloud backup. The data on this device stays.</div>${pwField('dp', 'Confirm your password', 'current-password')}${c.total ? `<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total > 1 ? 's' : ''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>` : ''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
+  const sh = sheet(`<h3>Delete account</h3><div class="note">This permanently deletes <b>@${esc(who())}</b>, its cloud backup, and the data on this device.</div>${pwField('dp', 'Confirm your password', 'current-password')}${c.total ? `<label class="tog"><div><b>Also delete my shared recipes</b><div class="s">Removes the ${c.unused} of your ${c.total} shared recipe${c.total > 1 ? 's' : ''} that nobody else has saved. The others stay, with your name removed.</div></div><input type="checkbox" class="sw" id="ds"></label>` : ''}<div class="err" id="er"></div><button class="danger" id="d1" style="width:100%">Continue</button>`);
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b || b.id !== 'd1') return;
     const pw = sh.q('#dp').value, er = sh.q('#er'), flag = !!sh.q('#ds')?.checked; er.textContent = '';
@@ -1279,9 +1291,9 @@ async function renderGrocery() {
   head('Grocery', g.length ? `${g.length} to buy` : '');
   const row = i => {
     const t = groceryText(i), food = i.food !== false;
-    return `<div class="row" data-row="${i.id}"><button class="chk" data-buy="${i.id}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name, food ? 'plate' : 'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic ? (i.note ? `<div class="s">${esc(i.note)}</div>` : '') : `<div class="s">${esc(t.sub)}</div>`}${i.auto || i.basic || !KITCHEN ? '' : `<button class="tag" data-food="${i.id}">${food ? 'Goes to pantry' : 'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${i.id}" style="padding:.4rem" aria-label="Remove">✕</button></div>`
+    return `<div class="row" data-row="${esc(i.id)}"><button class="chk" data-buy="${esc(i.id)}" aria-label="Mark ${esc(i.name)} bought"></button>${badge(i.name, food ? 'plate' : 'bag')}<div class="t"><b>${esc(t.title)}</b>${i.basic ? (i.note ? `<div class="s">${esc(i.note)}</div>` : '') : `<div class="s">${esc(t.sub)}</div>`}${i.auto || i.basic || !KITCHEN ? '' : `<button class="tag" data-food="${esc(i.id)}">${food ? 'Goes to pantry' : 'Not food · stays off pantry'}</button>`}</div><button class="r" data-x="${esc(i.id)}" style="padding:.4rem" aria-label="Remove">✕</button></div>`
   };
-  const drow = i => `<div class="row" data-row="${i.id}">${badge(i.name, i.food !== false ? 'plate' : 'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${i.id}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
+  const drow = i => `<div class="row" data-row="${esc(i.id)}">${badge(i.name, i.food !== false ? 'plate' : 'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${esc(i.id)}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
   const dsec = dn.length ? `<details class="fold" id="gd" style="margin-top:1rem"${doneOpen ? ' open' : ''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>` : '';
   const bar = `<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l => `<option value="${esc(l.id)}"${l.id === ACTIVE ? ' selected' : ''}>${esc(l.name)} (${all.filter(i => !i.checked && lid(i) === l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
   m.innerHTML = bar + (g.length ? g.map(row).join('') : empty('cart', 'Nothing to buy', KITCHEN && ACTIVE === MAIN ? 'Meals you plan add missing ingredients here.' : 'Tap + to add what you need.')) + dsec + '<button class="fab" data-new aria-label="Add item">+</button>';
@@ -1354,12 +1366,11 @@ const drawNav = () => { $('#n').innerHTML = [['plan', 'Plan'], ['pantry', 'Pantr
 async function goHash(h) {
   const k = String(h || '').replace(/^.*#/, '');
   const openShared = r => {
-    if (!r || typeof r.name !== 'string' || !Array.isArray(r.ingredients) || !Array.isArray(r.steps)) return false;
-    const recipe = { id: 'shared-' + (r.id || Date.now()), name: clean(r.name), servings: Math.max(1, +r.servings || 1), ingredients: r.ingredients.filter(i => i && typeof i.name === 'string').map(i => ({ name: clean(i.name), qty: +i.qty || 0, unit: String(i.unit || '') })), sourceUrl: safeUrl(r.sourceUrl) || '' };
-    tab = 'plan'; render().then(() => stepsSheet(recipe, r.steps.filter(x => typeof x === 'string')));
+    const recipe = normShared(r); if (!recipe) return false;
+    tab = 'plan'; render().then(() => stepsSheet(recipe, recipe.steps));
     return true;
   };
-  if (k.startsWith('r=')) { const r = await cloud.getSharedRecipe(k.slice(2)); if (!openShared(r)) toast('This recipe link is invalid.'); return }
+  if (k.startsWith('r=')) { const id = safeId(k.slice(2)); const r = id ? await cloud.getSharedRecipe(id) : null; if (!openShared(r)) toast('This recipe link is invalid.'); return }
   if (k.startsWith('recipe=')) { try { let raw = k.slice(7).replace(/-/g, '+').replace(/_/g, '/'); raw += '='.repeat((4 - raw.length % 4) % 4); const r = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!openShared(r)) toast('This recipe link is invalid.') } catch { toast('This recipe link is invalid.') } return }
   if (k === 'checkin' && KITCHEN) { tab = 'pantry'; render().then(() => checkinSheet()) }
   else if (['plan', 'pantry', 'grocery', 'settings'].includes(k)) { tab = k; render() }
@@ -1428,7 +1439,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       const hadController = !!navigator.serviceWorker.controller; let reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload() } });
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async r => { try { await r.periodicSync?.register('shortage-check', { minInterval: 36e5 }) } catch { } }).catch(() => { });
-      navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'check-shortages') checkUpcomingMenuShortages(48).catch(() => { }); else if (e.data && e.data.go) goHash(e.data.go) })
+      navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'check-shortages') return checkUpcomingMenuShortages(48).catch(() => { }); if (e.data && typeof e.data.go === 'string') { try { const u = new URL(e.data.go, location.href); if (u.origin === location.origin) goHash(u.hash || '') } catch { } } })
     }
     setInterval(() => checkUpcomingMenuShortages(48).catch(() => { }), 36e5);
   } catch (e) {

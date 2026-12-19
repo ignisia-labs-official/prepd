@@ -1,4 +1,5 @@
-const TF='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm';
+// Local copy of @huggingface/transformers 3.7.0; its onnxruntime imports point to pinned jsDelivr bundles.
+const TF='./vendor/transformers/transformers.web.min.js';
 let p=null,mode='',q=Promise.resolve();
 const split=t=>t.match(/[^.!?。！？]+[.!?。！？]*\s*/g)||[t];
 const run=async d=>{

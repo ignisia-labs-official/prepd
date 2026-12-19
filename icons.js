@@ -1,4 +1,5 @@
-const V='0.469.0',U=n=>`https://cdn.jsdelivr.net/npm/lucide-static@${V}/icons/${n}.svg`;
+// Local Lucide icons (lucide-static 0.469.0, ISC license), vendored in icons/. No runtime CDN fetch.
+const U=n=>`icons/${n}.svg`;
 const N={spark:'sparkles',clock:'clock',basket:'shopping-basket',sun:'sun',plate:'utensils',moon:'moon',list:'list-checks',cloud:'cloud',receipt:'receipt',edit:'pencil',check:'circle-check',phone:'smartphone',calendar:'calendar-days',key:'key-round',cart:'shopping-cart',bag:'shopping-bag',bell:'bell',lock:'lock'};
 export const ic=(n,s=18,c='')=>{const u=`url(${U(N[n]||n)})`;return `<span class="ico${c?' '+c:''}" aria-hidden="true" style="display:inline-block;width:${s}px;height:${s}px;flex:none;background:currentColor;-webkit-mask:${u} center/contain no-repeat;mask:${u} center/contain no-repeat"></span>`};
 export const ib=(n,t)=>t;

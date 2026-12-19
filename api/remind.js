@@ -1,11 +1,22 @@
 const webpush=require('web-push'),crypto=require('crypto');
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
+// Defense in depth: only known Web Push services may be contacted (the Worker applies the same allowlist).
+const PUSH_EXACT=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com']);
+const PUSH_SUFFIX=['.push.services.mozilla.com','.push.apple.com','.notify.windows.com'];
+const pushOk=s=>{
+  try{
+    const u=new URL(String(s&&s.endpoint||''));
+    if(u.protocol!=='https:'||u.username||u.password||(u.port&&u.port!=='443'))return false;
+    const h=u.hostname.toLowerCase();
+    return PUSH_EXACT.has(h)||PUSH_SUFFIX.some(x=>h.endsWith(x));
+  }catch{return false}
+};
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   const secret=process.env.CRON_SECRET,A=process.env.CF_ACCOUNT_ID,D=process.env.CF_D1_ID,T=process.env.CF_API_TOKEN;
   if(!secret||!eq(req.headers.authorization||'',`Bearer ${secret}`))return res.status(401).json({error:'Unauthorized'});
   const missing=['CF_ACCOUNT_ID','CF_D1_ID','CF_API_TOKEN','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY'].filter(k=>!process.env[k]);
-  if(missing.length)return res.status(500).json({error:'Reminders are not configured yet.',missing,hint:'Add these in Vercel → Settings → Environment Variables (tick Production), then redeploy.'});
+  if(missing.length){console.error('Reminders configuration missing:',missing.join(', '));return res.status(500).json({error:'Reminders are not configured yet.'});}
   const dry=req.query&&req.query.dry==='1';
   const q=async(sql,params=[])=>{
     const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`,{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({sql,params})});
@@ -38,7 +49,8 @@ module.exports=async(req,res)=>{
       for(const r of sa){let sent=[];try{sent=JSON.parse(r.sent||'[]')}catch{}stateOf.set(r.user_id,{sent,ignored:r.ignored||0,counted:r.counted||0,last_open:r.last_open||0})}
     }
     const out=[];let sent=0;
-    for(const [uid,list] of byUser){
+    const deadline=Date.now()+45000;
+    const handle=async([uid,list])=>{
       const habits=habitsOf.get(uid)||{},kitchenOn=(featOf.get(uid)||{}).kitchen!==false;
       const tz=habits.tz||list[0].tz||'UTC',st=stateOf.get(uid)||{sent:[],ignored:0,counted:0,last_open:0};
       const today=dateKey(now,tz),soon=new Set([0,1,2].map(i=>dateKey(now+i*864e5,tz)));
@@ -49,16 +61,33 @@ module.exports=async(req,res)=>{
       const save=(s,ig,co)=>q('INSERT INTO push_state(user_id,sent,ignored,counted) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET sent=excluded.sent,ignored=excluded.ignored,counted=excluded.counted',[uid,JSON.stringify(s),ig,co]);
       if(d.send&&!dry){
         const payload=JSON.stringify({title:d.title,body:d.body,url:d.url,tag:'prepd-reminder'});
+        const targets=list.filter(pushOk).slice(0,10);
+        const results=await Promise.allSettled(targets.map(s=>{
+          let sub;
+          try{sub=JSON.parse(s.sub)}catch{return Promise.reject(Object.assign(new Error('bad subscription'),{statusCode:0}))}
+          try{return webpush.sendNotification(sub,payload,{timeout:8000,TTL:3600})}catch(e){return Promise.reject(e)}
+        }));
         let delivered=0;
-        for(const s of list){
-          try{await webpush.sendNotification(JSON.parse(s.sub),payload);delivered++}
-          catch(e){if(e.statusCode===404||e.statusCode===410)await q('DELETE FROM push_subs WHERE endpoint=?',[s.endpoint]).catch(()=>{})}
+        for(let i=0;i<results.length;i++){
+          const r=results[i];
+          if(r.status==='fulfilled'){delivered++;continue}
+          const code=r.reason&&r.reason.statusCode;
+          if(code===404||code===410)await q('DELETE FROM push_subs WHERE endpoint=?',[targets[i].endpoint]).catch(()=>{});
         }
         item.delivered=delivered;
         if(delivered){sent++;await save([...st.sent.filter(t=>now-t<30*864e5),now].slice(-20),ignored,counted)}
       }else if(!dry&&(ignored!==st.ignored||counted!==st.counted))await save(st.sent,ignored,counted);
       out.push(item);
-    }
+    };
+    const queue=[...byUser];
+    const worker=async()=>{
+      while(queue.length){
+        if(Date.now()>deadline){console.error('Reminder run reached its time budget; remaining users skipped.');break}
+        const entry=queue.shift();
+        try{await handle(entry)}catch(e){console.error('Reminder user failed:',entry&&entry[0]&&String(entry[0]).slice(0,8),e&&e.message)}
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(5,queue.length)},worker));
     return res.status(200).json({users:byUser.size,sent,dry,results:out});
-  }catch(e){return res.status(500).json({error:String(e.message||e)})}
+  }catch(e){console.error('Reminder run failed:',e);return res.status(500).json({error:'Reminder run failed.'})}
 };

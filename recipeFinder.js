@@ -7,11 +7,11 @@ async function tryFetch(u,ms){
   try{return await fetch(u,{signal:c.signal})}finally{clearTimeout(t)}
 }
 async function get(url,ms=5000){
+  // First-party proxy only serves the built-in site list; user-added sources fall through to the public CORS proxy.
   try{
     const r=await tryFetch(PROXIES[0]+encodeURIComponent(url),ms);
     if(r.ok)return await r.text();
-    if(r.status<500)throw new Error('final');
-  }catch(e){if(e.message==='final')throw e}
+  }catch{}
   const r=await tryFetch(PROXIES[1]+encodeURIComponent(url),ms);
   if(!r.ok)throw new Error('failed');return r.text();
 }

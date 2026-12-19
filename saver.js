@@ -109,8 +109,10 @@ const prep=f=>new Promise((res,rej)=>{
 export async function scan(file,onStatus=()=>{}){
   const {url,snap}=await prep(file);
   onStatus('Loading reader…');
-  const T=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js'),Z=T.default?.createWorker?T.default:T;
-  const w=await Z.createWorker('eng');
+  const T=await import('./vendor/tesseract/tesseract.esm.js'),Z=T.default?.createWorker?T.default:T;
+  // Worker and core are served from this origin. Only language data comes from the pinned public tessdata host.
+  const base=location.href;
+  const w=await Z.createWorker('eng',1,{workerPath:new URL('vendor/tesseract/worker.min.js',base).href,corePath:new URL('vendor/tesseract/core',base).href,langPath:'https://tessdata.projectnaptha.com/4.0.0',workerBlobURL:false});
   try{
     onStatus('Reading receipt…');
     const {data}=await w.recognize(url);

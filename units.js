@@ -1,10 +1,10 @@
-// Per-ingredient unit data (grams per piece, grams per ml): learned from recipes, shared community data, or USDA on demand.
+// Per-ingredient unit data (grams per piece, grams per ml): learned from recipes, synced to your own account, or fetched from USDA on demand.
 import {setProfiles,getProfiles,takeUnresolved,nk} from './inventoryEngine.js';
 import {getProfile,contributeProfile} from './cloud.js';
 import {db} from './db.js';
 const save=()=>db.appSettings.put({key:'unitProfiles',value:getProfiles()});
 export async function loadProfiles(){setProfiles((await db.appSettings.get('unitProfiles'))?.value||{})}
-// Remember densities / piece weights seen while parsing recipes, and share them anonymously.
+// Remember densities / piece weights seen while parsing recipes, and sync them to your own account.
 export async function learn(items,share=true){
   const p={...getProfiles()};let ch=false;
   for(const i of items){

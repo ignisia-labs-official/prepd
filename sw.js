@@ -1,26 +1,35 @@
-const V='sk-v59',ASSETS=['./','index.html','app.js','db.js','engine.js','ingredient-engine.js','ingredientParser.js','sources.js','quality.js','steps.js','timers.js','corrections.js','habits.js','foodcheck.js','push.js','reminders.mjs','config.js','cloud.js','units.js','inventoryEngine.js','shelf.js','saver.js','icons.js','passkey.js','menu.js','ui.js','help.js','legal.js','recipeFinder.js','diet.js','sanitize.js','i18n.js','combo.js','translate.js','lang/en.json','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','favicon.ico'];
+const V='sk-v60',ASSETS=['./','index.html','app.js','db.js','engine.js','ingredient-engine.js','ingredientParser.js','sources.js','quality.js','steps.js','timers.js','corrections.js','habits.js','foodcheck.js','push.js','reminders.mjs','config.js','cloud.js','units.js','inventoryEngine.js','shelf.js','saver.js','icons.js','passkey.js','menu.js','ui.js','help.js','legal.js','recipeFinder.js','diet.js','sanitize.js','i18n.js','combo.js','translate.js','boot.js','lang/en.json','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','favicon.ico'];
+const ASSET_PATHS=new Set(ASSETS.filter(a=>a!=='./').map(a=>'/'+a));
+const ICON_RE=/^\/icons\/[a-z0-9-]+\.svg$/,VENDOR_RE=/^\/vendor\/(?!.*\.\.)[A-Za-z0-9._/-]+\.(?:js|mjs)$/;
+const safeUrl=raw=>{try{const u=new URL(String(raw||'./#grocery'),self.location.origin);return u.origin===self.location.origin?u.pathname+u.search+u.hash:null}catch{return null}};
+const putIn=async(key,res)=>{if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,res.clone())}catch{}}return res};
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(V).then(c=>Promise.all(ASSETS.map(a=>fetch(a,{cache:'reload'}).then(r=>r.ok?c.put(a,r):0).catch(()=>{})))));
   self.skipWaiting();
 });
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
-  const r=e.request,u=new URL(r.url);
-  if(r.method!=='GET'||(u.origin!==location.origin&&u.hostname!=='cdn.jsdelivr.net')||u.pathname.startsWith('/api/')||u.pathname.startsWith('/_vercel/'))return;
-  const put=res=>{if(res&&res.ok){const cp=res.clone();caches.open(V).then(c=>c.put(r,cp))}return res};
-  if(u.pathname.endsWith('/config.js')){
-    e.respondWith(fetch(r).then(put).catch(()=>caches.match(r)));return;
+  const r=e.request;if(r.method!=='GET')return;
+  const u=new URL(r.url);if(u.origin!==location.origin)return;
+  if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cloud/')||u.pathname.startsWith('/_vercel/'))return;
+  if(u.pathname==='/config.js'){
+    e.respondWith(fetch(r).then(res=>putIn(r,res)).catch(()=>caches.match(r)));return;
   }
-  e.respondWith(caches.match(r,{ignoreSearch:true}).then(hit=>hit||fetch(r).then(put).catch(()=>r.mode==='navigate'?caches.match('index.html'):undefined)));
+  if(r.mode==='navigate'){
+    e.respondWith(fetch(r).then(res=>putIn('index.html',res)).catch(()=>caches.match('index.html')));return;
+  }
+  if(!ASSET_PATHS.has(u.pathname)&&!ICON_RE.test(u.pathname)&&!VENDOR_RE.test(u.pathname))return;
+  e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>putIn(r,res))));
 });
 self.addEventListener('periodicsync',e=>{if(e.tag==='shortage-check')e.waitUntil(self.clients.matchAll().then(cs=>cs.forEach(c=>c.postMessage('check-shortages'))))});
 self.addEventListener('push',e=>{
   let d={};try{d=e.data.json()}catch{d={body:e.data?e.data.text():''}}
-  e.waitUntil(self.registration.showNotification(d.title||'Prepd',{body:d.body||'',icon:'icon-192.png',badge:'icon-192.png',tag:d.tag||'prepd',data:{url:d.url||'./'}}));
+  const url=safeUrl(d?.url)||'./#grocery';
+  e.waitUntil(self.registration.showNotification(String(d?.title||'Prepd').slice(0,120),{body:String(d?.body||'').slice(0,500),icon:'icon-192.png',badge:'icon-192.png',tag:String(d?.tag||'prepd').slice(0,60),data:{url}}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
-  const url=(e.notification.data&&e.notification.data.url)||'./#grocery';
+  const url=safeUrl(e.notification.data&&e.notification.data.url)||'./#grocery';
   e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{
     const c=cs[0];if(!c)return clients.openWindow(url);
     c.postMessage({go:url});return c.focus();

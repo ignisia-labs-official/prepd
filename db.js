@@ -1,5 +1,5 @@
 // db.js
-import Dexie from 'https://cdn.jsdelivr.net/npm/dexie@4.0.8/+esm';
+import Dexie from './vendor/dexie.js';
 export const TABLES=['pantryItems','recipes','mealPlans','nutritionLogs','groceryList'],TOMB_KEY='sync_tomb',KEEP=120*864e5,LOCAL_SETTING=/^(backup|cloud_|device_|sync_)/;
 export const db=new Dexie('SmartKitchenDB');
 db.version(1).stores({
@@ -17,15 +17,164 @@ export async function requestPersistence(){
   if(!navigator.storage?.persist)return false;
   return (await navigator.storage.persisted())||navigator.storage.persist();
 }
-let quiet=0,tBk=0,tCh=0,onChange=null,tomb={},tombTimer=0,tombLoaded=false,lastId=0,fullScan=true,bkDirty=0,lastBk=0,backingUp=false;
+
+// Validation for data received from other devices, family members, or imported backups.
+const UNITS=['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs'],UNITS_SET=new Set(UNITS),LOCS=['fridge','freezer','pantry'];
+const RESERVED_SETTING=/^(backup_|backupCursor$|sync_tomb$|device_|sync_|cloud_)/,DATE=/^\d{4}-\d{2}-\d{2}$/;
+const MAX_ROWS=20000,MAX_SETTINGS=500,MAX_BYTES=32768,IMPORT_BYTES=262144,MAX_FUTURE=86400000;
+const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const badKey=k=>k==='__proto__'||k==='constructor'||k==='prototype';
+function hasBad(v,depth=0){if(depth>24)return true;if(Array.isArray(v))return v.some(x=>hasBad(x,depth+1));if(v&&typeof v==='object')return Object.keys(v).some(k=>badKey(k)||hasBad(v[k],depth+1));return false}
+function safeVal(v,maxBytes){if(hasBad(v))return null;let s;try{s=JSON.stringify(v)}catch{return null}if(typeof s!=='string'||s.length>maxBytes)return null;try{return JSON.parse(s)}catch{return null}}
+const sstr=v=>typeof v==='string'?v:'';
+const cleanName=(v,max=200)=>sstr(v).slice(0,max).replace(/[<>]/g,'').replace(/\s+/g,' ').trim();
+const fnum=(v,lo,hi,def=null)=>{const n=typeof v==='number'?v:(typeof v==='string'&&v.trim()!==''?+v:NaN);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):def};
+const unitOf=v=>UNITS_SET.has(String(v||''))?String(v):'g';
+const isoDate=v=>typeof v==='string'&&DATE.test(v)?v:'';
+const intId=v=>{const n=typeof v==='number'?v:(typeof v==='string'&&/^\d{1,15}$/.test(v)?+v:NaN);return Number.isInteger(n)&&n>0?n:null};
+const urlOk=v=>{const s=sstr(v).trim().slice(0,500);return /^https?:\/\//i.test(s)?s:''};
+function cleanIng(v){
+  if(!isObj(v))return null;
+  const name=cleanName(v.name,200);if(!name)return null;
+  const o={...v,name,qty:fnum(v.qty,0,100000,0),unit:unitOf(v.unit)};
+  const m=isObj(v.macros)?v.macros:{};
+  o.macros={calories:fnum(m.calories,0,100000,0),protein:fnum(m.protein,0,100000,0),carbs:fnum(m.carbs,0,100000,0),fat:fnum(m.fat,0,100000,0)};
+  if(v.display!==undefined)o.display=sstr(v.display).slice(0,500);
+  if(v.taste!==undefined)o.taste=!!v.taste;
+  if(v.staple!==undefined)o.staple=!!v.staple;
+  if(v.d!==undefined){const d=fnum(v.d,0,20,null);if(d===null)delete o.d;else o.d=d}
+  if(v.pc!==undefined){const p=fnum(v.pc,0,5000,null);if(p===null)delete o.pc;else o.pc=p}
+  return o;
+}
+function cleanRecipe(o){
+  const name=cleanName(o.name,200);if(!name)return null;
+  const r={...o,name};
+  r.text=typeof o.text==='string'?o.text.slice(0,20000):'';
+  r.ingredients=Array.isArray(o.ingredients)?o.ingredients.slice(0,200).map(cleanIng).filter(Boolean):[];
+  r.steps=Array.isArray(o.steps)?o.steps.filter(x=>typeof x==='string').slice(0,200).map(x=>x.slice(0,2000)):[];
+  if(Array.isArray(o.instructions))r.instructions=o.instructions.filter(x=>typeof x==='string').slice(0,200).map(x=>x.slice(0,2000));
+  r.servings=fnum(o.servings,1,100,1);
+  r.sourceUrl=urlOk(o.sourceUrl);r.source_url=urlOk(o.source_url);
+  if(o.source_title!==undefined)r.source_title=cleanName(o.source_title,200);
+  if(o.surprise!==undefined)r.surprise=!!o.surprise;
+  if(o.basic!==undefined)r.basic=!!o.basic;
+  return r;
+}
+function cleanPantry(o){
+  const name=cleanName(o.name,200);if(!name)return null;
+  const qty=fnum(o.qty,0,1e9,0),cap=fnum(o.capacity,0,1e9,null);
+  const r={...o,name,qty,capacity:cap===null?qty:cap,unit:unitOf(o.unit),loc:LOCS.includes(o.loc)?o.loc:'pantry',expiry:isoDate(o.expiry)};
+  if(o.bought!==undefined)r.bought=isoDate(o.bought);
+  return r;
+}
+function cleanGrocery(o){
+  const name=cleanName(o.name,200);if(!name)return null;
+  const r={...o,name,qty:fnum(o.qty,0,1e6,1),unit:unitOf(o.unit),checked:o.checked?1:0};
+  r.listId=typeof o.listId==='string'?o.listId.slice(0,30):'';
+  if(o.note!==undefined)r.note=cleanName(o.note,200);
+  if(o.doneAt!==undefined){const t=fnum(o.doneAt,0,now()+MAX_FUTURE,null);if(t===null)delete r.doneAt;else r.doneAt=t}
+  if(o.food!==undefined)r.food=!!o.food;
+  return r;
+}
+function cleanPlan(o){
+  const date=isoDate(o.date);if(!date)return null;
+  const rid=o.recipeId;
+  if(!((typeof rid==='number'&&Number.isFinite(rid))||(typeof rid==='string'&&rid.length>0&&rid.length<=80)))return null;
+  const r={...o,date,slot:typeof o.slot==='string'?o.slot.slice(0,20):'dinner',recipeId:rid};
+  if(o.portions!==undefined){const p=fnum(o.portions,0,1000,null);if(p===null)delete r.portions;else r.portions=p}
+  if(o.scale!==undefined){const s=fnum(o.scale,0,1000,null);if(s===null)delete r.scale;else r.scale=s}
+  if(o.logged!==undefined)r.logged=o.logged?1:0;
+  return r;
+}
+function cleanLog(o){
+  const r={...o,date:isoDate(o.date)};
+  if(o.name!==undefined)r.name=cleanName(o.name,200);
+  for(const k of ['calories','protein','carbs','fat'])if(o[k]!==undefined)r[k]=fnum(o[k],0,1e6,0);
+  if(o.recipeId!==undefined&&typeof o.recipeId!=='number'&&typeof o.recipeId!=='string')delete r.recipeId;
+  return r;
+}
+function cleanTableRow(t,v,id,maxBytes=MAX_BYTES){
+  if(typeof v==='string'){if(v.length>maxBytes*2)return null;try{v=JSON.parse(v)}catch{return null}}
+  const safe=safeVal(v,maxBytes);if(!isObj(safe))return null;
+  let r;
+  if(t==='recipes')r=cleanRecipe(safe);
+  else if(t==='pantryItems')r=cleanPantry(safe);
+  else if(t==='mealPlans')r=cleanPlan(safe);
+  else if(t==='groceryList')r=cleanGrocery(safe);
+  else if(t==='nutritionLogs')r=cleanLog(safe);
+  else return null;
+  if(!r)return null;
+  r.id=id;
+  if(safe._u!==undefined){const u=fnum(safe._u,0,now()+MAX_FUTURE,null);if(u===null)delete r._u;else r._u=u}
+  return r;
+}
+function cleanSettingValue(v,key,maxBytes=MAX_BYTES){
+  if(typeof v==='string'){if(v.length>maxBytes*2)return null;try{v=JSON.parse(v)}catch{return null}}
+  const safe=safeVal(v,maxBytes);if(!isObj(safe))return null;
+  if(safe.key!==undefined&&safe.key!==key)return null;
+  safe.key=key;
+  if(safe._u!==undefined){const u=fnum(safe._u,0,now()+MAX_FUTURE,null);if(u===null)delete safe._u;else safe._u=u}
+  return safe;
+}
+function cleanTombstones(t){
+  if(!isObj(t))return {};
+  const out={},lim=now()+MAX_FUTURE;
+  for(const tbl of Object.keys(t)){
+    if(tbl!=='settings'&&!TABLES.includes(tbl))continue;
+    const src=t[tbl];if(!isObj(src))continue;
+    const o={};let count=0;
+    for(const [k,ts] of Object.entries(src)){
+      if(count>=MAX_ROWS)break;
+      const n=typeof ts==='number'?ts:(typeof ts==='string'&&ts.trim()!==''?+ts:NaN);
+      if(!Number.isFinite(n)||n<=0||n>lim)continue;
+      const v=n;
+      if(tbl==='settings'){
+        if(typeof k!=='string'||!k||k.length>60||RESERVED_SETTING.test(k))continue;
+        o[k]=v;count++;
+      }else{
+        const id=intId(k);if(id===null)continue;
+        o[String(id)]=v;count++;
+      }
+    }
+    if(count)out[tbl]=o;
+  }
+  return out;
+}
+function cleanRow(r){
+  if(!isObj(r))return null;
+  const t=r.t;if(t!=='settings'&&!TABLES.includes(t))return null;
+  const rawU=typeof r.u==='number'?r.u:(typeof r.u==='string'&&r.u.trim()!==''?+r.u:NaN);
+  if(!Number.isFinite(rawU)||rawU<0)return null;
+  const u=Math.min(rawU,now()+MAX_FUTURE);
+  const d=r.d?1:0;
+  if(t==='settings'){
+    const key=typeof r.id==='string'?r.id:'';
+    if(!key||key.length>60||RESERVED_SETTING.test(key))return null;
+    if(d)return {t,id:key,u,d};
+    const v=cleanSettingValue(r.v,key);if(!v)return null;
+    return {t,id:key,u,d,v};
+  }
+  const id=intId(r.id);if(id===null)return null;
+  if(d)return {t,id:String(id),u,d};
+  const v=cleanTableRow(t,r.v,id);if(!v)return null;
+  return {t,id:String(id),u,d,v};
+}
+
+let quiet=0,tBk=0,tCh=0,onChange=null,tomb={},tombTimer=0,tombLoaded=false,lastId=0,fullScan=true,bkDirty=0,lastBk=0,backingUp=false,gen=0;
 const dirty=new Map(),now=Date.now,nid=()=>lastId=Math.max(now()*1000+Math.floor(Math.random()*1000),lastId+1);
 export const quietly=async f=>{quiet++;try{return await f()}finally{quiet--}};
 export const setOnChange=f=>{onChange=f};
 export async function loadTombstones(){
   if(!tombLoaded){
-    const s=(await db.appSettings.get(TOMB_KEY))?.value||{},min=now()-KEEP;
-    for(const t of TABLES){const o={};for(const [id,v] of Object.entries(s[t]||{}))if(v>=min)o[id]=v;for(const [id,v] of Object.entries(tomb[t]||{}))o[id]=Math.max(o[id]||0,v);s[t]=o}
-    tomb=s;tombLoaded=true;
+    const raw=cleanTombstones((await db.appSettings.get(TOMB_KEY))?.value||{});
+    const min=now()-KEEP;
+    for(const t of [...TABLES,'settings']){
+      const m={...(raw[t]||{})};
+      for(const [id,v] of Object.entries(cleanTombstones({[t]:tomb[t]||{}})[t]||{}))m[id]=Math.max(m[id]||0,v);
+      const kept={};for(const [id,v] of Object.entries(m))if(v>=min)kept[id]=v;
+      if(Object.keys(kept).length)raw[t]=kept;else delete raw[t];
+    }
+    tomb=raw;tombLoaded=true;
   }
   return tomb;
 }
@@ -63,10 +212,12 @@ export async function collectDelta(since){
   return {rows:out,commit:()=>{for(const k of keys)if(dirty.get(k)<=t0)dirty.delete(k);if(full)fullScan=false}};
 }
 export async function applyRemote(rows){
-  if(!rows.length)return 0;
+  if(!Array.isArray(rows)||!rows.length)return 0;
   await loadTombstones();
-  let n=0,tc=0;const by={};
-  for(const r of rows)(by[r.t]||(by[r.t]=[])).push(r);
+  const by={};
+  for(const raw of rows){const r=cleanRow(raw);if(!r)continue;(by[r.t]||(by[r.t]=[])).push(r)}
+  if(!Object.keys(by).length)return 0;
+  let n=0,tc=0;
   await quietly(async()=>{
     for(const [t,rs] of Object.entries(by)){
       const s=t==='settings';if(!s&&!TABLES.includes(t))continue;
@@ -78,7 +229,7 @@ export async function applyRemote(rows){
           if(c&&cu<=r.u)dels.push(ids[i]);
         }else{
           if(tm>=r.u)return;
-          if(!c||cu<r.u){let v;try{v=JSON.parse(r.v)}catch{return}puts.push(v);if(tm){delete tomb[t][r.id];tc=1}}
+          if(!c||cu<r.u){puts.push(r.v);if(tm){delete tomb[t][r.id];tc=1}}
         }
       });
       if(puts.length)await tb.bulkPut(puts);
@@ -97,26 +248,45 @@ export async function exportUserData(){
   return JSON.stringify(d);
 }
 export const importUserData=json=>quietly(async()=>{
-  const d=typeof json==='string'?JSON.parse(json):json;
-  if(d?.app!=='SmartKitchen')throw new Error('Not a SmartKitchen backup.');
-  await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES){await db[t].clear();if(d[t]?.length)await db[t].bulkPut(d[t])}});
-  if(d.settings?.length)await db.appSettings.bulkPut(d.settings);
-  tomb=d.tombstones&&typeof d.tombstones==='object'?d.tombstones:{};tombLoaded=true;fullScan=true;dirty.clear();
+  let d;try{d=typeof json==='string'?JSON.parse(json):json}catch{throw new Error('Not a SmartKitchen backup.')}
+  if(!isObj(d)||d.app!=='SmartKitchen')throw new Error('Not a SmartKitchen backup.');
+  const data={};
+  for(const t of TABLES){
+    const out=[],src=Array.isArray(d[t])?d[t]:[];
+    for(const raw of src.slice(0,MAX_ROWS)){
+      if(!isObj(raw))continue;
+      const id=intId(raw.id);if(id===null)continue;
+      const v=cleanTableRow(t,raw,id,IMPORT_BYTES);if(v)out.push(v);
+    }
+    data[t]=out;
+  }
+  const settings=[];
+  if(Array.isArray(d.settings))for(const raw of d.settings.slice(0,MAX_SETTINGS)){
+    if(!isObj(raw))continue;
+    const key=typeof raw.key==='string'?raw.key:'';if(!key||key.length>60||RESERVED_SETTING.test(key))continue;
+    const v=cleanSettingValue(raw,key);if(v)settings.push(v);
+  }
+  const tb=cleanTombstones(d.tombstones);
+  await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES){await db[t].clear();if(data[t].length)await db[t].bulkPut(data[t])}});
+  if(settings.length)await db.appSettings.bulkPut(settings);
+  tomb=tb;tombLoaded=true;fullScan=true;dirty.clear();
   await db.appSettings.put({key:TOMB_KEY,value:tomb}).catch(()=>{});
 });
 export const clearUserData=()=>quietly(async()=>{
+  gen++;clearTimeout(tBk);clearTimeout(tCh);clearTimeout(tombTimer);tBk=tCh=tombTimer=0;bkDirty=0;
   await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES)await db[t].clear()});
-  const drop=(await db.appSettings.toArray()).filter(s=>!/^(backup_|backupCursor$|device_|sync_)/.test(s.key)).map(s=>s.key);
-  if(drop.length)await db.appSettings.bulkDelete(drop);
-  tomb={};tombLoaded=true;fullScan=true;dirty.clear();await db.appSettings.delete(TOMB_KEY).catch(()=>{});
+  await db.appSettings.clear();
+  tomb={};tombLoaded=true;fullScan=true;dirty.clear();
 });
 async function runBackup(){
   if(backingUp||!bkDirty)return;
-  backingUp=true;
+  backingUp=true;const g=gen;
   try{
     await new Promise(r=>typeof requestIdleCallback==='function'?requestIdleCallback(r,{timeout:3000}):setTimeout(r,50));
+    if(g!==gen||!bkDirty)return;
     bkDirty=0;
     const cur=(await db.appSettings.get('backupCursor'))?.value??-1,n=(cur+1)%3,snap=await exportUserData();
+    if(g!==gen)return;
     await db.transaction('rw',db.appSettings,async()=>{await db.appSettings.put({key:'backup_'+n,value:snap,ts:now()});await db.appSettings.put({key:'backupCursor',value:n})});
     lastBk=now();
   }finally{backingUp=false}
