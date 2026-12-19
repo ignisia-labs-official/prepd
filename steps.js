@@ -8,10 +8,16 @@ function localSplit(text){
   if(parts.length===1)parts=t.split(/\s*(?=\b\d{1,2}[.)]\s+[A-Z])/).map(clean).filter(Boolean);
   return parts.map(strip).filter(p=>p.length>2);
 }
+const normParts=a=>a.join(' ').replace(/\s+/g,' ').trim();
 // "1. Chop… 2. Fry…" or one step per line → array of step strings
 export function splitSteps(text){
-  try{const E=engine();if(E){const s=(E.splitStepsText(String(text||''))||[]).map(x=>strip(clean(x))).filter(p=>p.length>2);if(s.length)return s}}catch{}
-  return localSplit(text);
+  const local=localSplit(text);
+  try{const E=engine();if(E){
+    const s=(E.splitStepsText(String(text||''))||[]).map(x=>strip(clean(x))).filter(p=>p.length>2);
+    // Keep every step the user typed: the engine trims pasted prose prefaces, so only accept its split when no text is lost.
+    if(s.length&&(!local.length||normParts(s)===normParts(local)))return s;
+  }}catch{}
+  return local;
 }
 export function fmtTime(s){s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');return h?`${h}:${p(m)}:${p(x)}`:`${m}:${p(x)}`}
 const short=s=>s>=3600?`${+(s/3600).toFixed(2)} hr`:s>=60?`${+(s/60).toFixed(1).replace(/\.0$/,'')} min`:`${s} sec`;

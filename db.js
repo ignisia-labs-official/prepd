@@ -109,6 +109,7 @@ function cleanTableRow(t,v,id,maxBytes=MAX_BYTES){
   return r;
 }
 function cleanSettingValue(v,key,maxBytes=MAX_BYTES){
+  if(typeof key!=='string'||!key||key.length>60||badKey(key)||RESERVED_SETTING.test(key))return null;
   if(typeof v==='string'){if(v.length>maxBytes*2)return null;try{v=JSON.parse(v)}catch{return null}}
   const safe=safeVal(v,maxBytes);if(!isObj(safe))return null;
   if(safe.key!==undefined&&safe.key!==key)return null;
@@ -129,7 +130,7 @@ function cleanTombstones(t){
       if(!Number.isFinite(n)||n<=0||n>lim)continue;
       const v=n;
       if(tbl==='settings'){
-        if(typeof k!=='string'||!k||k.length>60||RESERVED_SETTING.test(k))continue;
+        if(typeof k!=='string'||!k||k.length>60||badKey(k)||RESERVED_SETTING.test(k))continue;
         o[k]=v;count++;
       }else{
         const id=intId(k);if(id===null)continue;
@@ -149,7 +150,7 @@ function cleanRow(r){
   const d=r.d?1:0;
   if(t==='settings'){
     const key=typeof r.id==='string'?r.id:'';
-    if(!key||key.length>60||RESERVED_SETTING.test(key))return null;
+    if(!key||key.length>60||badKey(key)||RESERVED_SETTING.test(key))return null;
     if(d)return {t,id:key,u,d};
     const v=cleanSettingValue(r.v,key);if(!v)return null;
     return {t,id:key,u,d,v};
@@ -263,7 +264,7 @@ export const importUserData=json=>quietly(async()=>{
   const settings=[];
   if(Array.isArray(d.settings))for(const raw of d.settings.slice(0,MAX_SETTINGS)){
     if(!isObj(raw))continue;
-    const key=typeof raw.key==='string'?raw.key:'';if(!key||key.length>60||RESERVED_SETTING.test(key))continue;
+    const key=typeof raw.key==='string'?raw.key:'';if(!key||key.length>60||badKey(key)||RESERVED_SETTING.test(key))continue;
     const v=cleanSettingValue(raw,key);if(v)settings.push(v);
   }
   const tb=cleanTombstones(d.tombstones);

@@ -1,6 +1,8 @@
 // boot.js – shell bootstrap: analytics stub, viewport helpers and the load-failure overlay.
 // Kept as an external script so the page can use a CSP without inline scripts.
 window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
+// Called by app.js once the app shell is running (before onboarding). Stops the boot overlay from appearing.
+window.__bootReady=()=>{window.__appBooted=1;const e=document.getElementById('boot');if(e)e.style.display='none'};
 
 addEventListener('contextmenu',e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()});
 addEventListener('keydown',e=>{const c=e.ctrlKey||e.metaKey;if(e.key==='F12'||(c&&(e.shiftKey||e.altKey)&&['KeyI','KeyJ','KeyC'].includes(e.code))||(c&&e.code==='KeyU')){e.preventDefault();e.stopPropagation()}},true);
@@ -9,7 +11,7 @@ const f=()=>{const k=Math.max(0,innerHeight-v.height-v.offsetTop);if(k>80){r.set
 v.addEventListener('resize',f);v.addEventListener('scroll',f);
 addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('input,textarea'))setTimeout(()=>{try{t.scrollIntoView({block:'center'})}catch{}},300)})})();
 (()=>{
-const show=()=>{if(window.__ok)return;const e=document.getElementById('boot');if(e)e.style.display='flex'};
+const show=()=>{if(window.__ok||window.__appBooted)return;const e=document.getElementById('boot');if(e)e.style.display='flex'};
 addEventListener('error',e=>{if(window.__ok)return;if(e.target===window||(e.target&&e.target.tagName==='SCRIPT'))show()},true);
 setTimeout(show,12000);
 window.__bootClear=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch{}location.reload()};

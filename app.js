@@ -288,7 +288,8 @@ function firstUse(key, delay = 650, tabLevel = false) {
   setTimeout(() => tipSheet(key), delay);
 }
 async function legalSheet(k) {
-  const { LEGAL } = await legal(), l = LEGAL[k]; if (!l) return;
+  let x; try { x = await legal() } catch { toast('Couldn’t load the legal text. Check your connection and try again.'); return }
+  const { LEGAL } = x, l = LEGAL[k]; if (!l) return;
   const sh = sheet(`<h3>${l.t}</h3><div class="note">Updated ${LEGAL.date}</div><div class="lg">${l.h}</div><button class="g" id="ok" style="width:100%;margin-top:.6rem">Close</button>`);
   sh.el.onclick = e => {
     if (e.target.id === 'ok') return sh.close();
@@ -1107,7 +1108,7 @@ function resetSheet() {
 }
 function authSheet(mode = 'signup', opts = {}) {
   let md = mode, pending = null, restored = false, LD = '';
-  legal().then(x => { LD = x.LEGAL.date });
+  legal().then(x => { LD = x.LEGAL.date }).catch(() => { });
   const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
   const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
   const sh = sheet(html(), () => { const f = pending; pending = null; f && f() }); let t;
@@ -1157,7 +1158,10 @@ function authSheet(mode = 'signup', opts = {}) {
     }
     busy(b, 1, md === 'signup' ? 'Creating…' : 'Signing in…');
     try {
-      if (md === 'signup') { if (!LD) LD = (await legal()).LEGAL.date; await cloud.signUp(u, p, { age13: true, agree: true, v: LD }) } else await cloud.signIn(u, p);
+      if (md === 'signup') {
+        if (!LD) { try { LD = (await legal()).LEGAL.date } catch { throw new Error('Couldn’t load the Terms. Check your connection and try again.') } }
+        await cloud.signUp(u, p, { age13: true, agree: true, v: LD });
+      } else await cloud.signIn(u, p);
       await complete();
     } catch (x) { er.textContent = x.message; busy(b, 0, md === 'signup' ? 'Create account' : 'Sign in') }
   };
@@ -1411,6 +1415,8 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     if (await autoRestore()) cloud.resetSync();
     await loadPrefs();
     await initLang();
+    // The app shell is running: the boot overlay must not appear while the user is onboarding or using the app.
+    window.__bootReady?.();
     const fresh = await maybeWelcome();
     if (fresh) markNotice();
     m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600);

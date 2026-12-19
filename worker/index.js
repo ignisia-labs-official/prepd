@@ -2,6 +2,7 @@ import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthentic
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
+const BADKEY=new Set(['__proto__','constructor','prototype']);
 const PW_ITER=600000,PW_LEGACY=100000;
 const COOKIE='prepd_sess',COOKIE_ATTR='Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(SESS/1000),COOKIE_CLEAR=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const PUSH_HOST=/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)$/i,PUSH_SUB=/(^|\.)(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/i;
@@ -205,6 +206,7 @@ H['/sync']=async c=>{
   const uniq=new Map();
   for(const r of Array.isArray(b.rows)?b.rows.slice(0,500):[]){
     if(!r||!TBL.has(r.t)||r.id==null||String(r.id).length>60)continue;
+    if(r.t==='settings'&&BADKEY.has(String(r.id)))continue;
     const d=r.d?1:0;
     if(!d&&(!r.v||typeof r.v!=='object'||JSON.stringify(r.v).length>ROW))continue;
     const row={t:r.t,id:String(r.id),u:Math.min(cap,Math.max(0,Math.floor(+r.u)||0)),d,v:d?null:r.v};
