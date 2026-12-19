@@ -3,7 +3,8 @@ const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TB
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
 const BADKEY=new Set(['__proto__','constructor','prototype']);
-const PW_ITER=600000,PW_LEGACY=100000;
+// Workers rejects PBKDF2 iteration counts above 100000 at derive time; 100000 is the platform maximum and matches legacy hashes.
+const PW_ITER=100000,PW_LEGACY=100000;
 const COOKIE='prepd_sess',COOKIE_ATTR='Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(SESS/1000),COOKIE_CLEAR=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const PUSH_HOST=/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)$/i,PUSH_SUB=/(^|\.)(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/i;
 const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map(),SC=new Map();
@@ -82,7 +83,8 @@ async function checkPw(p,s){
   let salt,h;try{salt=unb(sb);h=b64(unb(hb))}catch{return {ok:false,needUpgrade:false}}
   const x=b64(await derivePw(p,salt,iters));
   let d=x.length^h.length;for(let i=0;i<x.length&&i<h.length;i++)d|=x.charCodeAt(i)^h.charCodeAt(i);
-  return {ok:d===0,needUpgrade:iters<PW_ITER||legacy};
+  // Upgrade only when the current cost is higher than the stored one; re-hashing at the same cost doubles CPU for no gain.
+  return {ok:d===0,needUpgrade:iters<PW_ITER};
 }
 const pwBad=(p,u)=>p.length<8||p.length>128||WEAK.has(p.toLowerCase())||p.toLowerCase()===String(u).toLowerCase();
 const PWMSG='Choose a stronger password: at least 8 characters and not a common one.';
@@ -474,7 +476,7 @@ export default{
     const cors=listed?{'Access-Control-Allow-Origin':o,'Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400',Vary:'Origin'}:{};
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...SEC,...cors}});
     if(req.method!=='POST')return J({error:'POST only'},405,cors);
-    const h=H[new URL(req.url).pathname];
+    const path=new URL(req.url).pathname,h=Object.prototype.hasOwnProperty.call(H,path)?H[path]:null;
     if(!h)return J({error:'Not found'},404,cors);
     if(!ok)return J({error:'Origin not allowed'},403,cors);
     if(!/^application\/json/i.test(req.headers.get('Content-Type')||''))return J({error:'Bad request'},415,cors);

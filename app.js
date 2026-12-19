@@ -1107,23 +1107,24 @@ function resetSheet() {
   };
 }
 function authSheet(mode = 'signup', opts = {}) {
-  let md = mode, pending = null, restored = false, LD = '';
+  let md = mode, pending = null, restored = false, LD = '', gone = false, working = false;
   legal().then(x => { LD = x.LEGAL.date }).catch(() => { });
   const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
   const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
-  const sh = sheet(html(), () => { const f = pending; pending = null; f && f() }); let t;
+  const sh = sheet(html(), () => { gone = true; const f = pending; pending = null; f && f() }); let t;
   const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
-  const complete = async () => {
-    if (md === 'signup') { await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
+  const complete = async (as = md) => {
+    if (as === 'signup') { await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
     else {
       restored = (await cloud.sync()) === 'pulled';
       if (restored) await loadPrefs();
       toast(restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
     await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
-    const fin = () => { if (opts.done) opts.done(md, restored); else if (restored) setTimeout(() => location.reload(), 500); else render() };
-    if (md === 'signup' && pk.supported()) { pending = fin; offer() } else { sh.close(); fin() }
+    const fin = () => { if (opts.done) opts.done(as, restored); else if (restored) setTimeout(() => location.reload(), 500); else render() };
+    working = false;
+    if (!gone && as === 'signup' && pk.supported()) { pending = fin; offer() } else { sh.close(); fin() }
   };
   sh.el.oninput = e => {
     if (e.target.id !== 'un' || md !== 'signup') return;
@@ -1138,15 +1139,15 @@ function authSheet(mode = 'signup', opts = {}) {
   };
   sh.el.onclick = async e => {
     const lg = e.target.closest('[data-lg]'); if (lg) { e.preventDefault(); legalSheet(lg.dataset.lg); return }
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b || working) return;
     if (b.id === 'pkn') return after();
     if (b.id === 'pks') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey set up') } catch (x) { toast(x.message) } return after() }
     if (b.id === 'fg') { sh.close(); setTimeout(resetSheet, 380); return }
     if (b.id === 'sw') { md = md === 'signup' ? 'signin' : 'signup'; sh.q('.sb').innerHTML = html(); return }
     if (b.id === 'pkl') {
-      const u = sh.q('#un').value.trim(), er = sh.q('#er'); er.textContent = ''; busy(b, 1, 'Waiting for passkey…');
+      const u = sh.q('#un').value.trim(), er = sh.q('#er'); er.textContent = ''; working = true; busy(b, 1, 'Waiting for passkey…');
       try { await cloud.signInWithToken(await pk.login(u)); await complete() }
-      catch (x) { er.textContent = x.message; busy(b, 0, PKL) }
+      catch (x) { working = false; er.textContent = x.message; busy(b, 0, PKL) }
       return
     }
     if (b.id !== 'go') return;
@@ -1156,14 +1157,15 @@ function authSheet(mode = 'signup', opts = {}) {
       if (!sh.q('#a13')?.checked) return er.textContent = 'You must be 13 or older to create an account.';
       if (!sh.q('#ag')?.checked) return er.textContent = 'Agree to the Terms, Privacy Policy and Cookie Policy to create an account.';
     }
-    busy(b, 1, md === 'signup' ? 'Creating…' : 'Signing in…');
+    const as = md;
+    working = true; busy(b, 1, as === 'signup' ? 'Creating…' : 'Signing in…');
     try {
-      if (md === 'signup') {
+      if (as === 'signup') {
         if (!LD) { try { LD = (await legal()).LEGAL.date } catch { throw new Error('Couldn’t load the Terms. Check your connection and try again.') } }
         await cloud.signUp(u, p, { age13: true, agree: true, v: LD });
       } else await cloud.signIn(u, p);
-      await complete();
-    } catch (x) { er.textContent = x.message; busy(b, 0, md === 'signup' ? 'Create account' : 'Sign in') }
+      await complete(as);
+    } catch (x) { working = false; er.textContent = x.message; busy(b, 0, as === 'signup' ? 'Create account' : 'Sign in') }
   };
 }
 async function deleteFlow() {
