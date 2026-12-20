@@ -83,7 +83,7 @@ export async function signUp(name,password,c){
   if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
   if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
-  return adopt(await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||''}));
+  return adopt(await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||'',invite:c?.invite||null,device:c?.device||null}));
 }
 export async function signIn(name,password){
   if(!enabled)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
@@ -226,3 +226,44 @@ export const createFamily=name=>api('/family/create',{name});
 export const inviteToFamily=to=>api('/family/invite',{to});
 export const respondFamilyInvite=(id,accept)=>api('/family/respond',{id,accept:!!accept});
 export const leaveFamily=()=>api('/family/leave');
+export async function referralFlag(){
+  try{return (await api('/referral/flag',{})).on===true}catch{return false}
+}
+const refStatus=r=>({code:txt(r?.code,16),shareId:idOf(r?.shareId),pending:Math.max(0,Math.floor(numOf(r?.pending,0,1e9,0))),confirmed:Math.max(0,Math.floor(numOf(r?.confirmed,0,1e9,0)))});
+export async function referralStatus(){
+  return refStatus(await api('/referral/status'));
+}
+export async function rotateReferral(){
+  return refStatus(await api('/referral/rotate'));
+}
+export async function lookupInvite(code,device){
+  try{
+    const r=await api('/referral/code',{code:String(code||''),device:device||''});
+    const id=String(r?.shareId||'');
+    return /^[A-Za-z0-9_-]{20,64}$/.test(id)?id:null;
+  }catch{return null}
+}
+export async function getSharedPlan(id){
+  if(!/^[A-Za-z0-9_-]{20,64}$/.test(String(id||'')))return null;
+  try{
+    const r=await api('/referral/share',{id});
+    if(!r||typeof r!=='object'||Array.isArray(r))return null;
+    const weekStart=/^\d{4}-\d{2}-\d{2}$/.test(String(r.weekStart||''))?String(r.weekStart):'';
+    if(!weekStart||!Array.isArray(r.days)||!r.days.length)return null;
+    const SLOT=new Set(['breakfast','lunch','dinner']),days=[];
+    for(const d of r.days.slice(0,7)){
+      if(!d||typeof d!=='object'||Array.isArray(d))continue;
+      const date=/^\d{4}-\d{2}-\d{2}$/.test(String(d.date||''))?String(d.date):'';
+      if(!date)continue;
+      const meals=[];
+      for(const m of (Array.isArray(d.meals)?d.meals:[]).slice(0,12)){
+        if(!m||typeof m!=='object'||Array.isArray(m))continue;
+        const slot=String(m.slot||''),name=nameOf(m.name,80);
+        if(SLOT.has(slot)&&name)meals.push({slot,name});
+      }
+      days.push({date,meals});
+    }
+    if(!days.length)return null;
+    return {weekStart,days,style:r.style==='menu'?'menu':'classic'};
+  }catch{return null}
+}

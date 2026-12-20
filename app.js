@@ -5,6 +5,7 @@ import { db, today, requestPersistence, autoRestore, setOnChange, scheduleAutoBa
 import { parseIngredients, reprice, setDetail, getDetail } from './ingredientParser.js';
 import { findRecipe, mealById, randomMeal } from './recipeFinder.js';
 import * as cloud from './cloud.js';
+import * as referral from './referral.js';
 import { resolveUnits, learn, loadProfiles } from './units.js';
 import { loadEngine, engine } from './engine.js';
 import * as habits from './habits.js';
@@ -91,7 +92,7 @@ const fmt = (s, o) => new Date(s + 'T12:00').toLocaleDateString(curLang(), o);
 const kcal = (r, sc = 1) => Math.round((r.ingredients || []).reduce((a, i) => a + (+(i.macros && i.macros.calories) || 0), 0) * sc);
 const recMap = async ids => { const u = [...new Set(ids)].filter(x => x != null); return u.length ? new Map((await db.recipes.bulkGet(u)).filter(Boolean).map(r => [r.id, r])) : new Map() };
 const ICON = { plan: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>', pantry: '<path d="M8 3h8v3H8zM6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12"/>', settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', grocery: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' };
-let tab = 'plan', sel = today();
+let tab = 'plan', sel = today(), SHARED = false;
 let VIEW = (() => { try { return localStorage.getItem('prepd_view') === 'week' ? 'week' : 'day' } catch { return 'day' } })();
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PERF = /[?&]perf\b/.test(location.search);
@@ -1004,7 +1005,59 @@ const pkRow = l => `<div class="acct"><div class="av">${ic('key', 22)}</div><div
 const pkRefresh = async () => { const el = $('#pkrow'); if (el) el.innerHTML = pkRow(await pk.status()) };
 const DTL = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 const LGT = { privacy: 'Privacy Policy', terms: 'Terms', cookies: 'Cookie Policy' };
+const leafBadge = (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`;
+function inviteSheet() {
+  if (!referral.isOn()) return;
+  if (!cloud.signedIn()) {
+    const sh = sheet(`<h3>Invite friends</h3><div class="note">Sign in or create an account to get your invite link and see your rewards.</div><button id="invsu" style="width:100%">Create account</button><button class="g" id="invsi" style="width:100%;margin-top:.5rem">Sign in</button>`);
+    sh.el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'invsu') { sh.close(); setTimeout(() => authSheet('signup', { done: () => render() }), 380) } else if (b.id === 'invsi') { sh.close(); setTimeout(() => authSheet('signin'), 380) } };
+    return;
+  }
+  const sh = sheet(`<h3>Invite friends</h3><div class="note">Loading…</div>`);
+  let s = null;
+  const THEME_COL = { peach: '#ff9f43', cream: '#fff3f0', ember: '#d6336c' };
+  const copy = async text => {
+    try { await navigator.clipboard.writeText(text); toast('Link copied'); return true } catch { }
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) toast('Link copied'); return ok } catch { return false }
+  };
+  const draw = () => {
+    if (!document.body.contains(sh.el) || !s) return;
+    const code = s.code || '', curTheme = referral.currentTheme() || '', themes = referral.hasThemes(), card = referral.hasCardStyle();
+    const swatches = referral.THEMES.map(t => `<button class="cp${curTheme === t.id ? ' on' : ''}" data-invtheme="${esc(t.id)}"${themes ? '' : ' disabled'} style="opacity:${themes ? 1 : .5};display:inline-flex;align-items:center;gap:.35rem"><i style="width:.8rem;height:.8rem;border-radius:50%;background:${THEME_COL[t.id] || 'var(--acc)'};border:1px solid var(--line);display:inline-block"></i>${esc(t.name)}</button>`).join('');
+    const rewards = [[1, referral.hasLeaf(), 'leaf badge on your profile'], [3, themes, 'three extra colour themes in Settings'], [5, card, 'an extra share card style']].map(([n, ok, text]) => `<div class="row" style="padding:.65rem .85rem;margin-bottom:.4rem"><div class="t"><b>${n} confirmed friend${n === 1 ? '' : 's'}</b><div class="s">${text}</div></div><span style="color:${ok ? 'var(--acc)' : 'var(--mute)'};font-weight:700">${ok ? 'Unlocked' : 'Locked'}</span></div>`).join('');
+    const classicCard = `<div style="border:2px solid var(--line);border-radius:1rem;padding:.6rem .75rem;background:var(--accT)"><b style="font-size:.95rem;letter-spacing:-.02em;color:var(--acc)">your week on Prepd</b><div style="margin-top:.35rem;font-size:.8rem;color:var(--mute)">A shared week plan, ready to add.</div></div>`;
+    const menuCard = `<div style="border:2px solid var(--line);border-radius:1rem;padding:.6rem .75rem;background:#fff"><div style="font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em">Week plan</div><b style="font-size:.95rem;letter-spacing:-.02em">your week</b><div style="margin-top:.35rem;border-top:1px dashed var(--line);padding-top:.35rem;font-size:.8rem;color:var(--mute)">Mon · Breakfast · Lunch · Dinner</div></div>`;
+    const previews = `${themes ? '' : '<div class="s" style="color:var(--mute);font-size:.84rem;margin:.1rem 0 .35rem">Reach 3 confirmed friends to unlock the extra colour themes.</div>'}<div class="chips" style="margin-bottom:.8rem">${swatches}</div><h4>Share card style</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin:.2rem 0 .5rem"><div><div class="s" style="color:var(--mute);font-size:.78rem;margin-bottom:.25rem">Classic</div>${classicCard}</div><div style="opacity:${card ? 1 : .5}"><div class="s" style="color:var(--mute);font-size:.78rem;margin-bottom:.25rem">Menu ${card ? '' : '· 5 confirmed friends'}</div>${menuCard}</div></div>${card ? '<div class="s" style="color:var(--mute);font-size:.84rem;margin-bottom:.6rem">Your shared week plan uses the Menu card style.</div>' : ''}`;
+    sh.q('.sb').innerHTML = `<h3>Invite friends</h3><div class="note">Share your link. A friend opens your week plan and can make an account to keep it.</div><div class="acct" style="display:block;text-align:center"><div class="code">${esc(code)}</div><div style="color:var(--mute);font-size:.86rem;margin:.1rem 0 .7rem">go-prepd.vercel.app/?invite=${esc(code)}</div><button id="invshare" style="width:100%">Share</button><div style="color:var(--mute);font-size:.8rem;line-height:1.4;margin:.5rem .2rem .8rem">we count an invite when a friend joins and plans a few meals. we store your invite code, the code attached to a new account, a device id for limits, and your count. nothing else.</div><div class="f"><button class="g" id="invcopy">Copy link</button><button class="g" id="invrot">New code</button></div></div><div style="margin:.8rem 0 .4rem"><span class="chip">${s.pending} pending check${s.pending === 1 ? '' : 's'}</span> <span class="chip">${s.confirmed} confirmed</span></div><div class="s" style="color:var(--mute);font-size:.86rem;margin-bottom:.9rem">A reward counts when a friend joins and plans 3 meals on 2 different days. We check new accounts for 48 hours, then confirm.</div><h4>Rewards</h4>${rewards}<div class="s" style="color:var(--mute);font-size:.84rem;margin:.2rem 0 .6rem">Rewards update from your confirmed count. The top reward is at 5.</div>${previews}`;
+  };
+  const load = async () => {
+    try { s = await referral.refreshStatus(); } catch { s = null; }
+    if (!document.body.contains(sh.el)) return;
+    if (!s) { sh.q('.sb').innerHTML = `<h3>Invite friends</h3><div class="err">Couldn’t load your invite details.</div><button id="invretry" style="width:100%">Try again</button>`; return; }
+    draw();
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'invretry') return load();
+    if (b.id === 'invshare') {
+      const url = referral.inviteLink(s.code);
+      if (navigator.share) { try { await navigator.share({ title: 'Prepd', text: 'Plan your week with me on Prepd.', url }); return } catch (x) { if (x && x.name === 'AbortError') return } }
+      return copy(url);
+    }
+    if (b.id === 'invcopy') return copy(referral.inviteLink(s.code));
+    if (b.id === 'invrot') {
+      if (!await confirmDel(b)) return;
+      busy(b, 1, 'Making a new code…');
+      try { s = await referral.rotateCode(); draw(); toast('New code ready. The old link no longer works.') }
+      catch (x) { toast(x.message || 'Couldn’t change the code.'); busy(b, 0, 'New code') }
+      return;
+    }
+    if (b.dataset.invtheme) { if (!referral.hasThemes()) return; referral.setTheme(b.dataset.invtheme); draw() }
+  };
+  load();
+}
 async function renderSettings() {
+  if (referral.isOn() && cloud.signedIn()) { try { await referral.refreshStatus(); } catch { } }
   head('Settings', KITCHEN ? 'Account, pack sizes and staples' : 'Account and reminders');
   const [rs, pi, gl, sv2, sh0, cu] = await Promise.all([db.recipes.toArray(), db.pantryItems.toArray(), db.groceryList.toArray(), db.appSettings.get('staples'), shareOn(), cuisines()]);
   const staples = sv2?.value || [], seen = new Map();
@@ -1013,7 +1066,7 @@ async function renderSettings() {
   const pst = await push.status(), dd = habits.daysSinceCheckin();
   const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
   const acct = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
-    : cloud.signedIn() ? `<div class="acct"><div class="av">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span></b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
+    : cloud.signedIn() ? `<div class="acct"><div class="av">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="Leaf badge" aria-label="Leaf badge" style="display:inline-flex;vertical-align:-.15em;color:#2f8f6b">${leafBadge(17)}</span>` : ''}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>`
       : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
   const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
   const rcpRow = `<button class="row" id="rcps"><span class="em sm">${ic('list', 22)}</span><div class="t"><b>Recipes</b><div class="s">Open, share or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
@@ -1022,7 +1075,9 @@ async function renderSettings() {
   const dxChips = () => { const d = diet.get(); return diet.PRESETS.filter(([k]) => d.p.includes(k)).map(([k, l]) => `<span class="chip">${l}<button data-dpx="${k}" aria-label="Remove ${l}">✕</button></span>`).join('') + d.c.map((x, i) => `<span class="chip">${esc(x.w)}${x.a ? ` → ${esc(x.a)}` : ''}<button data-dx="${i}" aria-label="Remove ${esc(x.w)}">✕</button></span>`).join('') };
   const dietHtml = `<h4>Dietary preferences</h4>${note('Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.')}<div id="dxl" style="margin-bottom:.4rem">${dxChips()}</div><div id="dxc"></div><label class="tog"><div><b>Strict mode</b><div class="s">On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.</div></div><input type="checkbox" class="sw" id="dxs" ${diet.get().s ? 'checked' : ''}></label>`;
   const langHtml = `<h4>Language</h4>${note('The app uses this language. It starts as your device language.')}<div class="acct"><div class="av">${ic('globe', 22)}</div><div class="t"><b data-nt>${esc(langName(curLang()))}</b><div class="s">${isAuto() ? 'Device language' : 'Chosen by you'}</div></div>${isAuto() ? '' : '<button class="g" id="lgauto">Use device</button>'}</div><div id="lgc"></div>`;
-  const pbHtml = `<h4>Family &amp; sharing</h4><div class="f" style="margin-bottom:.6rem"><button class="g" id="inboxbtn">Recipe inbox</button><button class="g" id="fambtn">Prepd Family</button></div><h4>Custom recipe sources</h4>${note('Domains you add here are searched first when looking up recipes. One per line or comma-separated (e.g. seriouseats.com).')}<div class="f" style="margin:.4rem 0 1rem"><input id="csrc" aria-label="Add recipe source" placeholder="e.g. seriouseats.com" maxlength="120" style="margin:0"><button id="addsrc" style="flex:none">Add</button></div><div id="csrcl" style="margin-bottom:1rem"></div>`; m.innerHTML = featCard + rcpRow + instRow + `<div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k, l]) => `<button data-dt="${k}"${k === getDetail() ? ' class="on"' : ''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen ? 'open' : ''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length === 1 ? '' : 's'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}` +
+  const inviteRow = referral.isOn() ? `<button class="row" id="invitebtn"><span class="em sm">${ic('mail', 22)}</span><div class="t"><b>Invite friends</b><div class="s">Share your week plan and see your rewards</div></div><span style="color:var(--mute)">›</span></button>` : '';
+  const themeHtml = referral.isOn() && referral.hasThemes() ? `<h4>Colour theme</h4>${note('Extra themes from confirmed invites. Your choice stays on this device.')}<div class="chips" style="margin-bottom:1rem">${[{ id: '', name: 'Default' }, ...referral.THEMES].map(t => `<button class="cp${(referral.currentTheme() || '') === t.id ? ' on' : ''}" data-th="${esc(t.id)}">${esc(t.name)}</button>`).join('')}</div>` : '';
+  const pbHtml = `${inviteRow}<h4>Family &amp; sharing</h4><div class="f" style="margin-bottom:.6rem"><button class="g" id="inboxbtn">Recipe inbox</button><button class="g" id="fambtn">Prepd Family</button></div><h4>Custom recipe sources</h4>${note('Domains you add here are searched first when looking up recipes. One per line or comma-separated (e.g. seriouseats.com).')}<div class="f" style="margin:.4rem 0 1rem"><input id="csrc" aria-label="Add recipe source" placeholder="e.g. seriouseats.com" maxlength="120" style="margin:0"><button id="addsrc" style="flex:none">Add</button></div><div id="csrcl" style="margin-bottom:1rem"></div>`; m.innerHTML = featCard + rcpRow + instRow + `<div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><h4>Ingredient detail</h4>${note('How many ingredients Prepd lists when it reads a recipe. Low keeps the main items. High keeps everything. Applies to meals you add from now on.')}<div class="seg w" id="dtl" style="margin-bottom:1rem">${DTL.map(([k, l]) => `<button data-dt="${k}"${k === getDetail() ? ' class="on"' : ''}>${l}</button>`).join('')}</div><details class="fold" id="pk" ${packsOpen ? 'open' : ''}><summary>Pack sizes <span class="s" style="font-weight:500">${names.length} item${names.length === 1 ? '' : 's'}</span></summary>${note('Grocery lists round up to whole packs. Tap an item to set the size you buy.')}` +
     (names.length ? names.map(n => {
       const p = pkgFor({ name: n, unit: seen.get(n) });
       return `<button class="row" data-p="${esc(n)}"><div class="t"><b>${esc(n)}</b><div class="s">${p ? `1 ${esc(p.n)} = ${sizeText(p.size, p.unit)}${p.custom ? ' · yours' : ''}` : 'Bought by count · tap to set a pack'}</div></div><span style="color:var(--mute)">›</span></button>`
@@ -1030,7 +1085,7 @@ async function renderSettings() {
       : empty('basket', 'No ingredients yet', 'Add a meal and its ingredients show up here.')) +
     `<button class="g" data-p="" style="width:100%;margin:.2rem 0 .8rem">+ Other item</button></details><h4>Always-available staples</h4>${note('Never added to Grocery or taken from the pantry. Separate several with commas.')}<div><span class="chip">water</span><span class="chip">ice</span>${staples.map(x => `<span class="chip">${esc(x)}<button data-rs="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div><div class="f" style="margin:.4rem 0 1rem"><input id="st" aria-label="Add staples" placeholder="e.g. salt, cooking oil" maxlength="200" style="margin:0"><button id="addst" style="flex:none">Add</button></div></div></div>
    <h4>Surprise me cuisines</h4>${note('Surprise me picks from these. None selected means any cuisine.')}<div class="chips" style="margin-bottom:1rem">${CUIS.map(([k, l]) => `<button class="cp${cu.includes(k) ? ' on' : ''}" data-cu="${k}">${l}</button>`).join('')}</div>
-  ${langHtml}${dietHtml}${pbHtml}
+  ${langHtml}${themeHtml}${dietHtml}${pbHtml}
    <h4>Reminders</h4>${remHtml}
    <h4>Account</h4>${acct}
    <label class="tog"><div><b>Share recipes without your name</b><div class="s">Other users get better ingredient matches. Your name and pantry stay private.</div></div><input type="checkbox" class="sw" id="shr" ${sh0 ? 'checked' : ''}></label>
@@ -1057,6 +1112,7 @@ async function renderSettings() {
   };
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (b.id === 'invitebtn') return inviteSheet();
     if (b.id === 'inboxbtn') return inboxSheet();
     if (b.id === 'fambtn') return familySheet();
     if (b.id === 'addsrc') {
@@ -1072,6 +1128,7 @@ async function renderSettings() {
     if (b.id === 'rcps') return recipesSheet();
     if (d.lg) return legalSheet(d.lg);
     if (d.dt) { await saveSet('detail', d.dt); setDetail(d.dt); document.querySelectorAll('#dtl button').forEach(x => x.classList.toggle('on', x === b)); toast(`Detail: ${d.dt}`); return }
+    if (d.th !== undefined) { referral.setTheme(d.th || ''); document.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x.dataset.th === (d.th || ''))); return }
     if (d.cu) { const cur = await cuisines(), n = cur.includes(d.cu) ? cur.filter(x => x !== d.cu) : [...cur, d.cu]; await saveSet('cuisines', n); b.classList.toggle('on'); return }
     if (d.dpx) { const cur = diet.get(); diet.setDiet({ ...cur, p: cur.p.filter(x => x !== d.dpx) }); await saveSet('diet', diet.get()); drawDx(); return }
     if (b.id === 'lgauto') { clearLang(); location.reload(); return }
@@ -1083,7 +1140,7 @@ async function renderSettings() {
     if (b.id === 'retry') { busy(b, 1, 'Connecting…'); await cloud.init(); render() }
     if (b.id === 'su') authSheet('signup', { done: () => render() });
     if (b.id === 'si') authSheet('signin');
-    if (b.id === 'so') { const ok = await cloud.signOut(); toast(ok ? 'Signed out. Local data was removed from this device.' : 'Signed out on this device and local data was removed. The server could not be reached, so the old session was not revoked and will end on its own.'); render() }
+    if (b.id === 'so') { const ok = await cloud.signOut(); referral.reset(); toast(ok ? 'Signed out. Local data was removed from this device.' : 'Signed out on this device and local data was removed. The server could not be reached, so the old session was not revoked and will end on its own.'); render() }
     if (b.id === 'da') deleteFlow();
     if (d.rs) { await saveSet('staples', staples.filter(x => x !== d.rs)); await loadPrefs(); render(); syncSoon() }
     if (b.id === 'addst') {
@@ -1115,10 +1172,11 @@ function authSheet(mode = 'signup', opts = {}) {
   const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
   const complete = async (as = md) => {
-    if (as === 'signup') { await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); toast(`Welcome, ${cloud.username()}`) }
+    if (as === 'signup') { await saveSet('consent', { v: LD, at: Date.now(), age13: true }); await cloud.sync(); if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } toast(`Welcome, ${cloud.username()}`) }
     else {
       restored = (await cloud.sync()) === 'pulled';
       if (restored) await loadPrefs();
+      if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       toast(restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
     await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
@@ -1162,7 +1220,7 @@ function authSheet(mode = 'signup', opts = {}) {
     try {
       if (as === 'signup') {
         if (!LD) { try { LD = (await legal()).LEGAL.date } catch { throw new Error('Couldn’t load the Terms. Check your connection and try again.') } }
-        await cloud.signUp(u, p, { age13: true, agree: true, v: LD });
+        await cloud.signUp(u, p, { age13: true, agree: true, v: LD, invite: referral.isOn() ? referral.firstInviteCode() : '', device: referral.isOn() ? referral.deviceId() : '' });
       } else await cloud.signIn(u, p);
       await complete(as);
     } catch (x) { working = false; er.textContent = x.message; busy(b, 0, as === 'signup' ? 'Create account' : 'Sign in') }
@@ -1186,7 +1244,7 @@ async function deleteFlow() {
         if (x.id !== 'd2') return;
         if (s2.q('#cf').value.trim() !== 'DELETE') return s2.q('#er').textContent = 'Type DELETE to confirm.';
         busy(x, 1, 'Deleting…');
-        try { await cloud.deleteAccount(pw, flag); s2.close(); toast('Account deleted'); render() }
+        try { await cloud.deleteAccount(pw, flag); referral.reset(); s2.close(); toast('Account deleted'); render() }
         catch (err) { s2.q('#er').textContent = err.message; busy(x, 0, 'Delete account for good') }
       };
     }, 420);
@@ -1383,6 +1441,8 @@ async function goHash(h) {
 }
 async function render() {
   const t0 = performance.now();
+  if (SHARED) { const nav = $('#n'); if (nav) nav.style.display = 'none'; return renderShared(); }
+  const nav = $('#n'); if (nav) nav.style.display = '';
   if (!KITCHEN && tab === 'pantry') tab = 'plan';
   drawNav();
   const [n] = await Promise.all([db.groceryList.where('checked').equals(0).count(), ({ plan: renderPlan, pantry: renderPantry, grocery: renderGrocery, settings: renderSettings }[tab])()]);
@@ -1395,6 +1455,53 @@ async function safeRender() {
   if (stuck) { try { db.close(); await db.open() } catch { } await render() }
 }
 $('#n').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t && t !== tab) { tab = t; scrollTo(0, 0); m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); render().then(() => pop(m)) } };
+function sharedPlanData() {
+  const p = referral.pendingPlan && referral.pendingPlan();
+  if (!p || !Array.isArray(p.days)) return { days: [], weekStart: '' };
+  const days = [];
+  for (const d of p.days.slice(0, 7)) {
+    if (!d || typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) continue;
+    const meals = [];
+    for (const m of (Array.isArray(d.meals) ? d.meals : []).slice(0, 12)) {
+      if (!m || typeof m.name !== 'string') continue;
+      const name = clean(m.name, 80); if (!name) continue;
+      meals.push({ name, slot: ['breakfast', 'lunch', 'dinner'].includes(m.slot) ? m.slot : 'dinner' });
+    }
+    days.push({ date: d.date, meals });
+  }
+  return { days, weekStart: typeof p.weekStart === 'string' ? p.weekStart : '', style: p.style === 'menu' ? 'menu' : 'classic' };
+}
+function renderShared() {
+  head('a week plan shared with you', 'Shared with you');
+  const p = sharedPlanData(), menu = p.style === 'menu';
+  const slotLabel = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
+  const keep = menu
+    ? `<div class="acct" style="display:block;background:#fff"><div style="font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em">Week plan</div><b style="font-size:1.05rem;letter-spacing:-.02em">make an account to keep this plan and plan your own week</b><div style="margin-top:.35rem;border-top:1px dashed var(--line);padding-top:.35rem;font-size:.84rem;color:var(--mute)">Use this week adds these meals to your planner.</div></div>`
+    : `<div class="acct" style="display:block;background:var(--accT)"><b style="font-size:1.05rem;letter-spacing:-.02em;color:var(--acc)">make an account to keep this plan and plan your own week</b><div class="s" style="margin-top:.25rem">Use this week adds these meals to your planner.</div></div>`;
+  m.innerHTML = `<div class="note">A week of meals from someone using Prepd. Add it to your planner, then change it to suit you.</div>` + keep +
+    `<div${menu ? ' style="margin-top:.9rem"' : ''}></div>` +
+    (p.days.length ? p.days.map(d => `<div class="wd"${menu ? ' style="border-left:4px solid var(--acc)"' : ''}><div class="wh"><b>${esc(fmt(d.date, { weekday: 'long' }))}</b><span>${esc(fmt(d.date, { day: 'numeric', month: 'short' }))}</span></div>${d.meals.length ? d.meals.map(x => `<div class="wm" style="--c:var(--acc)"><i></i>${menu ? `<span style="min-width:4.6rem;color:var(--mute);font-size:.76rem;font-weight:600">${slotLabel[x.slot] || 'Meal'}</span>` : ''}<span class="nm">${esc(x.name)}</span></div>`).join('') : '<div class="s" style="color:var(--mute);padding:0 .2rem .35rem">No meals planned</div>'}</div>`).join('') : empty('calendar', 'No meals in this plan', 'This shared week has no meals yet.')) +
+    `<div style="height:.9rem"></div><button id="useplan" style="width:100%">Use this week</button>${cloud.signedIn() ? '' : '<button class="g" id="shsignin" style="width:100%;margin-top:.5rem">I already have an account</button>'}`;
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'shsignin') { authSheet('signin', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } SHARED = false; tab = 'plan'; render() } }); return; }
+    if (b.id !== 'useplan') return;
+    busy(b, 1, 'Adding…');
+    try {
+      const data = sharedPlanData(), recs = await db.recipes.toArray(), byName = new Map(recs.map(r => [lk(r.name), r.id])), old = await db.mealPlans.toArray(), has = new Set(old.map(x => `${x.date}|${x.slot}|${x.recipeId}`));
+      let added = 0, first = '';
+      for (const d of data.days) for (const meal of d.meals) {
+        const key = lk(meal.name); let rid = byName.get(key);
+        if (!rid) { rid = await db.recipes.add({ name: meal.name, ingredients: [], servings: 1, basic: true, steps: [] }); byName.set(key, rid) }
+        const mk = `${d.date}|${meal.slot}|${rid}`; if (has.has(mk)) continue;
+        await db.mealPlans.add({ date: d.date, slot: meal.slot, recipeId: rid, portions: 1, logged: 0 }); has.add(mk); added++; if (!first || d.date < first) first = d.date;
+      }
+      SHARED = false; sel = first || today(); tab = 'plan'; $('#n').style.display = ''; m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); await render();
+      if (cloud.signedIn()) { await syncNow(); toast(added ? 'This week added to your plan' : 'Those meals are already in your plan'); }
+      else { toast('This week saved. Create an account to keep it.'); authSheet('signup', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } render() } }); }
+    } catch (err) { toast(err.message || 'Couldn’t add this week.'); busy(b, 0, 'Use this week'); }
+  };
+}
 const hb = document.createElement('div'); hb.id = 'hb';
 hb.innerHTML = `<button id="rf" aria-label="Refresh and sync">${ic('refresh-cw', 17)}</button><button id="hp" aria-label="Help">?</button>`;
 $('header').append(hb);
@@ -1419,7 +1526,10 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     await initLang();
     // The app shell is running: the boot overlay must not appear while the user is onboarding or using the app.
     window.__bootReady?.();
-    const fresh = await maybeWelcome();
+    await referral.init();
+    const sharedPlan = await referral.loadInvite();
+    if (sharedPlan) SHARED = true;
+    const fresh = sharedPlan ? false : await maybeWelcome();
     if (fresh) markNotice();
     m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600);
     setOnChange(async () => {
@@ -1439,9 +1549,10 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       if (!ok || !cloud.signedIn()) return; cloud.touchOpen();
       const r = await cloud.sync(); lastPull = Date.now();
       if (r === 'pulled') { await loadPrefs(); render() }
+      if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       if (tab === 'settings') render()
     }).catch(() => { });
-    if (!fresh) setTimeout(updateNotice, 900);
+    if (!fresh && !sharedPlan) setTimeout(updateNotice, 900);
     setInterval(autoSync, 30000);
     if ('serviceWorker' in navigator) {
       const hadController = !!navigator.serviceWorker.controller; let reloading = false;

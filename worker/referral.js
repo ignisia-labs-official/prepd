@@ -1,0 +1,273 @@
+// Referral feature (v3). All referral SQL lives in ../handoff/referral-schema.sql:
+// plain DDL at the top, runtime statements in /*@q name ... */ blocks.
+import SQL_TEXT from '../handoff/referral-schema.sql';
+import { E } from './errors.js';
+
+const Q = {};
+for (const m of SQL_TEXT.matchAll(/\/\*\s*@q\s+([a-z0-9_]+)\s*\n([\s\S]*?)\*\//g)) Q[m[1]] = m[2].trim();
+const REQUIRED = [
+  'code_by_user', 'code_insert', 'code_update', 'sender_by_code', 'sender_by_share', 'user_by_id', 'user_family',
+  'attachment_get', 'attachment_insert', 'attachment_mark_rewarded', 'attachment_sender_day', 'attachment_sender_week', 'attachment_24h',
+  'events_for_attachments_24h', 'event_exists', 'event_insert', 'event_confirm_due', 'event_counts',
+  'plans_by_user', 'recipes_by_user', 'delete_events', 'event_revoke', 'delete_attachments', 'delete_codes',
+  'limit_get', 'limit_upsert', 'limit_prune'
+];
+for (const n of REQUIRED) {
+  if (!Q[n]) throw new Error('Missing referral SQL block: ' + n);
+}
+
+const HOUR = 3600000, DAY = 86400000, WEEK = 7 * DAY, PENDING_MS = 48 * HOUR;
+const DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/, CODE_RE = /^[A-Z0-9]{8}$/, SHARE_RE = /^[A-Za-z0-9_-]{20,64}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, SLOTS = ['breakfast', 'lunch', 'dinner'];
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const enc = new TextEncoder();
+
+export const referralOn = env => String(env.REFERRAL_ON || '0') === '1';
+const sql = (env, name, ...p) => env.DB.prepare(Q[name]).bind(...p);
+const first = (env, name, ...p) => sql(env, name, ...p).first();
+const run = (env, name, ...p) => sql(env, name, ...p).run();
+const all = async (env, name, ...p) => (await sql(env, name, ...p).all()).results || [];
+
+function b64u(bytes) {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function shaHex(text) {
+  return b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)))).replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+}
+function newCode() {
+  const b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  let s = '';
+  for (const x of b) s += ALPHABET[x & 31];
+  if (!/[A-Z]/.test(s) || !/[0-9]/.test(s)) return newCode();
+  return s;
+}
+const newShareId = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
+const notFound = () => new E('Not found', 404);
+const normCode = v => String(v || '').trim().toUpperCase();
+const parseData = raw => {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw !== 'string') return null;
+  try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
+};
+const validDate = s => { if (typeof s !== 'string' || !DATE_RE.test(s)) return false; const d = new Date(s + 'T00:00:00Z'); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+const validPlan = p => p && validDate(p.date) && ((typeof p.recipeId === 'number' && Number.isFinite(p.recipeId)) || (typeof p.recipeId === 'string' && p.recipeId.trim().length > 0));
+const slotOf = s => SLOTS.includes(s) ? s : 'dinner';
+
+function mondayOf(date) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+const addDays = (date, n) => {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+// Saved plans and recipes live under the user id, and under the family id when the user belongs to a family.
+async function readRows(env, userId, name) {
+  const ids = [userId];
+  const fam = await first(env, 'user_family', userId);
+  if (fam && fam.family_id) ids.push(fam.family_id);
+  const byId = new Map();
+  let anon = 0;
+  for (const uid of ids) {
+    for (const raw of await all(env, name, uid)) {
+      const row = parseData(raw?.data);
+      if (!row) continue;
+      const key = row.id != null ? 'id:' + String(row.id) : 'row:' + (anon++);
+      if (!byId.has(key)) byId.set(key, row);
+    }
+  }
+  return [...byId.values()];
+}
+
+async function ensureCode(env, userId) {
+  let r = await first(env, 'code_by_user', userId);
+  if (r && r.code && r.share_id) return r;
+  for (let i = 0; i < 8; i++) {
+    try {
+      await run(env, 'code_insert', userId, newCode(), newShareId(), Date.now());
+    } catch { }
+    r = await first(env, 'code_by_user', userId);
+    if (r && r.code && r.share_id) return r;
+  }
+  throw new Error('Could not create an invite code.');
+}
+
+async function confirmDue(env, senderId, t = Date.now()) {
+  await run(env, 'event_confirm_due', t, senderId, t);
+}
+
+async function statusOf(env, userId) {
+  const t = Date.now();
+  await confirmDue(env, userId, t);
+  const r = await ensureCode(env, userId);
+  const c = await first(env, 'event_counts', userId);
+  return {
+    code: r.code,
+    shareId: r.share_id,
+    pending: Number(c?.pending) || 0,
+    confirmed: Number(c?.confirmed) || 0
+  };
+}
+
+async function hitLimit(env, subject, action, t, win, max) {
+  const ws = Math.floor(t / win) * win;
+  const r = await first(env, 'limit_upsert', subject, action, ws);
+  const n = Number(r?.n) || 0;
+  if (Math.random() < 0.02) {
+    try { await run(env, 'limit_prune', t - 8 * DAY); } catch { }
+  }
+  if (n > max) throw new E('Too many requests. Wait a while and try again.', 429);
+}
+async function ipKey(ip) {
+  return 'ip:' + await shaHex(String(ip || 'x'));
+}
+
+export async function referralStatus(env, userId) {
+  if (!referralOn(env)) throw notFound();
+  return statusOf(env, userId);
+}
+
+export async function referralRotate(env, userId) {
+  if (!referralOn(env)) throw notFound();
+  await ensureCode(env, userId);
+  const t = Date.now();
+  let done = false;
+  for (let i = 0; i < 8 && !done; i++) {
+    try {
+      await run(env, 'code_update', newCode(), newShareId(), t, userId);
+      done = true;
+    } catch { }
+  }
+  if (!done) throw new Error('Could not rotate the invite code.');
+  return statusOf(env, userId);
+}
+
+export async function referralLookup(env, rawCode, device, ip) {
+  if (!referralOn(env)) throw notFound();
+  const t = Date.now(), dev = String(device || '');
+  if (DEVICE_RE.test(dev)) await hitLimit(env, dev, 'code_lookup', t, HOUR, 30);
+  await hitLimit(env, await ipKey(ip), 'code_lookup', t, HOUR, 60);
+  const code = normCode(rawCode);
+  if (!CODE_RE.test(code)) throw new E('This invite link is not valid.', 404);
+  const r = await first(env, 'sender_by_code', code);
+  if (!r) throw new E('This invite link is not valid.', 404);
+  return { ok: 1, shareId: r.share_id };
+}
+
+export async function referralShare(env, rawId) {
+  if (!referralOn(env)) throw notFound();
+  const id = String(rawId || '');
+  if (!SHARE_RE.test(id)) throw new E('This shared plan is not available.', 404);
+  const row = await first(env, 'sender_by_share', id);
+  if (!row) throw new E('This shared plan is not available.', 404);
+  const senderId = row.user_id, t = Date.now(), day = new Date(t).toISOString().slice(0, 10);
+  await confirmDue(env, senderId, t);
+  const counts = await first(env, 'event_counts', senderId);
+
+  const names = new Map();
+  for (const r of await readRows(env, senderId, 'recipes_by_user')) {
+    if (r.id == null) continue;
+    const name = typeof r.name === 'string' ? r.name.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    if (name) names.set(String(r.id), name);
+  }
+
+  const groups = new Map();
+  for (const p of await readRows(env, senderId, 'plans_by_user')) {
+    if (!validPlan(p)) continue;
+    const wk = mondayOf(p.date), name = names.get(String(p.recipeId));
+    if (!name) continue;
+    if (!groups.has(wk)) groups.set(wk, []);
+    groups.get(wk).push({ date: p.date, slot: slotOf(p.slot), name });
+  }
+
+  const curWk = mondayOf(day);
+  let week = curWk;
+  if (!groups.has(curWk)) {
+    const curMs = Date.parse(curWk + 'T00:00:00Z');
+    const best = [...groups.keys()].map(w => ({ w, d: Math.round((Date.parse(w + 'T00:00:00Z') - curMs) / DAY) }))
+      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d) || b.d - a.d)[0];
+    if (best) week = best.w;
+  }
+  const plans = groups.get(week) || [];
+  const order = { breakfast: 0, lunch: 1, dinner: 2 };
+  const days = [...Array(7)].map((_, i) => {
+    const date = addDays(week, i);
+    return {
+      date,
+      meals: plans.filter(p => p.date === date).sort((a, b) => (order[a.slot] - order[b.slot]) || a.name.localeCompare(b.name))
+    };
+  });
+  return {
+    ok: 1,
+    weekStart: week,
+    days,
+    style: (Number(counts?.confirmed) || 0) >= 5 ? 'menu' : 'classic'
+  };
+}
+
+export async function referralSignupGate(env, rawCode, device, ip) {
+  if (!referralOn(env)) return;
+  if (!String(rawCode || '').trim()) return;
+  const t = Date.now(), dev = String(device || '');
+  if (DEVICE_RE.test(dev)) await hitLimit(env, dev, 'signup_code', t, DAY, 10);
+  await hitLimit(env, await ipKey(ip), 'signup_code', t, DAY, 30);
+}
+
+export async function referralAfterSignup(env, user, rawCode) {
+  if (!referralOn(env)) return;
+  try { await ensureCode(env, user.id); } catch (e) { console.error('referral code', e); }
+  const code = normCode(rawCode);
+  if (!CODE_RE.test(code)) return;
+  const sender = await first(env, 'sender_by_code', code);
+  if (!sender) return;
+  const owner = await first(env, 'user_by_id', sender.user_id);
+  if (!owner) return;
+  if (owner.id === user.id || String(owner.uk || '').toLowerCase() === String(user.uk || user.username || '').toLowerCase()) return;
+  const t = Date.now();
+  const day = Number((await first(env, 'attachment_sender_day', owner.id, t - DAY))?.n) || 0;
+  if (day >= 10) return;
+  const week = Number((await first(env, 'attachment_sender_week', owner.id, t - WEEK))?.n) || 0;
+  if (week >= 40) return;
+  await run(env, 'attachment_insert', user.id, owner.id, code, t);
+}
+
+export async function referralAfterSync(env, userId) {
+  if (!referralOn(env)) return;
+  const att = await first(env, 'attachment_get', userId);
+  if (!att || att.rewarded_at != null) return;
+  if (await first(env, 'event_exists', userId)) {
+    await run(env, 'attachment_mark_rewarded', Date.now(), userId);
+    return;
+  }
+  const dates = new Set();
+  let meals = 0;
+  for (const p of await readRows(env, userId, 'plans_by_user')) {
+    if (!validPlan(p)) continue;
+    meals++;
+    dates.add(p.date);
+  }
+  if (meals < 3 || dates.size < 2) return;
+  const t = Date.now(), senderId = att.sender_id;
+  const n24 = Number((await first(env, 'attachment_24h', senderId, t - DAY))?.n) || 0;
+  const qualifiedBefore = Number((await first(env, 'events_for_attachments_24h', senderId, t - DAY))?.n) || 0;
+  const hold = n24 >= 5 && (qualifiedBefore + 1) * 2 < n24 ? 1 : 0;
+  await run(env, 'event_insert', userId, senderId, hold, meals, dates.size, t, t + PENDING_MS);
+  await run(env, 'attachment_mark_rewarded', t, userId);
+}
+
+export async function referralAfterTouch(env, userId) {
+  if (!referralOn(env)) return;
+  await confirmDue(env, userId, Date.now());
+}
+
+export async function referralDeleteUser(env, userId) {
+  await run(env, 'delete_events', userId, userId);
+  await run(env, 'delete_attachments', userId, userId);
+  await run(env, 'delete_codes', userId);
+}

@@ -1,4 +1,6 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
+import {E} from './errors.js';
+import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignup,referralAfterSync,referralAfterTouch,referralDeleteUser} from './referral.js';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
@@ -9,7 +11,6 @@ const COOKIE='prepd_sess',COOKIE_ATTR='Path=/; HttpOnly; Secure; SameSite=Lax; M
 const PUSH_HOST=/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)$/i,PUSH_SUB=/(^|\.)(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/i;
 const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map(),SC=new Map();
 const enc=new TextEncoder(),dec=new TextDecoder();
-class E extends Error{constructor(m,s=400){super(m);this.s=s}}
 const SEC={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=63072000','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
 const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...SEC,...h}});
 const BAD=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
@@ -133,6 +134,11 @@ async function who(c){
 }
 const INS="INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,json_extract(value,'$.t'),json_extract(value,'$.id'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.v'),?2+key,?3 FROM json_each(?4) WHERE true ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))";
 const H={};
+H['/referral/flag']=async c=>({on:referralOn(c.env)});
+H['/referral/status']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);return referralStatus(c.env,u.id)};
+H['/referral/rotate']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);await limit(c,'write',u.id);return referralRotate(c.env,u.id)};
+H['/referral/code']=async c=>referralLookup(c.env,c.b.code,c.b.device,ipOf(c.req));
+H['/referral/share']=async c=>referralShare(c.env,c.b.id);
 H['/auth/available']=async()=>({free:null}); // no DB lookup: prevents username enumeration
 H['/auth/signup']=async c=>{
   const {env,b}=c;await limit(c,'auth');
@@ -142,9 +148,11 @@ H['/auth/signup']=async c=>{
   if(pwBad(p,u))throw new E(PWMSG);
   if(!b.age13)throw new E('You must be 13 or older to create an account.');
   if(!b.agree)throw new E('Agree to the Terms, Privacy Policy and Cookie Policy to create an account.');
+  await referralSignupGate(env,b.invite,b.device,ipOf(c.req));
   const id=crypto.randomUUID(),n=Date.now();
   try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,cs(b.v,40))}
   catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
+  try{await referralAfterSignup(env,{id,username:u,uk:u.toLowerCase()},b.invite)}catch(e){console.error('referral signup',e)}
   c.setSession(await newSession(env,id));
   return {username:u};
 };
@@ -172,6 +180,7 @@ H['/auth/verify']=async c=>{
 };
 H['/auth/delete']=async c=>{
   const {env,b}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
+  try{await referralDeleteUser(env,id)}catch{}
   if(b.shared){
     st.push(env.DB.prepare('DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=? AND uses=0)').bind(id));
     st.push(env.DB.prepare('DELETE FROM recipes_public WHERE created_by=? AND uses=0').bind(id));
@@ -201,7 +210,7 @@ H['/auth/delete']=async c=>{
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
   await env.DB.batch(st);SC.clear();c.clearSession();return {ok:1};
 };
-H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);return {ok:1}};
+H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);try{await referralAfterTouch(c.env,u.id)}catch(e){console.error('referral touch',e)}return {ok:1}};
 H['/sync']=async c=>{
   const {env,b}=c,u=await who(c),dev=cs(b.dev,40),cap=Date.now()+864e5,since=Math.max(0,Math.min(cap*1000,+b.since||0));
   if(!dev)throw new E('Bad request');
@@ -244,6 +253,7 @@ H['/sync']=async c=>{
     fIdx=stmts.length;stmts.push(selF);
   }
   const res=await env.DB.batch(stmts);
+  try{await referralAfterSync(env,u.id)}catch(e){console.error('referral sync',e)}
   let out=res[uIdx].results||[];
   if(fIdx>=0)out=out.concat(res[fIdx].results||[]);
   out.sort((a,b)=>a.st-b.st);
