@@ -1,8 +1,8 @@
-const V='sk-v65',ASSETS=['./','index.html','app.js','db.js','engine.js','ingredient-engine.js','ingredientParser.js','sources.js','quality.js','steps.js','timers.js','corrections.js','habits.js','foodcheck.js','push.js','reminders.mjs','config.js','cloud.js','referral.js','units.js','inventoryEngine.js','shelf.js','saver.js','icons.js','passkey.js','menu.js','ui.js','help.js','legal.js','recipeFinder.js','diet.js','sanitize.js','i18n.js','combo.js','translate.js','boot.js','lang/en.json','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','favicon.ico'];
+const V='sk-v66',ASSETS=['./','index.html','app.js','db.js','engine.js','ingredient-engine.js','ingredientParser.js','sources.js','quality.js','steps.js','timers.js','corrections.js','habits.js','foodcheck.js','push.js','reminders.mjs','config.js','cloud.js','referral.js','units.js','inventoryEngine.js','shelf.js','saver.js','icons.js','passkey.js','menu.js','ui.js','help.js','legal.js','recipeFinder.js','diet.js','sanitize.js','i18n.js','combo.js','translate.js','boot.js','lang/en.json','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','favicon.ico'];
 const ASSET_PATHS=new Set(ASSETS.filter(a=>a!=='./').map(a=>'/'+a));
 const ICON_RE=/^\/icons\/[a-z0-9-]+\.svg$/,VENDOR_RE=/^\/vendor\/(?!.*\.\.)[A-Za-z0-9._/-]+\.(?:js|mjs)$/;
 const safeUrl=raw=>{try{const u=new URL(String(raw||'./#grocery'),self.location.origin);return u.origin===self.location.origin?u.pathname+u.search+u.hash:null}catch{return null}};
-const putIn=async(key,res)=>{if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,res.clone())}catch{}}return res};
+const putIn=async(key,res)=>{try{const k=new URL(typeof key==='string'?key:key.url,self.location.origin);if(k.pathname.startsWith('/landing'))return res}catch{}if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,res.clone())}catch{}}return res};
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(V).then(c=>Promise.all(ASSETS.map(a=>fetch(a,{cache:'reload'}).then(r=>r.ok?c.put(a,r):0).catch(()=>{})))));
   self.skipWaiting();
@@ -11,6 +11,7 @@ self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.a
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);if(u.origin!==location.origin)return;
+  if(u.pathname.startsWith('/landing'))return;
   if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cloud/')||u.pathname.startsWith('/_vercel/'))return;
   if(u.pathname==='/config.js'){
     e.respondWith(fetch(r).then(res=>putIn(r,res)).catch(()=>caches.match(r)));return;

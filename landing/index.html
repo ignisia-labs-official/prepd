@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepd: Meal Planner, Pantry Tracker and Grocery List App</title>
+<meta name="description" content="Prepd is a meal planning app with a pantry tracker and a grocery list in whole packs. Plan your week and cook step by step. Works offline, no account.">
+<meta name="google-site-verification" content="KSwZWsYpCZ4Jox-cKAb9vkiUvdSxKTIw8PRbpu-ea5k">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ff4d3d">
+<link rel="canonical" href="https://go-prepd.vercel.app/landing/">
+<link rel="icon" type="image/svg+xml" href="brand/prepd-mark.svg">
+<link rel="icon" type="image/x-icon" href="brand/favicon.ico">
+<link rel="apple-touch-icon" href="brand/prepd-icon-512.png">
+<link rel="preload" as="image" href="assets/hero-bowl-800.webp" imagesrcset="assets/hero-bowl-480.webp 480w, assets/hero-bowl-800.webp 800w" imagesizes="(max-width: 900px) 74vw, 440px" type="image/webp" fetchpriority="high">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&amp;family=Instrument+Sans:wght@400..700&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/early.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script src="assets/app.js" defer></script>
+<noscript><style>.preview [hidden]{display:block !important}#panel-simple{margin-top:24px}.mode .pick{display:none}</style></noscript>
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prepd">
+<meta property="og:title" content="Prepd: Meal Planner, Pantry Tracker and Grocery List">
+<meta property="og:description" content="Plan breakfast, lunch and dinner for the week. Track your pantry, build a grocery list in whole packs and cook step by step.">
+<meta property="og:url" content="https://go-prepd.vercel.app/landing/">
+<meta property="og:image" content="https://go-prepd.vercel.app/landing/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Prepd: plan the week, your pantry keeps count. A bowl of spaghetti bolognese beside the Prepd week planner.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Prepd: Meal Planner, Pantry Tracker and Grocery List App">
+<meta name="twitter:description" content="Prepd is a meal planning app with a pantry tracker and a grocery list in whole packs. Works offline, no account needed.">
+<meta name="twitter:image" content="https://go-prepd.vercel.app/landing/og-image.jpg">
+<meta name="twitter:image:alt" content="Prepd: plan the week, your pantry keeps count.">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Prepd",
+      "url": "https://go-prepd.vercel.app/",
+      "applicationCategory": "LifestyleApplication",
+      "operatingSystem": "Web, iOS, Android, macOS, Windows and Linux",
+      "browserRequirements": "Requires JavaScript. Installable as a web app (PWA).",
+      "description": "Prepd plans your meals, tracks your pantry and builds your grocery list.",
+      "featureList": [
+        "Week meal planner for breakfast, lunch and dinner",
+        "Pantry tracker with quantities and expiry dates",
+        "Grocery list built from planned meals, rounded up to whole packs",
+        "Recipe search and import from links, names or ingredient lists",
+        "Low-touch cook mode: go through recipe steps one at a time, with timers built in",
+        "Diet and allergy filters (vegetarian, vegan, gluten-free, halal, Jain and more)",
+        "Receipt scanning into the pantry",
+        "Optional account with cloud backup, sync and passkey sign-in",
+        "Works offline and installs as a web app"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "Prepd",
+      "url": "https://go-prepd.vercel.app/",
+      "inLanguage": "en"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is Prepd?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Prepd is a meal planning app. You put breakfast, lunch and dinner on a week calendar, and Prepd keeps count of your pantry, works out what is missing, and builds your grocery list in whole packs. In the kitchen it also guides you through recipes step by step, with timers built in." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is there a meal planning app with no account and a grocery list?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Prepd works with no account and no sign-up, so you can plan your week, track your pantry and build a grocery list in whole packs right away. An optional account adds backup and sync between your devices." }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need an account to use Prepd?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. You can skip the account and keep everything on your own device. An optional account backs up your data and lets you use Prepd on your other devices, with sync between them and passkey sign-in using your fingerprint or face." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Prepd work offline?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Prepd works without a connection and saves your changes on the device. When you are offline it tells you that changes are saved on this device, and everything syncs again once you reconnect if you have an account." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I install Prepd on my phone or computer?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Prepd is a web app that installs on your phone, tablet or computer. Add it to your home screen and it opens like an app, and it keeps working without a connection." }
+        },
+        {
+          "@type": "Question",
+          "name": "Where does Prepd keep my data?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Without an account, your plan, pantry and lists stay on your device. If you make an account, Prepd backs them up and syncs them between your devices." }
+        },
+        {
+          "@type": "Question",
+          "name": "What should I look for in a meal planning app with a grocery list?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Look for four things: a week planner for breakfast, lunch and dinner, a pantry that keeps count, a grocery list built from your plan in whole packs, and a cook mode. Prepd does all four. If you only want a calendar and a list, Simple planner turns the pantry counting off." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I plan a week of meals and get a grocery list?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Put breakfast, lunch and dinner on the week calendar. As you plan, Prepd checks each meal against your pantry and adds the missing ingredients to your grocery list, rounded up to whole packs. When you mark a meal as eaten, the pantry updates for next time." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Prepd have a pantry tracker with expiry dates?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The pantry tracks quantities and expiry dates, fills in expiry dates for you, and puts items that expire first at the top. Prepd suggests meals that use ingredients about to expire, and you can add a whole shop by scanning a receipt photo." }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the difference between Full kitchen and Simple planner?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Full kitchen gives you pantry tracking, recipe search and a grocery list built automatically from your planned meals. Simple planner is just a meal plan and a shopping list, nothing else. You can switch between the two in Settings at any time, and your pantry and recipes are kept either way." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I add my own recipes, or import recipes from the web?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can save your own recipes by typing a name, ingredients and steps, or find recipes online by name, by the ingredients you have, or by pasting a recipe link. Prepd works out the amounts, lets you scale the portions up or down, and can add a recipe straight to any day in your plan." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Prepd support vegetarian, vegan or allergy-free cooking?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Prepd has diet presets for vegetarian, vegan, pescatarian, eggless, dairy-free, gluten-free, nut-free, soy-free, shellfish-free, no pork, no beef, halal and Jain cooking. Ingredients that clash with your settings are flagged before you plan the meal, with suggested swaps." }
+        },
+        {
+          "@type": "Question",
+          "name": "What is Low-touch cook mode?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Low-touch cook mode is the step-by-step way to cook a recipe in Prepd. Open a recipe, choose Low-touch cook mode, and Prepd goes through the steps one at a time, with timers built in. It shows your place as you go, such as Step 2 of 5." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Low-touch cook mode have timers?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Timers are built into Low-touch cook mode. As you go through the recipe one step at a time, you can start the timer for the step you are on." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <a class="brand" href="#main" aria-label="Prepd home">
+      <img src="brand/prepd-mark.svg" width="36" height="36" alt="">
+      Prepd
+    </a>
+    <nav class="nav-main" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#modes">Two modes</a>
+      <a href="#cooking">Cooking</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn small" href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">Open Prepd</a>
+    <details class="menu">
+      <summary aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+      <nav aria-label="Menu">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#modes">Two modes</a>
+        <a href="#cooking">Cooking</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </details>
+  </div>
+  <span class="scroll-progress" aria-hidden="true"></span>
+</header>
+
+<main id="main">
+  <!-- ============ HERO ============ -->
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1 id="hero-h">
+          <span class="line"><span class="line-in" style="--i:0">Plan the week.</span></span>
+          <span class="line"><span class="line-in" style="--i:1">Your pantry</span></span>
+          <span class="line"><span class="line-in hl" style="--i:2">keeps count.</span></span>
+        </h1>
+        <p class="hero-lede">Prepd is a meal planning app that puts breakfast, lunch and dinner on one calendar. It keeps count of your pantry and turns the week into a grocery list in whole packs.</p>
+        <div class="cta-row">
+          <a class="btn" href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">Open Prepd</a>
+          <a class="btn ghost" href="#how">See how it works</a>
+        </div>
+        <p class="cta-note">No account needed. Works offline. Installs on your phone, tablet or computer.</p>
+      </div>
+
+      <div class="hero-stage">
+        <div class="stage-disc" aria-hidden="true"></div>
+        <div class="stage-gingham" aria-hidden="true"></div>
+
+        <div class="hero-photo plx" data-depth="0.45">
+          <div class="hero-photo-in">
+            <picture>
+              <source type="image/webp" srcset="assets/hero-bowl-480.webp 480w, assets/hero-bowl-800.webp 800w" sizes="(max-width: 900px) 74vw, 440px">
+              <img src="assets/hero-bowl-800.jpg" srcset="assets/hero-bowl-480.jpg 480w, assets/hero-bowl-800.jpg 800w" sizes="(max-width: 900px) 74vw, 440px" width="800" height="1000" alt="A bowl of spaghetti bolognese with fresh basil and parmesan on a butter yellow and coral table" fetchpriority="high" decoding="async">
+            </picture>
+          </div>
+        </div>
+
+        <div class="hero-chip plx" data-depth="1.3" aria-hidden="true">
+          <div class="hero-chip-in">
+            <span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            Romaine added to grocery list
+          </div>
+        </div>
+
+        <div class="hero-card plx" data-depth="0.8" role="img" aria-label="Illustration of the Prepd week planner on Tuesday 16: breakfast is scrambled eggs on toast, lunch is a chicken Caesar wrap and dinner is spaghetti bolognese.">
+          <div class="hero-card-in">
+            <div class="p-brand"><img src="brand/prepd-mark.svg" width="21" height="21" alt=""> Prepd</div>
+            <div class="week">
+              <div>Mon<b>15</b></div>
+              <div class="today">Tue<b>16</b><i></i></div>
+              <div>Wed<b>17</b><i></i></div>
+              <div>Thu<b>18</b></div>
+              <div>Fri<b>19</b><i></i></div>
+              <div>Sat<b>20</b></div>
+              <div>Sun<b>21</b></div>
+            </div>
+            <div class="slot" style="--c:var(--meal-b)">
+              <div><div class="when">Breakfast</div><div class="meal">Scrambled eggs on toast</div></div>
+              <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            </div>
+            <div class="slot" style="--c:var(--meal-l)">
+              <div><div class="when">Lunch</div><div class="meal">Chicken Caesar wrap</div></div>
+              <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            </div>
+            <div class="slot" style="--c:var(--meal-d)">
+              <div><div class="when">Dinner</div><div class="meal">Spaghetti bolognese</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-timer plx" data-depth="1" aria-hidden="true">
+          <div class="hero-timer-in">
+            <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="rbg" cx="50" cy="50" r="40"/>
+              <circle class="rfg" cx="50" cy="50" r="40"/>
+            </svg>
+            <span class="hero-timer-txt"><b>20:00</b><span>Simmer timer</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TICKER ============ -->
+  <div class="ticker">
+    <div class="ticker-track">
+      <ul class="ticker-list" role="list">
+        <li>Plan your week<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Pantry that keeps count<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Grocery list in whole packs<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Cook one step at a time<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>No account needed<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Works offline<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+      </ul>
+      <ul class="ticker-list" aria-hidden="true">
+        <li>Plan your week<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Pantry that keeps count<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Grocery list in whole packs<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Cook one step at a time<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>No account needed<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+        <li>Works offline<img src="brand/prepd-mark.svg" width="20" height="20" alt=""></li>
+            </ul>
+    </div>
+    <button class="ticker-btn" type="button" aria-pressed="false" aria-label="Pause ticker">
+      <svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+      <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z"/></svg>
+    </button>
+  </div>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section id="how" class="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2 id="how-h">From plan to plate in three steps</h2>
+        <p>Your meals, pantry and shopping list stay in step. Change a meal, and Prepd updates the rest.</p>
+      </div>
+
+      <div class="story">
+        <div class="story-stage" data-active="0">
+          <div class="story-window" aria-hidden="true">
+            <article class="story-panel p-plan is-active">
+              <div class="panel-inner">
+                <div class="mock mock-plan">
+                  <div class="mock-top anim" style="--i:0"><span class="mock-title">This week</span><span class="mock-pill">Tue 16</span></div>
+                  <div class="week anim" style="--i:1">
+                    <div>Mon<b>15</b></div>
+                    <div class="today">Tue<b>16</b><i></i></div>
+                    <div>Wed<b>17</b><i></i></div>
+                    <div>Thu<b>18</b></div>
+                    <div>Fri<b>19</b><i></i></div>
+                    <div>Sat<b>20</b></div>
+                    <div>Sun<b>21</b></div>
+                  </div>
+                  <div class="slot anim" style="--i:2;--c:var(--meal-b)">
+                    <div><div class="when">Breakfast</div><div class="meal">Scrambled eggs on toast</div></div>
+                    <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                  </div>
+                  <div class="slot anim" style="--i:3;--c:var(--meal-l)">
+                    <div><div class="when">Lunch</div><div class="meal">Chicken Caesar wrap</div></div>
+                    <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                  </div>
+                  <div class="slot anim" style="--i:4;--c:var(--meal-d)">
+                    <div><div class="when">Dinner</div><div class="meal">Spaghetti bolognese</div></div>
+                  </div>
+                  <div class="slot empty anim" style="--i:5">
+                    <div class="meal"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add breakfast tomorrow</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="story-panel p-shop">
+              <div class="panel-inner">
+                <div class="mock mock-list">
+                  <div class="mock-top anim" style="--i:0"><span class="mock-title">Grocery list</span><span class="mock-pill">From Tuesday dinner</span></div>
+                  <p class="mock-sub anim" style="--i:1">Missing from your pantry, rounded up to whole packs.</p>
+                  <div class="g-row done anim" style="--i:2">
+                    <span class="gbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                    <span class="g-item">Ground beef</span><span class="g-qty">1 pack</span>
+                  </div>
+                  <div class="g-row anim" style="--i:3"><span class="gbox"></span><span class="g-item">Parmesan</span><span class="g-qty">1 pack</span></div>
+                  <div class="g-row anim" style="--i:4"><span class="gbox"></span><span class="g-item">Eggs</span><span class="g-qty">1 dozen</span></div>
+                  <div class="g-row anim" style="--i:5"><span class="gbox"></span><span class="g-item">Romaine</span><span class="g-qty">1 pack</span></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="story-panel p-cook">
+              <div class="panel-inner">
+                <div class="mock mock-cook">
+                  <div class="mock-top anim" style="--i:0"><span class="mock-title">Spaghetti bolognese</span><span class="mock-pill">Low-touch mode</span></div>
+                  <div class="mock-steprow anim" style="--i:1"><span>Step 2 of 5</span><span class="mock-bars"><i class="on"></i><i class="on now"></i><i></i><i></i><i></i></span></div>
+                  <div class="mock-done anim" style="--i:2">
+                    <span class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                    <span>Brown the beef and onion, breaking up the meat.</span>
+                  </div>
+                  <div class="mock-current anim" style="--i:3"><span class="mk">2</span><span>Add the tomatoes and simmer, stirring now and then.</span></div>
+                  <div class="mock-timer anim" style="--i:4"><span>Simmer timer</span><strong>20:00</strong></div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="story-steps">
+          <span class="story-rail" aria-hidden="true"><span class="story-fill"></span></span>
+          <article class="story-step is-active">
+            <span class="step-num">1</span>
+            <div class="step-body">
+              <h3>Plan your week</h3>
+              <p>Put breakfast, lunch and dinner on a calendar, day by day or as a whole week. Search recipes online, save your own, or tap <em>Surprise me</em> for a random idea.</p>
+            </div>
+          </article>
+          <article class="story-step">
+            <span class="step-num">2</span>
+            <div class="step-body">
+              <h3>Shop in whole packs</h3>
+              <p>Prepd checks your pantry against each planned meal and adds only what is missing, rounded up to the pack sizes you actually buy.</p>
+            </div>
+          </article>
+          <article class="story-step">
+            <span class="step-num">3</span>
+            <div class="step-body">
+              <h3>Cook step by step</h3>
+              <p>Open a recipe and cook one step at a time, with timers built in. Mark the meal as eaten, and your pantry updates itself.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ FEATURES ============ -->
+  <section id="features" class="features dark" aria-labelledby="feat-h">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2 id="feat-h">Everything a week of meals needs</h2>
+        <p>Prepd brings meal planning, pantry tracking, shopping and cooking together. Use each feature on its own, or let them work together to answer the daily question: &ldquo;What are we eating?&rdquo;</p>
+      </div>
+
+      <div class="bento">
+        <div class="b-cell b-week reveal" style="--i:0">
+          <article class="tile t-week">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span>
+            <h3>A week calendar you can swipe through</h3>
+            <p>See today, or the whole week at once. Breakfast, lunch and dinner each have their own place, and a tap adds a meal, marks it eaten, or removes it. Meals you have cooked before suggest themselves as you type, so planning next week takes minutes.</p>
+            <div class="mini" aria-hidden="true">
+              <div class="mini-top">This week <span>Breakfast, lunch, dinner</span></div>
+              <div class="mini-week">
+                <span>Mon<b>15</b></span>
+                <span class="today">Tue<b>16</b></span>
+                <span>Wed<b>17</b></span>
+                <span>Thu<b>18</b></span>
+                <span>Fri<b>19</b></span>
+                <span>Sat<b>20</b></span>
+                <span>Sun<b>21</b></span>
+              </div>
+              <div class="mini-slot" style="--c:var(--meal-d)"><i></i>Spaghetti bolognese<small>Tue dinner</small></div>
+              <div class="mini-slot" style="--c:var(--meal-b)"><i></i>Scrambled eggs on toast<small>Wed breakfast</small></div>
+            </div>
+          </article>
+        </div>
+
+        <div class="b-cell b-pantry reveal" style="--i:1">
+          <article class="tile t-pantry">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z"/><path d="M4 7l2-4h12l2 4M9 12h6"/></svg></span>
+            <h3>A pantry that keeps count</h3>
+            <p>Mark a meal as eaten and the pantry updates. Items running low go straight to your grocery list in whole packs.</p>
+            <div class="stock" aria-hidden="true">
+              <div class="stock-row"><span class="stock-name">Eggs</span><span class="stock-bar"><i style="width:50%"></i></span><span class="stock-qty">6 of 12</span></div>
+              <div class="stock-row"><span class="stock-name">Spaghetti</span><span class="stock-bar"><i style="width:28%"></i></span><span class="stock-qty">1 pack</span></div>
+            </div>
+          </article>
+        </div>
+
+        <div class="b-cell b-third reveal" style="--i:2">
+          <article class="tile t-recipes">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+            <h3>Find recipes three ways</h3>
+            <p>By name, by the ingredients you already have, or by pasting a recipe link. Prepd reads the recipe, works out amounts, and can scale portions up or down.</p>
+            <div class="tag-row" aria-hidden="true"><span class="tag">By name</span><span class="tag">By ingredients</span><span class="tag">Paste a link</span></div>
+          </article>
+        </div>
+
+        <div class="b-cell b-third reveal" style="--i:3">
+          <article class="tile t-receipt">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+            <h3>Scan a receipt, fill the pantry</h3>
+            <p>Take a photo of your receipt and Prepd adds the items to your pantry, including their amounts and expiry dates.</p>
+          </article>
+        </div>
+
+        <div class="b-cell b-third reveal" style="--i:4">
+          <article class="tile t-expiry">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3c0 2.5 5 4 5 6s-5 3.5-5 6v3M17 3v3c0 2.5-5 4-5 6s5 3.5 5 6v3"/></svg></span>
+            <h3>Expiry dates, handled</h3>
+            <p>Prepd fills in expiry dates for you and puts what expires first at the top. It even suggests meals that use ingredients about to go off.</p>
+            <span class="use-pill" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Use by Thu</span>
+          </article>
+        </div>
+
+        <div class="b-cell b-third reveal" style="--i:5">
+          <article class="tile t-remind">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></span>
+            <h3>Reminders that fit your week</h3>
+            <p>Prepd nudges you on grocery day and when a pantry check is due, so nothing runs out mid-week.</p>
+            <div class="pill-row" aria-hidden="true"><span class="soft-pill">Grocery day</span><span class="soft-pill">Pantry check</span></div>
+          </article>
+        </div>
+
+        <div class="b-cell b-third reveal" style="--i:6">
+          <article class="tile t-offline">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+            <h3>Works offline, installs anywhere</h3>
+            <p>Prepd saves on your device and works without a connection. Add it to your home screen and it opens like an app.</p>
+            <div class="pill-row" aria-hidden="true"><span class="soft-pill dark-pill">Offline</span><span class="soft-pill dark-pill">Web app</span></div>
+          </article>
+        </div>
+
+        <div class="b-cell b-cta reveal" style="--i:7">
+          <a class="tile t-cta" href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">
+            <span class="t-cta-title">Ready for an easier week?</span>
+            <span class="t-cta-btn">Open Prepd</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ TWO MODES ============ -->
+  <section id="modes" class="modes-sec" aria-labelledby="modes-h">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2 id="modes-h">Cook your way: Full kitchen or Simple planner</h2>
+        <p>Choose how you would like to use Prepd. You can switch modes any time in Settings, and your pantry and saved recipes will stay right where they are. Select a card to preview it.</p>
+      </div>
+
+      <div class="modes">
+        <div class="mode-list reveal" role="tablist" aria-label="Choose a mode to preview" aria-orientation="vertical">
+          <button type="button" class="mode" id="tab-full" role="tab" aria-selected="true" aria-controls="panel-full" tabindex="0">
+            <span class="mode-head">
+              <span class="mode-name">Full kitchen</span>
+              <span class="mode-tag">Recommended</span>
+            </span>
+            <span class="mode-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            <span class="mode-desc">The complete loop: plan meals, and Prepd does the counting and the shopping list for you.</span>
+            <span class="mode-points">
+              <span>Pantry that tracks quantities and expiry dates</span>
+              <span>Recipe search online, by name or by ingredients on hand</span>
+              <span>Grocery list built automatically from your planned meals</span>
+              <span>Missing ingredients added for every meal you plan</span>
+              <span>Receipt scanning straight into the pantry</span>
+            </span>
+            <span class="pick" aria-hidden="true">Showing this preview</span>
+          </button>
+
+          <button type="button" class="mode" id="tab-simple" role="tab" aria-selected="false" aria-controls="panel-simple" tabindex="-1">
+            <span class="mode-head">
+              <span class="mode-name">Simple planner</span>
+            </span>
+            <span class="mode-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            <span class="mode-desc">Just a meal plan and a shopping list. Ideal if all you need is a calendar.</span>
+            <span class="mode-points">
+              <span>Breakfast, lunch and dinner on a week view</span>
+              <span>Your own shopping lists, separate lists included</span>
+              <span>Meals you have planned before suggest themselves as you type</span>
+              <span>Your pantry and saved recipes stay safe and unchanged</span>
+            </span>
+            <span class="pick" aria-hidden="true">Show this preview</span>
+          </button>
+        </div>
+
+        <div class="preview reveal" style="--i:1" aria-live="polite">
+          <div id="panel-full" role="tabpanel" aria-labelledby="tab-full">
+            <div class="panel-head">
+              <span class="panel-title">Full kitchen</span>
+              <span class="panel-note">Pantry and grocery list, kept in step with your plan</span>
+            </div>
+            <p class="group-label">Pantry, expiring first</p>
+            <div class="prow"><span class="dot" style="--c:var(--meal-l)" aria-hidden="true"></span><span class="item">Chicken breast</span><span class="qty">500 g</span><span class="meta low">Use by Thu</span></div>
+            <div class="prow"><span class="dot" style="--c:var(--meal-b)" aria-hidden="true"></span><span class="item">Eggs</span><span class="qty">6 of 12</span><span class="meta">Use by Sun</span></div>
+            <div class="prow"><span class="dot" style="--c:var(--meal-d)" aria-hidden="true"></span><span class="item">Spaghetti</span><span class="qty">1 pack</span><span class="meta">Use by Mar 2027</span></div>
+            <p class="group-label">Grocery list, built from Tuesday dinner</p>
+            <div class="prow done"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span class="item">Ground beef</span><span class="meta">1 pack</span></div>
+            <div class="prow"><span class="box" aria-hidden="true"></span><span class="item">Parmesan</span><span class="meta">1 pack</span></div>
+            <div class="prow"><span class="box" aria-hidden="true"></span><span class="item">Eggs</span><span class="meta">1 dozen</span></div>
+            <p class="foot-note">Spaghetti bolognese is on Tuesday dinner, so the missing packs are already on the list.</p>
+          </div>
+
+          <div id="panel-simple" role="tabpanel" aria-labelledby="tab-simple" hidden>
+            <div class="panel-head">
+              <span class="panel-title">Simple planner</span>
+              <span class="panel-note">Calendar and your own lists, nothing counted for you</span>
+            </div>
+            <p class="group-label">This week</p>
+            <div class="prow"><span class="dot" style="--c:var(--meal-b)" aria-hidden="true"></span><span><span class="item">Scrambled eggs on toast</span><br><span class="qty">Tuesday breakfast</span></span></div>
+            <div class="prow"><span class="dot" style="--c:var(--meal-l)" aria-hidden="true"></span><span><span class="item">Chicken Caesar wrap</span><br><span class="qty">Tuesday lunch</span></span></div>
+            <div class="prow"><span class="dot" style="--c:var(--meal-d)" aria-hidden="true"></span><span><span class="item">Spaghetti bolognese</span><br><span class="qty">Tuesday dinner</span></span></div>
+            <p class="group-label">Weekend shop, your list</p>
+            <div class="prow"><span class="box" aria-hidden="true"></span><span class="item">Coffee beans</span></div>
+            <div class="prow"><span class="box" aria-hidden="true"></span><span class="item">Paper towels</span></div>
+            <div class="prow done"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span class="item">Dish soap</span></div>
+            <p class="foot-note">This mode has no pantry tracking or automatic grocery list. Your pantry and saved recipes stay safe and unchanged.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ COOKING / LOW-TOUCH COOK MODE ============ -->
+  <section id="cooking" class="cook-band" aria-labelledby="cook-h">
+    <div class="wrap cook-grid">
+      <div class="cook-copy reveal">
+        <h2 id="cook-h">Cook one step at a time</h2>
+        <p>Low-touch cook mode goes through recipe steps one at a time, with timers built in. Prepd shows where you are as you go, such as <strong>Step 2 of 5</strong>, so you can follow along at your own pace.</p>
+        <ul class="cook-points" role="list">
+          <li><span class="pt-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>Go through recipe steps one at a time</li>
+          <li><span class="pt-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>Timers built in, right on the step you are on</li>
+          <li><span class="pt-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>Step count shown as you go, like Step 2 of 5</li>
+        </ul>
+      </div>
+
+      <div class="cook-card-wrap reveal" style="--i:1">
+        <div class="cook-card" role="img" aria-label="Illustration of Low-touch cook mode for spaghetti bolognese: step 2 of 5 is the current step, with a 20 minute simmer timer running.">
+          <div class="cook-card-top">
+            <span class="cook-dish">Spaghetti bolognese</span>
+            <span class="pill pill-butter">Low-touch mode</span>
+          </div>
+          <div class="cook-meta">
+            <span class="cook-stepcount">Step 2 of 5</span>
+            <span class="cook-bars" aria-hidden="true"><i class="done"></i><i class="now"></i><i></i><i></i><i></i></span>
+          </div>
+          <div class="cook-done">
+            <span class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            <span>Brown the beef and onion, breaking up the meat.</span>
+          </div>
+          <div class="cook-current">
+            <span class="cook-current-label">Current step</span>
+            <p>Add the tomatoes and simmer, stirring now and then.</p>
+          </div>
+          <div class="cook-timer">
+            <span class="timer-ring" aria-hidden="true">
+              <svg viewBox="0 0 64 64"><circle class="rb" cx="32" cy="32" r="27"/><circle class="rf" cx="32" cy="32" r="27"/></svg>
+            </span>
+            <span class="timer-info">
+              <span class="timer-label">Simmer timer</span>
+              <span class="timer-time" id="timer-time">20:00</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DIETS ============ -->
+  <section id="diets" class="diets" aria-labelledby="diets-h">
+    <div class="wrap diet-grid">
+      <div class="reveal">
+        <h2 id="diets-h">Meals that fit your needs</h2>
+        <p>Set your dietary preferences once, and Prepd flags ingredients that do not fit before you plan a meal. It suggests alternatives, or you can turn on strict mode. Prepd supports allergies and dietary preferences from many food cultures.</p>
+      </div>
+      <ul class="chips reveal" style="--i:1" aria-label="Supported diet presets">
+        <li class="chip">Vegetarian</li>
+        <li class="chip">Vegan</li>
+        <li class="chip">Pescatarian</li>
+        <li class="chip">Eggless</li>
+        <li class="chip">Dairy-free</li>
+        <li class="chip">Gluten-free</li>
+        <li class="chip">Nut-free</li>
+        <li class="chip">Soy-free</li>
+        <li class="chip">Shellfish-free</li>
+        <li class="chip">No pork</li>
+        <li class="chip">No beef</li>
+        <li class="chip">Halal</li>
+        <li class="chip">Jain</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ STATES / PRIVACY ============ -->
+  <section class="states-sec" aria-labelledby="states-h">
+    <div class="wrap">
+      <div class="states-panel reveal">
+        <div class="states-head">
+          <h2 id="states-h">Your meals, on every device or just this one</h2>
+          <p>Use Prepd with no account at all, or make an account to back up your data and sync between devices. Sign-in is simple and secure either way.</p>
+        </div>
+        <div class="states-grid">
+          <article class="state">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20.5v-.5a8 8 0 0 1 16 0v.5"/></svg></span>
+            <h3>No account needed</h3>
+            <p>Skip sign-up and stay on this device. Your plan, pantry and lists are saved locally and work offline.</p>
+          </article>
+          <article class="state">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a5 5 0 0 1-.9-9.9A6.5 6.5 0 0 1 19 9.8 4.6 4.6 0 0 1 17.5 19Z"/><path d="M12 12v5"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg></span>
+            <h3>Backup and sync</h3>
+            <p>An optional account backs up your data and keeps your phone, tablet and computer in step.</p>
+          </article>
+          <article class="state">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor" stroke="none"/></svg></span>
+            <h3>Passkey sign-in</h3>
+            <p>Sign in with your fingerprint or face. There is no password to remember or reset.</p>
+          </article>
+          <article class="state">
+            <span class="ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-3.5 7-9V6l-7-3-7 3v6c0 5.5 7 9 7 9Z"/><path d="m9 11.5 2 2 4-4"/></svg></span>
+            <h3>Private by design</h3>
+            <p>Your plan, pantry and lists stay on your device unless you choose to make an account. Non&#8209;food items like napkins stay off your pantry, automatically.</p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ FAQ ============ -->
+  <section id="faq" class="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2 id="faq-h">Questions, answered</h2>
+        <p>Everything people usually ask before their first week with Prepd.</p>
+      </div>
+      <div class="reveal">
+        <div class="faq-grid">
+        <div class="faq-col">
+          <details>
+            <summary>What is Prepd?</summary>
+            <p>Prepd is a meal planning app. You put breakfast, lunch and dinner on a week calendar, and Prepd keeps count of your pantry, works out what is missing, and builds your grocery list in whole packs. In the kitchen it also guides you through recipes step by step, with timers built in.</p>
+          </details>
+          <details>
+            <summary>Is there a meal planning app with no account and a grocery list?</summary>
+            <p>Yes. Prepd works with no account and no sign-up, so you can plan your week, track your pantry and build a grocery list in whole packs right away. An optional account adds backup and sync between your devices.</p>
+          </details>
+          <details>
+            <summary>Do I need an account to use Prepd?</summary>
+            <p>No. You can skip the account and keep everything on your own device. An optional account backs up your data and lets you use Prepd on your other devices, with sync between them and passkey sign-in using your fingerprint or face.</p>
+          </details>
+          <details>
+            <summary>Does Prepd work offline?</summary>
+            <p>Yes. Prepd works without a connection and saves your changes on the device. When you are offline it tells you that changes are saved on this device, and everything syncs again once you reconnect if you have an account.</p>
+          </details>
+          <details>
+            <summary>Can I install Prepd on my phone or computer?</summary>
+            <p>Yes. Prepd is a web app that installs on your phone, tablet or computer. Add it to your home screen and it opens like an app, and it keeps working without a connection.</p>
+          </details>
+          <details>
+            <summary>Where does Prepd keep my data?</summary>
+            <p>Without an account, your plan, pantry and lists stay on your device. If you make an account, Prepd backs them up and syncs them between your devices.</p>
+          </details>
+          <details>
+            <summary>What should I look for in a meal planning app with a grocery list?</summary>
+            <p>Look for four things: a week planner for breakfast, lunch and dinner, a pantry that keeps count, a grocery list built from your plan in whole packs, and a cook mode. Prepd does all four. If you only want a calendar and a list, Simple planner turns the pantry counting off.</p>
+          </details>
+        </div>
+
+        <div class="faq-col">
+          <details>
+            <summary>How do I plan a week of meals and get a grocery list?</summary>
+            <p>Put breakfast, lunch and dinner on the week calendar. As you plan, Prepd checks each meal against your pantry and adds the missing ingredients to your grocery list, rounded up to whole packs. When you mark a meal as eaten, the pantry updates for next time.</p>
+          </details>
+          <details>
+            <summary>Does Prepd have a pantry tracker with expiry dates?</summary>
+            <p>Yes. The pantry tracks quantities and expiry dates, fills in expiry dates for you, and puts items that expire first at the top. Prepd suggests meals that use ingredients about to expire, and you can add a whole shop by scanning a receipt photo.</p>
+          </details>
+          <details>
+            <summary>What is the difference between Full kitchen and Simple planner?</summary>
+            <p>Full kitchen gives you pantry tracking, recipe search and a grocery list built automatically from your planned meals. Simple planner is just a meal plan and a shopping list, nothing else. You can switch between the two in Settings at any time, and your pantry and recipes are kept either way.</p>
+          </details>
+          <details>
+            <summary>Can I add my own recipes, or import recipes from the web?</summary>
+            <p>Yes. You can save your own recipes by typing a name, ingredients and steps, or find recipes online by name, by the ingredients you have, or by pasting a recipe link. Prepd works out the amounts, lets you scale the portions up or down, and can add a recipe straight to any day in your plan.</p>
+          </details>
+          <details>
+            <summary>Does Prepd support vegetarian, vegan or allergy-free cooking?</summary>
+            <p>Yes. Prepd has diet presets for vegetarian, vegan, pescatarian, eggless, dairy-free, gluten-free, nut-free, soy-free, shellfish-free, no pork, no beef, halal and Jain cooking. Ingredients that clash with your settings are flagged before you plan the meal, with suggested swaps.</p>
+          </details>
+          <details>
+            <summary>What is Low-touch cook mode?</summary>
+            <p>Low-touch cook mode is the step-by-step way to cook a recipe in Prepd. Open a recipe, choose Low-touch cook mode, and Prepd goes through the steps one at a time, with timers built in. It shows your place as you go, such as Step 2 of 5.</p>
+          </details>
+          <details>
+            <summary>Does Low-touch cook mode have timers?</summary>
+            <p>Yes. Timers are built into Low-touch cook mode. As you go through the recipe one step at a time, you can start the timer for the step you are on.</p>
+          </details>
+        </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FINAL CTA ============ -->
+  <section class="final-sec" aria-labelledby="cta-h">
+    <div class="wrap">
+      <div class="final reveal">
+        <div class="final-decor final-decor-a" aria-hidden="true"></div>
+        <div class="final-decor final-decor-b" aria-hidden="true"></div>
+        <h2 id="cta-h">Your next week, planned in minutes</h2>
+        <p>Open Prepd, put three meals on today&rsquo;s calendar, and let the pantry and grocery list take care of themselves.</p>
+        <a class="btn white" href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">Open Prepd</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div class="foot-left">
+        <a class="foot-brand" href="#main" aria-label="Prepd home"><img src="brand/prepd-mark.svg" width="26" height="26" alt="">Prepd</a>
+        <span>© <span id="yr">2026</span> Prepd. Plan your week and let your pantry keep count.</span>
+      </div>
+      <nav aria-label="Footer">
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">Open the app</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

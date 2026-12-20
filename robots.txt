@@ -33,3 +33,5 @@ User-agent: MegaIndex
 User-agent: ZoominfoBot
 User-agent: SeekportBot
 Disallow: /
+
+Sitemap: https://go-prepd.vercel.app/sitemap.xml
