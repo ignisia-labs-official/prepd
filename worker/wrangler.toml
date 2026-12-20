@@ -30,4 +30,4 @@ simple = { limit = 30, period = 60 }
 
 [vars]
 ALLOWED_ORIGINS = "https://go-prepd.vercel.app"
-REFERRAL_ON = "0"
+REFERRAL_ON = "1"
