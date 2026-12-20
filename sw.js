@@ -2,9 +2,10 @@ const V='sk-v66',ASSETS=['./','index.html','app.js','db.js','engine.js','ingredi
 const ASSET_PATHS=new Set(ASSETS.filter(a=>a!=='./').map(a=>'/'+a));
 const ICON_RE=/^\/icons\/[a-z0-9-]+\.svg$/,VENDOR_RE=/^\/vendor\/(?!.*\.\.)[A-Za-z0-9._/-]+\.(?:js|mjs)$/;
 const safeUrl=raw=>{try{const u=new URL(String(raw||'./#grocery'),self.location.origin);return u.origin===self.location.origin?u.pathname+u.search+u.hash:null}catch{return null}};
-const putIn=async(key,res)=>{try{const k=new URL(typeof key==='string'?key:key.url,self.location.origin);if(k.pathname.startsWith('/landing'))return res}catch{}if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,res.clone())}catch{}}return res};
+const cleanRes=res=>{try{const h=new Headers(res.headers);h.delete('content-encoding');h.delete('content-length');return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})}catch{return res}};
+const putIn=async(key,res)=>{try{const k=new URL(typeof key==='string'?key:key.url,self.location.origin);if(k.pathname.startsWith('/landing'))return res}catch{}if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,cleanRes(res.clone()))}catch{}}return res};
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(V).then(c=>Promise.all(ASSETS.map(a=>fetch(a,{cache:'reload'}).then(r=>r.ok?c.put(a,r):0).catch(()=>{})))));
+  e.waitUntil(caches.open(V).then(c=>Promise.all(ASSETS.map(a=>fetch(a,{cache:'reload'}).then(r=>r.ok?c.put(a,cleanRes(r)):0).catch(()=>{})))));
   self.skipWaiting();
 });
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
@@ -19,12 +20,12 @@ self.addEventListener('fetch',e=>{
   if(r.mode==='navigate'){
     e.respondWith((async()=>{
       try{const res=await fetch(r);if(res&&res.ok){putIn('index.html',res);return res}}catch{}
-      try{const hit=await (await caches.open(V)).match('index.html')||await caches.match('index.html');if(hit)return hit}catch{}
+      try{const hit=await (await caches.open(V)).match('index.html')||await caches.match('index.html');if(hit)return cleanRes(hit)}catch{}
       return Response.error();
     })());return;
   }
   if(!ASSET_PATHS.has(u.pathname)&&!ICON_RE.test(u.pathname)&&!VENDOR_RE.test(u.pathname))return;
-  e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>putIn(r,res))));
+  e.respondWith(caches.match(r).then(hit=>hit?cleanRes(hit):fetch(r).then(res=>putIn(r,res))));
 });
 self.addEventListener('periodicsync',e=>{if(e.tag==='shortage-check')e.waitUntil(self.clients.matchAll().then(cs=>cs.forEach(c=>c.postMessage('check-shortages'))))});
 self.addEventListener('push',e=>{
