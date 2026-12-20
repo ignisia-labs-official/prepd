@@ -1,10 +1,11 @@
 {
   "cleanUrls": true,
+  "redirects": [ { "source": "/landing", "destination": "/landing/", "permanent": true } ],
   "functions": { "api/*.js": { "maxDuration": 60 } },
   "crons": [ { "path": "/api/remind", "schedule": "30 1 * * *" } ],
   "rewrites": [
     { "source": "/cloud/:path*", "destination": "https://prepd.ameeksinghv.workers.dev/:path*" },
-    { "source": "/((?!landing(?:/|$)).*)", "destination": "/index.html" }
+    { "source": "/((?!landing(?:/|$)).*)", "destination": "/index" }
   ],
   "headers": [
     { "source": "/(.*)", "headers": [
