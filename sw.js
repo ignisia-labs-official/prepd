@@ -17,7 +17,11 @@ self.addEventListener('fetch',e=>{
     e.respondWith(fetch(r).then(res=>putIn(r,res)).catch(()=>caches.match(r)));return;
   }
   if(r.mode==='navigate'){
-    e.respondWith(fetch(r).then(res=>putIn('index.html',res)).catch(()=>caches.match('index.html')));return;
+    e.respondWith((async()=>{
+      try{const res=await fetch(r);if(res&&res.ok){putIn('index.html',res);return res}}catch{}
+      try{const hit=await (await caches.open(V)).match('index.html')||await caches.match('index.html');if(hit)return hit}catch{}
+      return Response.error();
+    })());return;
   }
   if(!ASSET_PATHS.has(u.pathname)&&!ICON_RE.test(u.pathname)&&!VENDOR_RE.test(u.pathname))return;
   e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>putIn(r,res))));
