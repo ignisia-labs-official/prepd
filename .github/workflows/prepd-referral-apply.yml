@@ -2,7 +2,7 @@ name: One-off referral import
 on:
   push:
     paths:
-      - '.prepd-apply/**'
+      - '.github/workflows/prepd-referral-apply.yml'
 permissions:
   contents: write
 jobs:
