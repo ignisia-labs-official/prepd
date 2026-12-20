@@ -6,6 +6,8 @@ import {parseIngredients} from './ingredientParser.js';
 import {detectTimers} from './steps.js';
 import {classifyFast} from './foodcheck.js';
 import {left,status,stamp,SOON,diffD,learnShelf} from './shelf.js';
+import {receiptLine,receiptLines,mergeEntries,entriesFromData} from './receiptParser.js';
+export {receiptLine,receiptLines};
 export const soonCount=async()=>(await db.pantryItems.toArray()).filter(i=>status(i)!=='ok').length;
 export const counts=async()=>(await db.appSettings.get('saver'))?.value||{used:0,tossed:0};
 export async function act(id,k){
@@ -59,27 +61,11 @@ export async function ideas(names){
   }));
   return out.filter((x,i)=>out.findIndex(y=>y.id===x.id)===i).slice(0,6);
 }
-const SKIP=/\b(total|subtotal|gst\w*|gstin|cgst|sgst|igst|vat|tax|change|cash|card|upi|txn|visa|thank|thanks|invoice|bill|receipt|date|mrp|discount|saved|savings|balance|store|phone|tel|www|http\S*|round\w*|amount|qty|rate|price|hsn|fssai|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars|carry\s*bag|pos|terminal|barcode|batch|mfg)\b/i;
-const U={kg:'kg',g:'g',gm:'g',gms:'g',ml:'ml',l:'l',lt:'l',ltr:'l',pcs:'pcs',pc:'pcs',pkt:'pcs',pack:'pcs'};
-export function receiptLine(raw){
-  let l=String(raw).toLowerCase().replace(/[₹$€£|]|\brs\.?/g,' ');
-  if(!l.trim()||SKIP.test(l)||(l.match(/[a-z]/g)||[]).length<3)return null;
-  l=l.replace(/(?:\s+\d+[.,]\d{2}(?:\s+[a-fh-km-z])?)+\s*$/,' ');
-  let n=1,u=null,c=1;
-  const m=l.match(/(\d+(?:[.,]\d+)?)\s*(kg|gms?|g|ml|ltr|lt|l|pcs|pc|pkt|pack)\b/);
-  if(m){n=parseFloat(m[1].replace(',','.'));u=U[m[2]]||'pcs';l=l.replace(m[0],' ');if(u==='pcs'){c=n;n=1;u=null}}
-  const x=l.match(/(\d+)\s*[x×@](?=\s|\d)\s*|\s[x×@]\s*(\d+)\b/);
-  if(x){c*=+(x[1]||x[2]);l=l.replace(x[0],' ')}
-  else{const q=l.match(/^\s*(\d+)\s+(?=[a-z])/);if(q){c*=+q[1];l=l.replace(q[0],' ')}}
-  const name=l.replace(/[^a-z ]+/g,' ').split(/\s+/).filter(w=>w.length>1&&!/^(rs|mrp|pkt|pack|net|wt|gm)$/.test(w)).join(' ').trim();
-  if(name.length<3)return null;
-  return u?`${+(n*c).toFixed(2)} ${u} ${name}`:`${+c.toFixed(2)} ${name}`;
-}
-export const receiptLines=t=>String(t).split(/\r?\n/).map(receiptLine).filter(Boolean);
 export async function readEntries(entries,strict){
   await loadEngine();const out=[];let skipped=0;
-  for(const e of entries){
-    if(strict&&!classifyFast(e.line,null).food){skipped++;continue}
+  for(const e of entries||[]){
+    if(!e?.line)continue;
+    if(strict){let food=true;try{food=classifyFast(e.line,null).food}catch{}if(!food){skipped++;continue}}
     let items=null;try{items=await parseIngredients(e.line)}catch{}
     if(items?.length)out.push(...items.map(i=>({...i,src:e.src,low:e.conf!=null&&e.conf<72})));
     else if(strict)skipped++;
@@ -87,38 +73,75 @@ export async function readEntries(entries,strict){
   }
   out.skipped=skipped;return out;
 }
+// Prepare the photo: upscale small images, stretch contrast, and build a locally thresholded copy for a second OCR pass.
 const prep=f=>new Promise((res,rej)=>{
+  if(!f)return rej(new Error('Choose a receipt photo.'));
   const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{
-    const s=Math.min(2,2000/Math.max(im.width,im.height)),w=Math.round(im.width*s),h=Math.round(im.height*s);
-    const oc=document.createElement('canvas');oc.width=w;oc.height=h;oc.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
-    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(oc,0,0);
-    const d=x.getImageData(0,0,w,h),p=d.data;
-    for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2],v=Math.max(0,Math.min(255,(g-128)*1.5+128));p[i]=p[i+1]=p[i+2]=v}
-    x.putImageData(d,0,0);
-    const snap=b=>{
-      const pad=16,sx=Math.max(0,Math.floor(b.x0-pad)),sy=Math.max(0,Math.floor(b.y0-pad)),sw=Math.min(w-sx,Math.ceil(b.x1-b.x0+2*pad)),sh=Math.min(h-sy,Math.ceil(b.y1-b.y0+2*pad));
-      if(!(sw>0&&sh>0))return null;
-      const k=document.createElement('canvas');k.width=sw;k.height=sh;k.getContext('2d').drawImage(oc,sx,sy,sw,sh,0,0,sw,sh);
-      return k.toDataURL('image/jpeg',.82);
-    };
-    res({url:c.toDataURL('image/png'),snap});
+    try{
+      const mw=im.naturalWidth||im.width,mh=im.naturalHeight||im.height;
+      if(!mw||!mh)throw new Error('That image could not be read.');
+      const maxSide=Math.max(mw,mh),s=maxSide>1800?1800/maxSide:maxSide<1200?Math.min(3,1400/maxSide):1;
+      const w=Math.max(1,Math.round(mw*s)),h=Math.max(1,Math.round(mh*s));
+      const oc=document.createElement('canvas');oc.width=w;oc.height=h;const ox=oc.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,w,h);ox.drawImage(im,0,0,w,h);
+      URL.revokeObjectURL(u);
+      const gc=document.createElement('canvas');gc.width=w;gc.height=h;const gx=gc.getContext('2d');gx.drawImage(oc,0,0);
+      const gd=gx.getImageData(0,0,w,h),gp=gd.data,n=w*h,gray=new Uint8Array(n),hist=new Uint32Array(256);
+      for(let i=0,j=0;i<gp.length;i+=4,j++){const g=Math.round(.299*gp[i]+.587*gp[i+1]+.114*gp[i+2]);gray[j]=g;hist[g]++}
+      let lo=0,hi=255,acc=0;
+      for(let i=0;i<256;i++){acc+=hist[i];if(acc>=n*0.02){lo=i;break}}
+      acc=0;for(let i=255;i>=0;i--){acc+=hist[i];if(acc>=n*0.02){hi=i;break}}
+      if(hi-lo<20){lo=0;hi=255}
+      const span=hi-lo,cur=new Uint8Array(n);
+      for(let j=0;j<n;j++){const v=Math.max(0,Math.min(255,Math.round((gray[j]-lo)*255/span)));cur[j]=v;gp[j*4]=gp[j*4+1]=gp[j*4+2]=v}
+      gx.putImageData(gd,0,0);
+      const bc=document.createElement('canvas');bc.width=w;bc.height=h;const bx=bc.getContext('2d');
+      const bd=bx.createImageData(w,h),bp=bd.data,win=Math.max(11,Math.round(Math.min(w,h)/14)|1),r=win>>1;
+      const integ=new Float64Array((w+1)*(h+1));
+      for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){row+=cur[y*w+x];integ[(y+1)*(w+1)+x+1]=integ[y*(w+1)+x+1]+row}}
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const x0=Math.max(0,x-r),y0=Math.max(0,y-r),x1=Math.min(w-1,x+r),y1=Math.min(h-1,y+r),area=(x1-x0+1)*(y1-y0+1);
+        const sum=integ[(y1+1)*(w+1)+x1+1]-integ[y0*(w+1)+x1+1]-integ[(y1+1)*(w+1)+x0]+integ[y0*(w+1)+x0];
+        const v=cur[y*w+x]<(sum/area)*0.92?0:255,i=(y*w+x)*4;
+        bp[i]=bp[i+1]=bp[i+2]=v;bp[i+3]=255;
+      }
+      bx.putImageData(bd,0,0);
+      const snap=b=>{
+        try{
+          const x0=Number(b?.x0),y0=Number(b?.y0),x1=Number(b?.x1??b?.x0),y1=Number(b?.y1??b?.y0);
+          if(![x0,y0,x1,y1].every(Number.isFinite))return null;
+          const pad=16,sx=Math.max(0,Math.floor(Math.min(x0,x1)-pad)),sy=Math.max(0,Math.floor(Math.min(y0,y1)-pad)),sw=Math.min(w-sx,Math.ceil(Math.abs(x1-x0)+2*pad)),sh=Math.min(h-sy,Math.ceil(Math.abs(y1-y0)+2*pad));
+          if(!(sw>0&&sh>0))return null;
+          const k=document.createElement('canvas');k.width=sw;k.height=sh;const kx=k.getContext('2d');kx.fillStyle='#fff';kx.fillRect(0,0,sw,sh);kx.drawImage(oc,sx,sy,sw,sh,0,0,sw,sh);
+          return k.toDataURL('image/jpeg',.82);
+        }catch{return null}
+      };
+      res({url:gc.toDataURL('image/png'),alt:bc.toDataURL('image/png'),snap});
+    }catch(e){try{URL.revokeObjectURL(u)}catch{};rej(e)}
   };
-  im.onerror=rej;im.src=u;
+  im.onerror=()=>{try{URL.revokeObjectURL(u)}catch{};rej(new Error('Could not open that image. Try another photo.'))};
+  im.src=u;
 });
 export async function scan(file,onStatus=()=>{}){
-  const {url,snap}=await prep(file);
+  const {url,alt,snap}=await prep(file);
   onStatus('Loading reader…');
   const T=await import('./vendor/tesseract/tesseract.esm.js'),Z=T.default?.createWorker?T.default:T;
   // Worker and core are served from this origin. Only language data comes from the pinned public tessdata host.
   const base=location.href;
   const w=await Z.createWorker('eng',1,{workerPath:new URL('vendor/tesseract/worker.min.js',base).href,corePath:new URL('vendor/tesseract/core',base).href,langPath:'https://tessdata.projectnaptha.com/4.0.0',workerBlobURL:false});
+  const read=async(img,psm)=>{
+    try{if(psm)await w.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'})}catch{}
+    const {data}=await w.recognize(img);
+    return entriesFromData(data,snap);
+  };
   try{
     onStatus('Reading receipt…');
-    const {data}=await w.recognize(url);
-    const ls=data.lines||(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])),entries=[];
-    if(ls.length){for(const l of ls){const line=receiptLine(l.text);if(line)entries.push({line,conf:l.confidence,src:l.bbox?{snap:()=>snap(l.bbox)}:undefined})}}
-    else for(const line of receiptLines(data.text||''))entries.push({line});
+    let entries=await read(url,'6');
+    const confs=entries.map(e=>e.conf).filter(c=>typeof c==='number'),avg=confs.length?confs.reduce((a,b)=>a+b,0)/confs.length:0;
+    if(entries.length<4||(confs.length&&avg<72)){
+      onStatus('Double-checking the small print…');
+      try{const more=await read(alt,'6');entries=mergeEntries([...entries,...more])}catch{}
+    }
     return {entries};
   }finally{try{await w.terminate()}catch{}}
 }

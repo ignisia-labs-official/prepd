@@ -1,5 +1,6 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {E} from './errors.js';
+import {newRecoveryCodes,normalizeRecoveryCode,isValidRecoveryCode} from './recovery.js';
 import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignup,referralAfterSync,referralAfterTouch,referralDeleteUser} from './referral.js';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
@@ -16,7 +17,6 @@ const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Conte
 const BAD=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 const cs=(s,max=80)=>String(s??'').normalize('NFC').replace(BAD,'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const num=(v,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):null};
-const keyOf=n=>String(n||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim().split(' ').map(w=>w.replace(/([bdgkjp])h/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1')).join(' ');
 // Vercel overwrites X-Forwarded-For with the visitor IP and forwards it on external rewrites; direct callers can spoof it, so per-account limits remain the primary boundary.
 const ipOf=req=>{
   const xff=(req.headers.get('X-Forwarded-For')||'').split(',')[0].trim();
@@ -39,20 +39,6 @@ function pushEndpoint(s){
     if(typeof k.p256dh!=='string'||typeof k.auth!=='string'||k.p256dh.length>300||k.auth.length>300)return null;
     return ep;
   }catch{return null}
-}
-function outIng(a){
-  return (Array.isArray(a)?a:[]).slice(0,60).map(i=>{
-    if(!i||typeof i!=='object')return null;
-    const unit=String(i.unit||'');
-    return {...i,name:cs(i.name,80),qty:num(i.qty,0,100000)??0,unit:UNITS.has(unit)?unit:'g'};
-  }).filter(Boolean);
-}
-const outSteps=a=>(Array.isArray(a)?a:[]).slice(0,60).map(s=>cs(s,2000)).filter(Boolean);
-function cleanIng(i){
-  const name=cs(i?.name,60).toLowerCase(),qty=num(i?.qty,0,100000),unit=String(i?.unit||'');
-  if(!name||qty==null||!UNITS.has(unit))return null;
-  const m=i.macros||{};
-  return {name,qty,unit,macros:{calories:num(m.calories,0,100000)||0,protein:num(m.protein,0,100000)||0,carbs:num(m.carbs,0,100000)||0,fat:num(m.fat,0,100000)||0},taste:!!i.taste,d:num(i.d,0,20),pc:num(i.pc,0,5000)};
 }
 function cleanCorr(r){
   if(!r||typeof r!=='object')return null;
@@ -92,6 +78,20 @@ const PWMSG='Choose a stronger password: at least 8 characters and not a common 
 const hk=(env,u)=>crypto.subtle.importKey('raw',enc.encode(env.TOKEN_SECRET),{name:'HMAC',hash:'SHA-256'},false,u);
 const sign=async(env,s)=>b64(new Uint8Array(await crypto.subtle.sign('HMAC',await hk(env,['sign']),enc.encode(s))));
 const pack=async(env,o)=>{const p=b64(enc.encode(JSON.stringify(o)));return p+'.'+await sign(env,p)};
+const RC_DDL='CREATE TABLE IF NOT EXISTS recovery_codes(user_id TEXT NOT NULL,code_hash TEXT NOT NULL,created INTEGER NOT NULL,used_at INTEGER,PRIMARY KEY(user_id,code_hash))';
+const SE_DDL='CREATE TABLE IF NOT EXISTS signup_events(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL UNIQUE,created INTEGER NOT NULL,source TEXT,invite_code TEXT,invited INTEGER NOT NULL DEFAULT 0)';
+let RC_READY=false,SE_READY=false;
+async function ensureRecovery(env){if(RC_READY)return;await run(env,RC_DDL);RC_READY=true}
+async function ensureSignups(env){if(SE_READY)return;await run(env,SE_DDL);SE_READY=true}
+const rcHash=(env,uid,code)=>sign(env,'rc:'+uid+':'+normalizeRecoveryCode(code));
+async function issueRecoveryCodes(env,userId,replace=false){
+  await ensureRecovery(env);
+  const codes=newRecoveryCodes(),now=Date.now(),stmts=[replace?env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(userId):env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=? AND used_at IS NOT NULL').bind(userId)];
+  for(const c of codes)stmts.push(env.DB.prepare('INSERT OR IGNORE INTO recovery_codes(user_id,code_hash,created,used_at) VALUES(?,?,?,NULL)').bind(userId,await rcHash(env,userId,c),now));
+  await env.DB.batch(stmts);
+  return codes;
+}
+const refSrc=v=>{const s=String(v||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40);return s||''};
 async function unpack(env,t){
   const [p,s]=String(t||'').split('.');if(!p||!s)return null;
   try{
@@ -152,9 +152,17 @@ H['/auth/signup']=async c=>{
   const id=crypto.randomUUID(),n=Date.now();
   try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,cs(b.v,40))}
   catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
-  try{await referralAfterSignup(env,{id,username:u,uk:u.toLowerCase()},b.invite)}catch(e){console.error('referral signup',e)}
+  let invited=false;
+  try{invited=!!(await referralAfterSignup(env,{id,username:u,uk:u.toLowerCase()},b.invite))}catch(e){console.error('referral signup',e)}
+  let recoveryCodes=[];
+  try{recoveryCodes=await issueRecoveryCodes(env,id)}catch(e){console.error('recovery codes',e)}
+  try{
+    const code=String(b.invite||'').trim().toUpperCase(),inv=/^[A-Z0-9]{8}$/.test(code)?code:null;
+    await ensureSignups(env);
+    await run(env,'INSERT OR IGNORE INTO signup_events(user_id,created,source,invite_code,invited) VALUES(?,?,?,?,?)',id,n,refSrc(b.ref)||(invited?'invite':'direct'),inv,invited?1:0);
+  }catch(e){console.error('signup tracking',e)}
   c.setSession(await newSession(env,id));
-  return {username:u};
+  return {username:u,recoveryCodes};
 };
 H['/auth/signin']=async c=>{
   const {env,b}=c,u=String(b.u||'').trim().toLowerCase(),p=String(b.p||'').slice(0,200);
@@ -178,14 +186,40 @@ H['/auth/verify']=async c=>{
   if(v.needUpgrade)await run(c.env,'UPDATE users SET pw=? WHERE id=?',await hashPw(p),u.id);
   return {ok:1};
 };
+H['/auth/recover']=async c=>{
+  const {env,b}=c;await limit(c,'auth');
+  const u=String(b.u||'').trim().toLowerCase(),code=normalizeRecoveryCode(b.code),p=String(b.p||'').slice(0,200);
+  if(!NAME.test(u)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  await limit(c,'auth','r:'+u);
+  if(!isValidRecoveryCode(code)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  const r=await first(env,'SELECT id FROM users WHERE uk=?',u);
+  if(!r){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  if(pwBad(p,u))throw new E(PWMSG);
+  await ensureRecovery(env);
+  const h=await rcHash(env,r.id,code),t=Date.now(),nh=await hashPw(p);
+  // One batch: mark the code used, change the password and clear sessions only if that code was just marked used.
+  const rs=await env.DB.batch([
+    env.DB.prepare('UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL').bind(t,r.id,h),
+    env.DB.prepare('UPDATE users SET pw=? WHERE id=? AND EXISTS (SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at=?)').bind(nh,r.id,r.id,h,t),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at=?)').bind(r.id,r.id,h,t)]);
+  if((rs[0]?.meta?.changes||0)!==1||(rs[1]?.meta?.changes||0)!==1)throw new E('That username or recovery code is wrong.',401);
+  SC.clear();c.clearSession();
+  return {ok:1};
+};
+H['/auth/recovery-new']=async c=>{
+  const {env}=c;await H['/auth/verify'](c);const u=await who(c);await limit(c,'write',u.id);
+  return {ok:1,codes:await issueRecoveryCodes(env,u.id,true)};
+};
 H['/auth/delete']=async c=>{
   const {env,b}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
   try{await referralDeleteUser(env,id)}catch{}
-  if(b.shared){
-    st.push(env.DB.prepare('DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=? AND uses=0)').bind(id));
-    st.push(env.DB.prepare('DELETE FROM recipes_public WHERE created_by=? AND uses=0').bind(id));
-  }
-  st.push(env.DB.prepare('UPDATE recipes_public SET created_by=NULL WHERE created_by=?').bind(id));
+  try{await ensureRecovery(env);await ensureSignups(env)}catch{}
+  // Recipe sharing is removed. Delete legacy shared rows only when those tables still exist.
+  for(const [q,...args] of [
+    ['DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=?)',id],
+    ['DELETE FROM recipes_public WHERE created_by=?',id],
+    ['DELETE FROM shared_inbox WHERE from_user=? OR to_user=?',id,id]
+  ]){try{await env.DB.prepare(q).bind(...args).run()}catch{}}
   // Hand over or remove the user's family, then clean rows that referenced this user.
   const handled=new Set(),fam=await first(env,'SELECT family_id,role FROM family_members WHERE user_id=?',id);
   if(fam){
@@ -202,11 +236,11 @@ H['/auth/delete']=async c=>{
     else st.push(env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(f.id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(f.id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(f.id));
   }
   st.push(env.DB.prepare('DELETE FROM family_invites WHERE from_user=? OR to_user=?').bind(id,id));
-  st.push(env.DB.prepare('DELETE FROM shared_inbox WHERE from_user=? OR to_user=?').bind(id,id));
   st.push(env.DB.prepare("DELETE FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'").bind(id,id));
   for(const t of ['sync_rows','sessions','passkeys','push_subs','push_state','corr_votes'])st.push(env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id));
   await run(env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
   st.push(env.DB.prepare('DELETE FROM recipe_uses WHERE user_id=?').bind(id));
+  try{st.push(env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(id));st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id))}catch{}
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
   await env.DB.batch(st);SC.clear();c.clearSession();return {ok:1};
 };
@@ -259,72 +293,6 @@ H['/sync']=async c=>{
   out.sort((a,b)=>a.st-b.st);
   const more=out.length>500;if(more)out.length=500;
   return {rows:out,more,cursor:out.length?out[out.length-1].st:since};
-};
-H['/shared/counts']=async c=>{const u=await who(c);const r=await first(c.env,'SELECT COUNT(*) total,COALESCE(SUM(uses=0),0) unused FROM recipes_public WHERE created_by=?',u.id);return {total:r.total||0,unused:r.unused||0}};
-H['/recipes/share']=async c=>{
-  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
-  const name=cs(b.name,80),key=keyOf(name),ing=(Array.isArray(b.ingredients)?b.ingredients:[]).slice(0,60).map(cleanIng).filter(Boolean);
-  if(!name||!key||ing.length<2)return {ok:0};
-  const ij=JSON.stringify(ing);if(ij.length>40000)return {ok:0};
-  const ex=await first(env,'SELECT id FROM recipes_public WHERE created_by=? AND name_key=?',u.id,key);
-  if(ex)return {ok:1,id:ex.id};
-  const id=crypto.randomUUID(),url=/^https?:\/\//i.test(String(b.url||''))?cs(b.url,500).replace(/\s/g,''):null;
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO recipes_public(id,name,name_key,ingredients,servings,source_url,steps,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,name,key,ij,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),url,JSON.stringify((Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>cs(s,1000)).filter(Boolean)),u.id,Date.now()),
-    env.DB.prepare("INSERT OR IGNORE INTO recipe_ings(name,recipe_id) SELECT DISTINCT lower(trim(json_extract(value,'$.name'))),?1 FROM json_each(?2) WHERE json_extract(value,'$.name') IS NOT NULL").bind(id,ij)]);
-  return {ok:1,id};
-};
-H['/recipes/get']=async c=>{
-  const id=String(c.b.id||'').slice(0,60);if(!id)return {r:null};
-  const r=await first(c.env,'SELECT id,name,ingredients,servings,source_url,steps FROM recipes_public WHERE id=?',id);
-  if(!r)return {r:null};
-  let ing=[],st=[];try{ing=outIng(JSON.parse(r.ingredients))}catch{}try{st=outSteps(JSON.parse(r.steps||'[]'))}catch{}
-  return {r:{id:r.id,name:r.name,servings:r.servings,ingredients:ing,sourceUrl:r.source_url||'',steps:st}};
-};
-H['/recipes/find']=async c=>{
-  await who(c);
-  const name=cs(c.b.name,80),raw=String(c.b.key||'').slice(0,100),key=name?keyOf(name):(/^[a-z0-9 ]{1,100}$/.test(raw)?raw:'');
-  if(!key)return {r:null};
-  for(const r of await all(c.env,'SELECT id,name,ingredients,servings,steps FROM recipes_public WHERE name_key=? ORDER BY uses DESC, created ASC LIMIT 5',key)){
-    let ing=[];try{ing=outIng(JSON.parse(r.ingredients))}catch{}
-    if(ing.length>=3){let st=[];try{st=outSteps(JSON.parse(r.steps||'[]'))}catch{}return {r:{id:r.id,name:r.name,servings:r.servings,ingredients:ing,steps:st}}}
-  }
-  return {r:null};
-};
-H['/recipes/use']=async c=>{
-  const u=await who(c);await limit(c,'write',u.id);
-  const id=String(c.b.id||'').slice(0,60);if(!id)return {ok:1};
-  if(!await first(c.env,'SELECT 1 x FROM recipes_public WHERE id=?',id))return {ok:1};
-  await run(c.env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
-  const ins=await run(c.env,'INSERT OR IGNORE INTO recipe_uses(recipe_id,user_id,created) VALUES(?,?,?)',id,u.id,Date.now());
-  if(ins.meta.changes===1)await run(c.env,'UPDATE recipes_public SET uses=uses+1 WHERE id=?',id);
-  return {ok:1};
-};
-H['/inbox/send']=async c=>{
-  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
-  const to=String(b.to||'').trim().toLowerCase();
-  if(!NAME.test(to))throw new E('Enter a valid username.');
-  const target=await first(env,'SELECT id,username FROM users WHERE uk=?',to);
-  if(!target)return {ok:1}; // no username-existence oracle
-  if(target.id===u.id)throw new E('You can’t send a recipe to yourself.');
-  const sent=await first(env,'SELECT COUNT(*) n FROM shared_inbox WHERE from_user=? AND created>?',u.id,Date.now()-864e5);
-  if((sent?.n||0)>=20)throw new E('Daily sharing limit reached (20 recipes/day). Try again tomorrow.',429);
-  const name=cs(b.name,80),ing=(Array.isArray(b.ingredients)?b.ingredients:[]).slice(0,60).map(i=>{const unit=String(i?.unit||'');return {name:cs(i?.name,60),qty:num(i?.qty,0,100000)||0,unit:UNITS.has(unit)?unit:'g'}}).filter(i=>i.name);
-  if(!name||!ing.length)throw new E('Recipe needs a name and at least one ingredient.');
-  const st=(Array.isArray(b.steps)?b.steps:[]).slice(0,60).map(s=>cs(s,1000)).filter(Boolean);
-  const url=/^https?:\/\//i.test(String(b.sourceUrl||''))?cs(b.sourceUrl,500).replace(/\s/g,''):null;
-  const id=crypto.randomUUID();
-  await run(env,'INSERT INTO shared_inbox(id,from_user,from_name,to_user,name,servings,ingredients,steps,source_url,created) VALUES(?,?,?,?,?,?,?,?,?,?)',id,u.id,u.name,target.id,name,Math.max(1,Math.min(100,Math.round(+b.servings)||1)),JSON.stringify(ing),JSON.stringify(st),url,Date.now());
-  return {ok:1};
-};
-H['/inbox/list']=async c=>{
-  const u=await who(c);
-  const rs=await all(c.env,'SELECT id,from_name,name,servings,ingredients,steps,source_url,created FROM shared_inbox WHERE to_user=? ORDER BY created DESC LIMIT 50',u.id);
-  return {items:rs.map(r=>{let ing=[],st=[];try{ing=outIng(JSON.parse(r.ingredients))}catch{}try{st=outSteps(JSON.parse(r.steps||'[]'))}catch{}return {id:r.id,from:r.from_name,name:r.name,servings:r.servings,ingredients:ing,steps:st,sourceUrl:r.source_url||'',created:r.created}})};
-};
-H['/inbox/delete']=async c=>{
-  const u=await who(c),id=String(c.b.id||'').slice(0,60);if(!id)throw new E('Bad request');
-  await run(c.env,'DELETE FROM shared_inbox WHERE id=? AND to_user=?',id,u.id);return {ok:1};
 };
 H['/family/status']=async c=>{
   const {env}=c,u=await who(c);
@@ -381,10 +349,6 @@ H['/family/leave']=async c=>{
   if(!next)await env.DB.batch([env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(m.family_id)]);
   else if(m.role==='owner')await env.DB.batch([env.DB.prepare('UPDATE family_members SET role=? WHERE family_id=? AND user_id=?').bind('owner',m.family_id,next.user_id),env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,m.family_id)]);
   return {ok:1};
-};
-H['/ingredient/known']=async c=>{
-  await who(c);const n=(Array.isArray(c.b.names)?c.b.names:[]).slice(0,4).map(x=>String(x).slice(0,80));if(!n.length)return {known:false};
-  return {known:!!await first(c.env,`SELECT 1 x FROM recipe_ings WHERE name IN (${n.map(()=>'?').join(',')}) LIMIT 1`,...n)};
 };
 H['/corrections/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);

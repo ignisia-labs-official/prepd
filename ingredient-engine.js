@@ -1142,6 +1142,37 @@ for (const ingredient of INGREDIENTS) {
   registerAlias(ingredient.name.toLowerCase().replace(/-/g, " "), ingredient);
   for (const alias of ingredient.aliases) registerAlias(alias, ingredient);
 }
+const MAX_TEXT_LEN = 4000;
+const MAX_NAME_LEN = 120;
+const MAX_QTY = 100000;
+const MAX_INPUT_LINES = 1000;
+const MAX_ITEMS = 2000;
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const PROTO_KEYS = new Set(["__proto__","prototype","constructor","tostring","valueof","hasownproperty","isprototypeof","propertyisenumerable","tolocalestring","__definegetter__","__definesetter__","__lookupgetter__","__lookupsetter__"]);
+function coerceText(input) {
+  if (typeof input === "string") return input;
+  if (input == null || typeof input === "symbol" || typeof input === "function") return "";
+  if (typeof input === "object") {
+    try { if (typeof input.toString !== "function") return ""; const s = String(input); return s === "[object Object]" ? "" : s; } catch (_e) { return ""; }
+  }
+  try { return String(input); } catch (_e) { return ""; }
+}
+const clampNumber = (v, hi = MAX_QTY) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(hi, n)) : hi; };
+function sanitizeItem(item) {
+  if (!item || typeof item !== "object") return null;
+  if (item.quantity != null) { const q = Number(item.quantity); item.quantity = Number.isFinite(q) ? Math.max(0, Math.min(MAX_QTY, q)) : null; }
+  if (item.grams != null) { const g = Number(item.grams); item.grams = Number.isFinite(g) ? Math.max(0, Math.min(MAX_QTY * 1000, g)) : 0; }
+  if (item.displayQty != null) { const d = Number(item.displayQty); item.displayQty = Number.isFinite(d) ? Math.max(0, Math.min(MAX_QTY, d)) : 0; }
+  if (item.range && typeof item.range === "object") { const a = Number(item.range.min), b = Number(item.range.max); if (Number.isFinite(a) && Number.isFinite(b)) item.range = { ...item.range, min: Math.max(0, Math.min(MAX_QTY, Math.min(a, b))), max: Math.max(0, Math.min(MAX_QTY, Math.max(a, b))) }; }
+  if (item.nutrition && typeof item.nutrition === "object") { for (const k of ["kcal","protein","carbs","fat"]) { if (item.nutrition[k] != null) { const v = Number(item.nutrition[k]); item.nutrition[k] = Number.isFinite(v) ? Math.max(0, Math.min(1e7, v)) : 0; } } }
+  let name = typeof item.name === "string" ? item.name.replace(CONTROL_RE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LEN) : "";
+  if (!name || PROTO_KEYS.has(name.toLowerCase())) name = "Ingredient";
+  item.name = name;
+  if (typeof item.canonicalName === "string") { const c = item.canonicalName.replace(CONTROL_RE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LEN); item.canonicalName = !c || PROTO_KEYS.has(c.toLowerCase()) ? name : c; }
+  if (typeof item.input === "string") item.input = item.input.replace(CONTROL_RE, " ").slice(0, MAX_TEXT_LEN);
+  if (typeof item.preparation === "string") item.preparation = item.preparation.replace(CONTROL_RE, " ").slice(0, 200);
+  return item;
+}
 const NORM_CACHE = new Map();
 const CACHE_LIMIT = 12000;
 const NON_ASCII_RE = /[^\x09\x0A\x20-\x7E]/;
@@ -1150,12 +1181,12 @@ const SLASH_RE = /\s*\/\s*/g;
 const WS_RE = /\s+/g;
 const TAIL_PUNCT_RE = /[.;:]+$/;
 export function normalizeText(input) {
-  const key = input == null ? "" : String(input);
-  const cached = NORM_CACHE.get(key);
+  const key = coerceText(input).replace(CONTROL_RE, " ").slice(0, MAX_TEXT_LEN);
+  const cacheable = key.length <= 2000;
+  const cached = cacheable ? NORM_CACHE.get(key) : undefined;
   if (cached !== undefined) return cached;
   const value = normalizeUncached(key);
-  if (NORM_CACHE.size >= CACHE_LIMIT) NORM_CACHE.clear();
-  NORM_CACHE.set(key, value);
+  if (cacheable) { if (NORM_CACHE.size >= CACHE_LIMIT) NORM_CACHE.clear(); NORM_CACHE.set(key, value); }
   return value;
 }
 function normalizeUncached(input) {
@@ -1188,7 +1219,8 @@ const TOKEN_RE = /(\d+\s+\d+\s*\/\s*\d+)|(\d+\s*\/\s*\d+)|(\d+(?:\.\d+)?)|([a-z]
 const TOKEN_CACHE = new Map();
 export function tokenize(input) {
   const text = normalizeText(input);
-  const cached = TOKEN_CACHE.get(text);
+  const cacheable = text.length <= 2000;
+  const cached = cacheable ? TOKEN_CACHE.get(text) : undefined;
   if (cached !== undefined) return cached;
   const tokens = [];
   let m;
@@ -1200,8 +1232,7 @@ export function tokenize(input) {
     else if (m[4] !== undefined) tokens.push({ type: "word", value: m[4], raw: m[4] });
     else tokens.push({ type: "punct", value: m[5], raw: m[5] });
   }
-  if (TOKEN_CACHE.size >= CACHE_LIMIT) TOKEN_CACHE.clear();
-  TOKEN_CACHE.set(text, tokens);
+  if (cacheable) { if (TOKEN_CACHE.size >= CACHE_LIMIT) TOKEN_CACHE.clear(); TOKEN_CACHE.set(text, tokens); }
   return tokens;
 }
 function evalFractionToken(text) {
@@ -1237,7 +1268,7 @@ function readNumberAtom(text) {
   return null;
 }
 export function parseQuantityPrefix(input) {
-  const text = String(input == null ? "" : input);
+  const text = coerceText(input).slice(0, MAX_TEXT_LEN);
   let pos = 0;
   const rest = () => text.slice(pos);
   const skipWs = () => {
@@ -1277,7 +1308,7 @@ export function parseQuantityPrefix(input) {
     }
   }
   skipWs();
-  return { value, min, max, isRange, approximate, article: Boolean(first.article), pos };
+  return { value: clampNumber(value), min: clampNumber(min), max: clampNumber(max), isRange, approximate, article: Boolean(first.article), pos };
 }
 function parseUnitPrefix(text) {
   const parts = [];
@@ -2235,7 +2266,8 @@ const CITRUS_ONE_RE = /^(juice|zest)\s+of\s+(.+)$/;
 const PAREN_RE = /\(([^)]*)\)/g;
 const PAREN_METRIC_RE = /^(\d+(?:\.\d+)?)\s*([a-z][a-z. ]*)$/;
 export function analyze(input, options = {}) {
-  const raw = String(input == null ? "" : input).trim();
+  options = options && typeof options === "object" ? options : {};
+  const raw = (typeof input === "string" ? input : "").replace(CONTROL_RE, " ").slice(0, MAX_TEXT_LEN).trim();
   const normalized = normalizeText(raw);
   if (!normalized) throw new TypeError("parseIngredient(): input must be a non-empty string");
   if (isSectionHeader(normalized)) return [];
@@ -2297,7 +2329,7 @@ export function analyze(input, options = {}) {
   let multiplier = null;
   const multiplierMatch = /^(\d+(?:\.\d+)?)\s*[x×]\s*(?=\d)/.exec(text);
   if (multiplierMatch) {
-    multiplier = parseFloat(multiplierMatch[1]);
+    multiplier = clampNumber(multiplierMatch[1]);
     text = text.slice(multiplierMatch[0].length).trim();
   }
   const node = parseQuantityPrefix(text);
@@ -2403,6 +2435,7 @@ export function analyze(input, options = {}) {
       items.push(buildItem(base));
     }
   }
+  for (let i = items.length - 1; i >= 0; i--) { const cleanItem = sanitizeItem(items[i]); if (cleanItem) items[i] = cleanItem; else items.splice(i, 1); }
   const detail = options.detail;
   if ((detail === "low" || detail === "medium") && items.length) {
     const minRank = DETAIL_MIN_RANK[detail];
@@ -2416,13 +2449,20 @@ export function analyze(input, options = {}) {
   return items;
 }
 export function parseIngredients(input, options = {}) {
-  const text = String(input == null ? "" : input);
-  const lines = text.split(/\r?\n|;/).map((line) => line.trim()).filter(Boolean);
-  const store = options && options.corrections && typeof options.corrections.applyLearned === "function" ? options.corrections : null;
+  options = options && typeof options === "object" ? options : {};
+  const text = (typeof input === "string" ? input : "").slice(0, 200000);
+  const lines = text.split(/\r?\n|;/).map((line) => line.trim()).filter(Boolean).slice(0, MAX_INPUT_LINES);
+  let store = null;
+  try { if (options.corrections && typeof options.corrections.applyLearned === "function") store = options.corrections; } catch (_e) { store = null; }
   const items = [];
   for (const line of lines) {
-    const parsed = analyze(line, options);
-    items.push(...(store ? store.applyLearned(line, parsed, { userId: options.userId }) : parsed));
+    let parsed; try { parsed = analyze(line, options); } catch (_e) { continue; }
+    let learned = parsed;
+    if (store) { try { learned = store.applyLearned(line, parsed, { userId: options.userId }); } catch (_e) { learned = parsed; } }
+    for (const entry of Array.isArray(learned) ? learned : parsed) {
+      const cleanItem = sanitizeItem(entry);
+      if (cleanItem) { items.push(cleanItem); if (items.length >= MAX_ITEMS) return items; }
+    }
   }
   return items;
 }
@@ -2462,8 +2502,11 @@ export function getTaxonomy() {
   });
 }
 export function getIngredient(name) {
-  const key = String(name || "").toLowerCase().trim();
-  return ALIAS_TO_INGREDIENT.get(key) || ALIAS_TO_INGREDIENT.get(singularize(key)) || INGREDIENT_BY_ID.get(key) || null;
+  const key = coerceText(name).toLowerCase().trim().slice(0, MAX_NAME_LEN);
+  if (!key || PROTO_KEYS.has(key)) return null;
+  let single = key;
+  try { single = singularize(key); } catch (_e) { single = key; }
+  return ALIAS_TO_INGREDIENT.get(key) || (single !== key ? ALIAS_TO_INGREDIENT.get(single) : undefined) || INGREDIENT_BY_ID.get(key) || null;
 }
 const IngredientEngine = Object.freeze({
   VERSION,
@@ -2502,7 +2545,7 @@ const HTML_ENTITIES = Object.freeze({
   "&frac14;": "1/4", "&frac34;": "3/4",
 });
 function stripStepMarkup(text) {
-  return String(text == null ? "" : text)
+  return coerceText(text).replace(CONTROL_RE, " ").slice(0, 100000)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(?:p|li|div|h[1-6]|tr)>/gi, "\n")
     .replace(/<[^>]*>/g, " ")
@@ -2621,8 +2664,8 @@ function scorePrefaceStep(text) {
 const PREFACE_KEEP = 2;
 export function stripPreface(steps) {
   if (!Array.isArray(steps) || steps.length === 0) return steps;
-  const entries = steps.map((step) => {
-    const text = String(step == null ? "" : step);
+  const entries = steps.slice(0, 1000).map((step) => {
+    const text = coerceText(step).replace(CONTROL_RE, " ").slice(0, MAX_TEXT_LEN);
     return {
       text,
       score: scorePrefaceStep(text),
@@ -2896,27 +2939,29 @@ function collectMentionedIngredients(stepText, allowed) {
 function allowedIngredientNames(ingredients) {
   if (!Array.isArray(ingredients) || ingredients.length === 0) return null;
   const allowed = new Set();
-  for (const entry of ingredients) {
+  for (const entry of ingredients.slice(0, 200)) {
     if (!entry) continue;
     if (typeof entry === "string") {
-      let name = titleCase(entry);
+      const src = entry.slice(0, 500);
+      let name = titleCase(src);
       try {
-        const parsed = analyze(entry)[0];
+        const parsed = analyze(src)[0];
         if (parsed && parsed.name) name = parsed.name;
       } catch (_error) {
-        name = titleCase(entry);
+        name = titleCase(src);
       }
-      allowed.add(String(name).toLowerCase());
+      allowed.add(coerceText(name).toLowerCase().slice(0, MAX_NAME_LEN));
     } else if (typeof entry === "object" && entry.name) {
-      allowed.add(String(entry.canonicalName || entry.name).toLowerCase());
+      allowed.add(coerceText(entry.canonicalName || entry.name).toLowerCase().slice(0, MAX_NAME_LEN));
     }
   }
   return allowed;
 }
 export function parseRecipeSteps(text, options = {}) {
+  options = options && typeof options === "object" ? options : {};
   const warnings = [];
   const allowed = allowedIngredientNames(options.ingredients);
-  const texts = stripPreface(splitStepsText(text));
+  const texts = stripPreface(splitStepsText(text)).slice(0, 500);
   const steps = texts.map((stepText, index) => {
     const analysis = analyzeDurations(stepText);
     for (const warning of analysis.warnings) warnings.push(`Step ${index + 1}: ${warning}`);

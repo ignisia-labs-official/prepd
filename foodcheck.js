@@ -1,12 +1,11 @@
 // Decides whether something added to the grocery list is food (goes to the pantry when bought) or not (napkins,
 // soap…), so nobody has to pick. Stages, in order:
 //   0. what the user told us before   1. it is an ingredient in their meals (or already in their pantry)
-//   2. the ingredient engine knows it  3. it is an ingredient in any recipe saved on the platform (checked online)
+//   2. the ingredient engine knows it
 // Anything left is not food: it stays on the list but never goes into the pantry.
 import {db} from './db.js';
 import {engine} from './engine.js';
 import {nk} from './inventoryEngine.js';
-import * as cloud from './cloud.js';
 // Words that mean "not food", even when the engine's fuzzy matching finds something similar ("cling wrap" -> tortillas).
 const NONFOOD=/\b(napkins?|tissues?|paper towels?|toilet|soaps?|detergent|shampoo|conditioner|toothpaste|toothbrush|sponges?|scrubber|foil|cling|trash|garbage|bin bags?|batter(?:y|ies)|bulbs?|candles?|matchbox|matches|lighter|cleaner|bleach|phenyl|disinfectant|sanitizer|diapers?|razors?|deodorant|lotion|mask|gloves|brush|mop|broom|dustbin|cutlery|straws?|zip ?lock|containers?|filters?|charger|cable|notebook|tape|glue|scissors|freshener|towels?|dish ?wash|hand ?wash|laundry|floss|cotton|sanitary|pads?)\b/i;
 // Everyday groceries the engine doesn't list.
@@ -39,8 +38,4 @@ export function classifyFast(name,known){
   if(engineKnows(name))return {food:true,why:'known ingredient'};
   if(FOODISH.test(name)&&!NONFOOD.test(name))return {food:true,why:'known grocery'};
   return {food:false,why:'not found'};
-}
-// Stage 3: is it an ingredient in any recipe saved on the platform? Null when offline or not set up.
-export async function classifyCommunity(name){
-  try{return await Promise.race([cloud.ingredientKnown(name),new Promise(r=>setTimeout(()=>r(null),3000))])}catch{return null}
 }

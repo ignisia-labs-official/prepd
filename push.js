@@ -4,11 +4,13 @@ export const configured=()=>!!cfg.VAPID_PUBLIC_KEY;
 export const supported=()=>configured()&&'serviceWorker'in navigator&&'PushManager'in window&&typeof Notification!=='undefined';
 const key=s=>{const raw=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0))};
 // 'unconfigured' | 'unsupported' | 'blocked' | 'off' | 'on'
+// Wait briefly for the service worker so Settings renders fast even on a first visit.
+const swReady=ms=>Promise.race([navigator.serviceWorker.ready,new Promise(res=>setTimeout(()=>res(null),ms))]);
 export async function status(){
   if(!configured())return 'unconfigured';
   if(!supported())return 'unsupported';
   if(Notification.permission==='denied')return 'blocked';
-  try{const reg=await navigator.serviceWorker.ready;return (await reg.pushManager.getSubscription())?'on':'off'}catch{return 'off'}
+  try{const reg=await swReady(80);if(!reg)return 'off';return (await reg.pushManager.getSubscription())?'on':'off'}catch{return 'off'}
 }
 export async function enable(){
   if(!supported())throw new Error('This browser can’t show reminders. On iPhone, add Prepd to your Home Screen first.');

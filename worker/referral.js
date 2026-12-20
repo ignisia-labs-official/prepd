@@ -10,7 +10,7 @@ const REQUIRED = [
   'attachment_get', 'attachment_insert', 'attachment_mark_rewarded', 'attachment_sender_day', 'attachment_sender_week', 'attachment_24h',
   'events_for_attachments_24h', 'event_exists', 'event_insert', 'event_confirm_due', 'event_counts',
   'plans_by_user', 'recipes_by_user', 'delete_events', 'event_revoke', 'delete_attachments', 'delete_codes',
-  'limit_get', 'limit_upsert', 'limit_prune'
+  'limit_get', 'limit_upsert', 'limit_prune', 'user_joined', 'attachment_last_sender'
 ];
 for (const n of REQUIRED) {
   if (!Q[n]) throw new Error('Missing referral SQL block: ' + n);
@@ -106,12 +106,18 @@ async function statusOf(env, userId) {
   const t = Date.now();
   await confirmDue(env, userId, t);
   const r = await ensureCode(env, userId);
-  const c = await first(env, 'event_counts', userId);
+  const [c, u, a] = await Promise.all([
+    first(env, 'event_counts', userId),
+    first(env, 'user_joined', userId),
+    first(env, 'attachment_last_sender', userId)
+  ]);
   return {
     code: r.code,
     shareId: r.share_id,
     pending: Number(c?.pending) || 0,
-    confirmed: Number(c?.confirmed) || 0
+    confirmed: Number(c?.confirmed) || 0,
+    joinedAt: Number(u?.created) || 0,
+    lastInviteAt: Number(a?.last_at) || 0
   };
 }
 
@@ -207,7 +213,7 @@ export async function referralShare(env, rawId) {
     ok: 1,
     weekStart: week,
     days,
-    style: (Number(counts?.confirmed) || 0) >= 5 ? 'menu' : 'classic'
+    style: (Number(counts?.confirmed) || 0) >= 3 ? 'menu' : 'classic'
   };
 }
 
@@ -220,21 +226,22 @@ export async function referralSignupGate(env, rawCode, device, ip) {
 }
 
 export async function referralAfterSignup(env, user, rawCode) {
-  if (!referralOn(env)) return;
+  if (!referralOn(env)) return false;
   try { await ensureCode(env, user.id); } catch (e) { console.error('referral code', e); }
   const code = normCode(rawCode);
-  if (!CODE_RE.test(code)) return;
+  if (!CODE_RE.test(code)) return false;
   const sender = await first(env, 'sender_by_code', code);
-  if (!sender) return;
+  if (!sender) return false;
   const owner = await first(env, 'user_by_id', sender.user_id);
-  if (!owner) return;
-  if (owner.id === user.id || String(owner.uk || '').toLowerCase() === String(user.uk || user.username || '').toLowerCase()) return;
+  if (!owner) return false;
+  if (owner.id === user.id || String(owner.uk || '').toLowerCase() === String(user.uk || user.username || '').toLowerCase()) return false;
   const t = Date.now();
   const day = Number((await first(env, 'attachment_sender_day', owner.id, t - DAY))?.n) || 0;
-  if (day >= 10) return;
+  if (day >= 10) return false;
   const week = Number((await first(env, 'attachment_sender_week', owner.id, t - WEEK))?.n) || 0;
-  if (week >= 40) return;
-  await run(env, 'attachment_insert', user.id, owner.id, code, t);
+  if (week >= 40) return false;
+  const res = await run(env, 'attachment_insert', user.id, owner.id, code, t);
+  return (res?.meta?.changes || 0) > 0;
 }
 
 export async function referralAfterSync(env, userId) {

@@ -15,21 +15,7 @@ const NAME=/^[A-Za-z0-9_]{3,20}$/,UNITS=new Set(['g','kg','oz','lb','ml','l','ts
 const txt=(v,max=200)=>typeof v==='string'?v.slice(0,max):'';
 const nameOf=(v,max=80)=>txt(v,max).replace(/[<>]/g,'').replace(/\s+/g,' ').trim();
 const numOf=(v,lo,hi,def=null)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):def};
-const unitOf=v=>UNITS.has(String(v||''))?String(v):'g';
 const idOf=v=>{const s=String(v??'');return SAFE_ID.test(s)?s:''};
-const urlOf=v=>{const s=txt(v,500).trim();return /^https?:\/\//i.test(s)?s:''};
-const stepsOf=v=>Array.isArray(v)?v.filter(s=>typeof s==='string').slice(0,200).map(s=>s.slice(0,2000)):[];
-const cleanIng=i=>{
-  if(!i||typeof i!=='object'||Array.isArray(i))return null;
-  const name=nameOf(i.name,120);if(!name)return null;
-  const m=i.macros&&typeof i.macros==='object'&&!Array.isArray(i.macros)?i.macros:{};
-  const o={name,qty:numOf(i.qty,0,100000,0),unit:unitOf(i.unit),macros:{calories:numOf(m.calories,0,100000,0),protein:numOf(m.protein,0,100000,0),carbs:numOf(m.carbs,0,100000,0),fat:numOf(m.fat,0,100000,0)}};
-  if(typeof i.taste==='boolean')o.taste=i.taste;
-  if(i.d!=null&&Number.isFinite(+i.d))o.d=numOf(i.d,0,20,null);
-  if(i.pc!=null&&Number.isFinite(+i.pc))o.pc=numOf(i.pc,0,5000,null);
-  return o;
-};
-const keyOf=n=>String(n||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim().split(' ').map(w=>w.replace(/([bdgkjp])h/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1')).join(' ');
 const drop=()=>{ls('prepd_tok',null);ls('prepd_username',null);user=null};
 export const sessionLost=()=>{if(user)drop()};
 async function api(path,body){
@@ -37,7 +23,7 @@ async function api(path,body){
   try{r=await fetch(cfg.API_URL+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:AbortSignal.timeout(20000)})}
   catch{throw new Error('Can’t reach the server. Check your connection.')}
   let j={};try{j=await r.json()}catch{}
-  if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin')drop();
+  if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin'&&path!=='/auth/recover'&&path!=='/auth/recovery-new')drop();
   if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
   return j;
 }
@@ -79,11 +65,27 @@ export async function usernameFree(name){
   const u=String(name).trim();if(!NAME.test(u))return null;
   try{const r=await api('/auth/available',{u});return typeof r.free==='boolean'?r.free:null}catch{return null}
 }
+let recoveryCodes=[];
+export const takeRecoveryCodes=()=>{const c=recoveryCodes;recoveryCodes=[];return c};
+const refOf=()=>{try{return String(localStorage.getItem('prepd_ref')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)}catch{return ''}};
 export async function signUp(name,password,c){
   if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
   if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
-  return adopt(await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||'',invite:c?.invite||null,device:c?.device||null}));
+  const r=await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||'',invite:c?.invite||null,device:c?.device||null,ref:c?.ref||refOf()});
+  recoveryCodes=Array.isArray(r?.recoveryCodes)?r.recoveryCodes.filter(x=>typeof x==='string'&&x.length<=20).slice(0,20):[];
+  return adopt(r);
+}
+export async function recoverAccount(name,code,password){
+  if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
+  const u=String(name).trim();checkName(u);
+  if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
+  return api('/auth/recover',{u,code:String(code||''),p:String(password)});
+}
+export async function newRecoveryCodes(password){
+  if(!user)throw new Error('You’re not signed in.');
+  const r=await api('/auth/recovery-new',{p:String(password)});
+  return Array.isArray(r?.codes)?r.codes.filter(x=>typeof x==='string'&&x.length<=20).slice(0,20):[];
 }
 export async function signIn(name,password){
   if(!enabled)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
@@ -100,13 +102,8 @@ export async function signOut(){
   return revoked;
 }
 export const verifyPassword=async p=>{if(!user)throw new Error('You’re not signed in.');await api('/auth/verify',{p:String(p)})};
-export async function sharedCounts(){
-  if(!user)return {total:0,unused:0};
-  try{const r=await api('/shared/counts');return {total:Math.max(0,Math.floor(numOf(r.total,0,1e9,0))),unused:Math.max(0,Math.floor(numOf(r.unused,0,1e9,0)))}}
-  catch{return {total:0,unused:0}}
-}
-export async function deleteAccount(password,deleteShared){
-  await api('/auth/delete',{p:String(password),shared:!!deleteShared});
+export async function deleteAccount(password){
+  await api('/auth/delete',{p:String(password)});
   clearSyncKeys();drop();
   await clearUserData();
   ls('prepd_owner',null);
@@ -131,33 +128,6 @@ export function sync(){
   busy=run().catch(e=>{lastError=String(e&&e.message||e);return 'err'}).finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
   return busy;
 }
-export async function shareRecipe(name,ingredients,servings,sourceUrl,steps=[]){
-  if(!user||!name||ingredients.length<2||ingredients.length>60)return null;
-  const slim=ingredients.map(i=>({name:i.name,qty:i.qty,unit:i.unit,macros:i.macros,taste:!!i.taste,d:i.d??null,pc:i.pc??null}));
-  try{return (await api('/recipes/share',{name,key:keyOf(name),ingredients:slim,servings:servings||1,url:sourceUrl||null,steps:(steps||[]).slice(0,60)})).id||null}catch{return null}
-}
-export async function getSharedRecipe(id){
-  if(!enabled||!id)return null;
-  try{
-    const r=(await api('/recipes/get',{id})).r;
-    if(!r||typeof r!=='object'||Array.isArray(r))return null;
-    const name=nameOf(r.name,120);if(!name)return null;
-    const rid=idOf(r.id)||idOf(id);if(!rid)return null;
-    return {id:rid,name,servings:numOf(r.servings,1,100,1),ingredients:(Array.isArray(r.ingredients)?r.ingredients:[]).slice(0,200).map(cleanIng).filter(Boolean),steps:stepsOf(r.steps),sourceUrl:urlOf(r.sourceUrl)};
-  }catch{return null}
-}
-export async function findCommunity(name){
-  if(!user)return null;
-  try{
-    const {r}=await api('/recipes/find',{name,key:keyOf(name)});
-    if(!r||typeof r!=='object'||Array.isArray(r))return null;
-    const title=nameOf(r.name,120),id=idOf(r.id);if(!title||!id)return null;
-    const ingredients=(Array.isArray(r.ingredients)?r.ingredients:[]).slice(0,200).map(cleanIng).filter(i=>i&&i.qty>0);
-    if(!ingredients.length)return null;
-    return {id,title,yield:numOf(r.servings,1,100,1),steps:stepsOf(r.steps),items:ingredients.map(i=>({...i,staple:false,display:`${i.qty} ${i.unit} ${i.name}`}))};
-  }catch{return null}
-}
-export async function useRecipe(id){if(user&&id)try{await api('/recipes/use',{id})}catch{}}
 export async function contributeCorrection(line,result){if(user)try{await api('/corrections/put',{line,result})}catch{}}
 export async function getCorrections(keys){
   if(!user||!keys.length)return {};
@@ -184,34 +154,9 @@ export async function getProfile(key){
   try{const {p}=await api('/profile/get',{key});if(!p||typeof p!=='object'||Array.isArray(p))return null;const pc=numOf(p.pc,0,5000,null),d=numOf(p.d,0,20,null);return pc||d?{pc:pc||null,d:d||null,src:'cloud'}:null}catch{return null}
 }
 export async function contributeProfile(key,pc,d){if(user)try{await api('/profile/put',{key,pc:pc||null,d:d||null})}catch{}}
-export async function ingredientKnown(name){
-  if(!user)return null;
-  const base=String(name).trim().toLowerCase(),sing=base.replace(/ies$/,'y').replace(/(es|s)$/,'');
-  try{const r=await api('/ingredient/known',{names:[...new Set([base,sing])]});return typeof r.known==='boolean'?r.known:null}catch{return null}
-}
 export async function savePushSub(sub,tz){if(!user)return false;await api('/push/save',{sub,tz:tz||null});return true}
 export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
 export async function touchOpen(){if(!user||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
-export async function sendRecipeToUser(to,recipe){
-  if(!user)throw new Error('Sign in to send recipes to other users.');
-  return api('/inbox/send',{to,name:recipe.name,servings:recipe.servings||1,ingredients:recipe.ingredients||[],steps:recipe.steps||[],sourceUrl:recipe.sourceUrl||''});
-}
-export async function listInbox(){
-  if(!user)return [];
-  try{
-    const items=(await api('/inbox/list')).items;
-    if(!Array.isArray(items))return [];
-    return items.slice(0,100).map(r=>{
-      if(!r||typeof r!=='object'||Array.isArray(r))return null;
-      const id=idOf(r.id),name=nameOf(r.name,120);if(!id||!name)return null;
-      return {id,from:nameOf(r.from,40)||'someone',name,servings:numOf(r.servings,1,100,1),ingredients:(Array.isArray(r.ingredients)?r.ingredients:[]).slice(0,200).map(cleanIng).filter(Boolean),steps:stepsOf(r.steps),sourceUrl:urlOf(r.sourceUrl),created:numOf(r.created,0,8.64e15,0)};
-    }).filter(Boolean);
-  }catch{return []}
-}
-export async function deleteInbox(id){
-  if(!user||!id)return;
-  try{await api('/inbox/delete',{id})}catch{}
-}
 export async function familyStatus(){
   if(!user)return {family:null,members:[],invites:[]};
   try{
@@ -229,7 +174,7 @@ export const leaveFamily=()=>api('/family/leave');
 export async function referralFlag(){
   try{return (await api('/referral/flag',{})).on===true}catch{return false}
 }
-const refStatus=r=>({code:txt(r?.code,16),shareId:idOf(r?.shareId),pending:Math.max(0,Math.floor(numOf(r?.pending,0,1e9,0))),confirmed:Math.max(0,Math.floor(numOf(r?.confirmed,0,1e9,0)))});
+const refStatus=r=>({code:txt(r?.code,16),shareId:idOf(r?.shareId),pending:Math.max(0,Math.floor(numOf(r?.pending,0,1e9,0))),confirmed:Math.max(0,Math.floor(numOf(r?.confirmed,0,1e9,0))),joinedAt:numOf(r?.joinedAt,0,8.64e15,0),lastInviteAt:numOf(r?.lastInviteAt,0,8.64e15,0)});
 export async function referralStatus(){
   return refStatus(await api('/referral/status'));
 }

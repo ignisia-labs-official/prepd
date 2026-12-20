@@ -1,0 +1,75 @@
+// Pure helpers for turning noisy OCR receipt text into clean ingredient lines.
+// Kept free of DOM/browser APIs so it can be tested under node:test.
+const SKIP=/\b(total|sub\s*total|grand\s*total|gst\w*|gstin|cgst|sgst|igst|vat|tax|taxable|change|cash|card|credit|debit|upi|txn|transaction|visa|master\s*card|rupay|amex|paytm|phonepe|gpay|thank|thanks|invoice|bill|receipt|date|time|mrp|discount|saved|savings|balance|store|phone|tel|mob|www|http\S*|round\w*|amount|qty|rate|price|hsn|fssai|cashier|order|paid|payment|tender|loyalty|points|coupon|offer|customer|address|welcome|visit|items?|description|particulars|carry\s*bag|pos|terminal|barcode|batch|mfg|exp|delivery|packing|parcel|service\s*charge|tip|gratuity|token|duplicate|counter|branch|gst\s*no|tin|cin|pan|contact|email|feedback|exchange|return|policy|thank\s*you|inclusive|inclusive\s*of\s*all\s*taxes|saved\s*rs)\b/i;
+const U={kg:'kg',kgs:'kg',kilogram:'kg',kilograms:'kg',g:'g',gm:'g',gms:'g',grm:'g',gr:'g',gram:'g',grams:'g',ml:'ml',mls:'ml',l:'l',lt:'l',lts:'l',ltr:'l',ltrs:'l',litre:'l',litres:'l',liter:'l',liters:'l',pcs:'pcs',pc:'pcs',piece:'pcs',pieces:'pcs',pkt:'pcs',pkts:'pcs',pk:'pcs',pack:'pcs',packs:'pcs',packet:'pcs',packets:'pcs',bag:'pcs',bags:'pcs',box:'pcs',boxes:'pcs',can:'pcs',cans:'pcs',tin:'pcs',tins:'pcs',jar:'pcs',jars:'pcs',btl:'pcs',btls:'pcs',bottle:'pcs',bottles:'pcs',dozen:'dozen',dz:'dozen'};
+const UNIT_RE=/(\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grams?|grm|gr|g|mls?|ltrs?|litres?|liters?|lts?|lt|l|packets?|pkts?|packs?|pieces?|pcs?|pc|pk|dozen|dz|bags?|box(?:es)?|cans?|tins?|jars?|btls?|bottles?)\b/;
+const NAME_NOISE=/^(?:rs|mrp|pkt|pkts|pack|packs|net|wt|gm|gms|kg|ml|ltr|qty|pcs|pc|no|nos|x|inr|and|of)$/;
+const cleanText=s=>String(s ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[|¦]/g,' ').replace(/[×*]/g,' x ').replace(/[₹$€£¥]/g,' ').replace(/\brs\.?\s*/g,' ').replace(/\binr\b/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+
+export function receiptLine(raw){
+  let l=cleanText(raw);
+  if(!l||(l.match(/\p{L}/gu)||[]).length<3)return null;
+  if(/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(l)||/\b\d{1,2}:\d{2}\b/.test(l))return null;
+  if(SKIP.test(l))return null;
+  let n=1,u=null,c=1,hadUnit=false,mult=false;
+  // Quantity with rate: "2 @ 45.00" or "2@45".
+  const rate=l.match(/\b(\d{1,3})\s*@\s*\d+(?:[.,]\d+)?/);
+  if(rate){c*=+rate[1];mult=true;l=l.replace(rate[0],' ')}
+  // Strip trailing price columns (e.g. "45.00", "45.00 90.00", "45.00 A").
+  const before=l;l=l.replace(/(?:\s+\d{1,5}[.,]\d{2}(?:\s+[a-z*])?)+\s*$/,' ');const hadPrice=l!==before;
+  const m=l.match(UNIT_RE);
+  if(m){
+    const v=parseFloat(m[1].replace(',','.'));if(!(v>0))return null;
+    u=U[m[2]]||null;l=l.replace(m[0],' ');hadUnit=true;
+    if(u==='pcs'){c*=v;u=null}
+    else if(u==='dozen'){c*=v*12;u=null}
+    else n=v;
+  }
+  if(!mult){
+    const x=l.match(/\b(\d{1,3})\s*x\s+|\s+x\s*(\d{1,3})\b/);
+    if(x){c*=+(x[1]||x[2]);mult=true;l=l.replace(x[0],' ')}
+    else{
+      const q=l.match(/^\s*(\d{1,2})\s+(?=\p{L})/u);
+      if(q){c*=+q[1];mult=true;l=l.replace(q[0],' ')}
+    }
+  }
+  // Trailing count column, e.g. "MILK 500 ML 2".
+  if(!mult&&(hadUnit||hadPrice)){const t=l.match(/\s+(\d{1,2})\s*$/);if(t){c*=+t[1];l=l.replace(t[0],' ')}}
+  const name=l.replace(/[^\p{L}\s]+/gu,' ').split(/\s+/).filter(w=>w.length>1&&!NAME_NOISE.test(w)).join(' ').trim();
+  if(name.length<3)return null;
+  const qty=+(n*c).toFixed(2),cnt=+(c).toFixed(2);
+  return u&&u!=='pcs'?`${qty} ${u} ${name}`:`${cnt} ${name}`;
+}
+export function receiptLines(text){
+  const out=[];
+  for(const raw of String(text ?? '').split(/\r?\n/)){
+    const line=receiptLine(raw);if(!line)continue;
+    if(out.length&&out[out.length-1]===line)continue;
+    out.push(line);
+  }
+  return out;
+}
+export function ocrLines(data){
+  const ls=data?.lines||(data?.blocks||[]).flatMap(b=>(b?.paragraphs||[]).flatMap(p=>p?.lines||[]));
+  if(Array.isArray(ls)&&ls.length)return ls.map(l=>({text:String(l?.text??''),conf:typeof l?.confidence==='number'?l.confidence:null,bbox:l?.bbox||null}));
+  const txt=String(data?.text??'');if(!txt.trim())return [];
+  return txt.split(/\r?\n/).map(text=>({text,conf:null,bbox:null}));
+}
+export function mergeEntries(entries){
+  const map=new Map(),out=[];
+  for(const e of Array.isArray(entries)?entries:[]){
+    if(!e||!e.line)continue;
+    const k=e.line.toLowerCase().replace(/\s+/g,' ').trim(),prev=map.get(k);
+    if(prev){if((e.conf??-1)>(prev.conf??-1)){if(e.src)prev.src=e.src;if(e.conf!=null)prev.conf=e.conf}continue}
+    const item={...e,line:e.line};map.set(k,item);out.push(item);
+  }
+  return out;
+}
+export function entriesFromData(data,snapFn){
+  const out=[];
+  for(const l of ocrLines(data)){
+    const line=receiptLine(l.text);if(!line)continue;
+    out.push({line,conf:l.conf,src:l.bbox&&snapFn?{snap:()=>snapFn(l.bbox)}:undefined});
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 // boot.js – shell bootstrap: analytics stub, viewport helpers and the load-failure overlay.
 // Kept as an external script so the page can use a CSP without inline scripts.
-// Strip the landing referral tag before app.js, the router or referral code reads the URL. Keep all other params and the hash.
-(()=>{try{const u=new URL(location.href);if(u.searchParams.has('ref')){u.searchParams.delete('ref');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}}catch{}})();
+// Save the landing referral tag (?ref=...) for signup tracking, then strip it before app.js or referral code reads the URL. Keep all other params and the hash.
+(()=>{try{const u=new URL(location.href);if(u.searchParams.has('ref')){const r=String(u.searchParams.get('ref')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40);if(r){try{localStorage.setItem('prepd_ref',r)}catch{}}u.searchParams.delete('ref');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}}catch{}})();
 window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
 // Called by app.js once the app shell is running (before onboarding). Stops the boot overlay from appearing.
 window.__bootReady=()=>{window.__appBooted=1;const e=document.getElementById('boot');if(e)e.style.display='none'};

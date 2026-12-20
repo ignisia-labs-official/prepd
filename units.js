@@ -5,11 +5,11 @@ import {db} from './db.js';
 const save=()=>db.appSettings.put({key:'unitProfiles',value:getProfiles()});
 export async function loadProfiles(){setProfiles((await db.appSettings.get('unitProfiles'))?.value||{})}
 // Remember densities / piece weights seen while parsing recipes, and sync them to your own account.
-export async function learn(items,share=true){
+export async function learn(items){
   const p={...getProfiles()};let ch=false;
   for(const i of items){
     const k=nk(i.name),cur=p[k]||{},pc=i.pc&&!cur.pc?i.pc:null,d=i.d&&!cur.d?i.d:null;
-    if(pc||d){p[k]={...cur,...(pc&&{pc}),...(d&&{d}),src:cur.src||'recipe'};ch=true;if(share)contributeProfile(k,pc,d)}
+    if(pc||d){p[k]={...cur,...(pc&&{pc}),...(d&&{d}),src:cur.src||'recipe'};ch=true;contributeProfile(k,pc,d)}
   }
   if(ch){setProfiles(p);await save()}
 }

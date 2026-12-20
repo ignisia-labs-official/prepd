@@ -80,6 +80,14 @@ SELECT id, username, uk FROM users WHERE id = ?
 SELECT family_id FROM family_members WHERE user_id = ?
 */
 
+/*@q user_joined
+SELECT created FROM users WHERE id = ?
+*/
+
+/*@q attachment_last_sender
+SELECT MAX(created_at) AS last_at FROM referral_attachments WHERE sender_id = ?
+*/
+
 /*@q attachment_get
 SELECT sender_id, rewarded_at FROM referral_attachments WHERE new_user_id = ?
 */

@@ -1,8 +1,7 @@
 // referral.js: invite memory, public shared-plan loading, and live reward state.
 import * as cloud from './cloud.js';
-
-export const THEMES = [{ id: 'peach', name: 'Peach' }, { id: 'cream', name: 'Cream' }, { id: 'ember', name: 'Ember' }];
-const THEME_IDS = new Set(THEMES.map(t => t.id));
+import { THEMES, THEME_IDS, countOf, hasLeaf as leafAt, hasThemes as themesAt, hasExtraThemes as extraAt, hasCardStyle as cardAt, hasGold as goldAt, unlockedThemes as unlockedAt, themeUnlocked } from './inviteRewards.js';
+export { THEMES };
 const INVITE_KEY = 'prepd_invite', DEVICE_KEY = 'prepd_device_id', THEME_KEY = 'prepd_theme';
 const WEEK = 7 * 864e5, CODE_RE = /^[A-Z0-9]{8}$/, DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const mem = new Map();
@@ -102,25 +101,28 @@ export async function refreshStatus() {
   }
   try {
     const status = await cloud.referralStatus();
-    lastStatus = status; lastConfirmed = status.confirmed; applyRewards(lastConfirmed);
+    lastStatus = status; lastConfirmed = countOf(status.confirmed); applyRewards(lastConfirmed);
     return status;
   } catch {
-    lastStatus = null; lastConfirmed = 0; applyRewards(0, true); return null;
+    lastStatus = null; applyRewards(lastConfirmed, true); return null;
   }
 }
 
 export async function rotateCode() {
   if (!on || !cloud.signedIn()) return null;
   const status = await cloud.rotateReferral();
-  lastStatus = status; lastConfirmed = status.confirmed; applyRewards(lastConfirmed);
+  lastStatus = status; lastConfirmed = countOf(status.confirmed); applyRewards(lastConfirmed);
   return status;
 }
 
 export function status() { return lastStatus }
 export function confirmed() { return lastConfirmed }
-export function hasLeaf() { return lastConfirmed >= 1 }
-export function hasThemes() { return lastConfirmed >= 3 }
-export function hasCardStyle() { return lastConfirmed >= 5 }
+export function hasLeaf() { return leafAt(lastConfirmed) }
+export function hasThemes() { return themesAt(lastConfirmed) }
+export function hasExtraThemes() { return extraAt(lastConfirmed) }
+export function hasCardStyle() { return cardAt(lastConfirmed) }
+export function hasGold() { return goldAt(lastConfirmed) }
+export function unlockedThemes() { return unlockedAt(lastConfirmed) }
 
 export function currentTheme() {
   const id = lsGet(THEME_KEY) || '';
@@ -128,19 +130,19 @@ export function currentTheme() {
 }
 
 export function applyRewards(confirmedCount, keepSelection = false) {
-  lastConfirmed = Math.max(0, Math.floor(+confirmedCount || 0));
-  const theme = lastConfirmed >= 3 ? currentTheme() : '';
-  if (theme && THEME_IDS.has(theme)) {
+  lastConfirmed = countOf(confirmedCount);
+  const theme = currentTheme();
+  if (theme && themeUnlocked(theme, lastConfirmed)) {
     if (typeof document !== 'undefined' && document.documentElement) document.documentElement.dataset.theme = theme;
   } else {
     if (typeof document !== 'undefined' && document.documentElement) delete document.documentElement.dataset.theme;
-    if (lastConfirmed < 3 && !keepSelection) lsDel(THEME_KEY);
+    if (theme && !keepSelection) lsDel(THEME_KEY);
   }
 }
 
 export function setTheme(id) {
   if (!id || id === 'default') lsDel(THEME_KEY);
-  else if (THEME_IDS.has(id)) lsSet(THEME_KEY, id);
+  else if (themeUnlocked(id, lastConfirmed)) lsSet(THEME_KEY, id);
   else return;
   applyRewards(lastConfirmed);
 }
