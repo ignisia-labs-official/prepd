@@ -17,10 +17,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&amp;family=Instrument+Sans:wght@400..700&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=2">
 <script src="assets/early.js"></script>
 <script defer src="/_vercel/insights/script.js"></script>
-<script src="assets/app.js" defer></script>
+<script src="assets/app.js?v=2" defer></script>
 <noscript><style>.mode .pick{display:none}#panel-simple{display:none}</style></noscript>
 
 <meta property="og:type" content="website">
@@ -265,7 +265,7 @@
   </div>
 
   <!-- ============ HOW IT WORKS ============ -->
-  <section id="how" class="how" aria-labelledby="how-h">
+  <section id="how" class="how chapter" aria-labelledby="how-h">
     <div class="wrap">
       <div class="sec-head reveal">
         <h2 id="how-h">How Prepd works: plan, count, cook</h2>
@@ -273,6 +273,7 @@
       </div>
 
       <div class="story">
+        <div class="story-grid">
         <div class="story-stage" data-active="0">
           <div class="story-window" aria-hidden="true">
             <article class="story-panel p-plan is-active">
@@ -331,10 +332,11 @@
                     <span>Brown the beef and onion.</span>
                   </div>
                   <div class="mock-current anim" style="--i:3"><span class="mk">2</span><span>Simmer the sauce, stirring now and then.</span></div>
-                  <div class="mock-timer anim" style="--i:4"><span>Simmer timer</span><strong>20:00</strong></div>
+                  <div class="mock-timer anim" style="--i:4"><span class="mock-ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="mb" cx="18" cy="18" r="15"/><circle class="mf" cx="18" cy="18" r="15"/></svg></span><span>Simmer timer</span><strong>20:00</strong></div>
                 </div>
               </div>
             </article>
+            <canvas class="story-fx" aria-hidden="true"></canvas>
           </div>
         </div>
 
@@ -362,18 +364,23 @@
             </div>
           </article>
         </div>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- ============ FEATURES ============ -->
-  <section id="features" class="features dark" aria-labelledby="feat-h">
-    <div class="wrap">
+  <section id="features" class="features dark chapter" aria-labelledby="feat-h">
+    <div class="feat-pin">
+    <div class="feat-sticky">
+      <div class="wrap">
       <div class="sec-head reveal">
         <h2 id="feat-h">Everything a week of meals needs</h2>
         <p>Prepd brings a meal planner, a pantry tracker, a grocery list and cooking timers together in one web app. Use each part on its own, or let them work as one.</p>
       </div>
+      </div>
 
+      <div class="feat-viewport">
       <div class="bento">
         <div class="b-cell b-week reveal" style="--i:0">
           <article class="tile t-week">
@@ -461,11 +468,15 @@
           </a>
         </div>
       </div>
+      </div>
+      <div class="feat-progress" aria-hidden="true"><i></i></div>
+    </div>
     </div>
   </section>
 
   <!-- ============ TWO MODES ============ -->
-  <section id="modes" class="modes-sec" aria-labelledby="modes-h">
+  <section id="modes" class="modes-sec chapter" aria-labelledby="modes-h">
+    <span class="flood" aria-hidden="true"></span>
     <div class="wrap">
       <div class="sec-head reveal">
         <h2 id="modes-h">Two modes: Full kitchen or Simple planner</h2>
@@ -544,7 +555,8 @@
   </section>
 
   <!-- ============ COOKING / TIMERS ============ -->
-  <section id="cooking" class="cook-band" aria-labelledby="cook-h">
+  <section id="cooking" class="cook-band chapter" aria-labelledby="cook-h">
+    <svg class="cook-bigring" viewBox="0 0 400 400" aria-hidden="true" focusable="false"><circle class="cbg" cx="200" cy="200" r="180"/><circle class="cfg" cx="200" cy="200" r="180"/></svg>
     <div class="wrap cook-grid">
       <div class="cook-copy reveal">
         <h2 id="cook-h">Cook with timers</h2>
@@ -581,7 +593,7 @@
   </section>
 
   <!-- ============ TRUST / PRIVACY / LANGUAGES ============ -->
-  <section id="trust" class="states-sec" aria-labelledby="states-h">
+  <section id="trust" class="states-sec chapter" aria-labelledby="states-h">
     <div class="wrap">
       <div class="states-panel reveal">
         <div class="states-head">
@@ -615,7 +627,7 @@
   </section>
 
   <!-- ============ FAQ ============ -->
-  <section id="faq" class="faq" aria-labelledby="faq-h">
+  <section id="faq" class="faq chapter" aria-labelledby="faq-h">
     <div class="wrap">
       <div class="sec-head reveal">
         <h2 id="faq-h">Questions, answered</h2>
@@ -661,12 +673,13 @@
   </section>
 
   <!-- ============ FINAL CTA ============ -->
-  <section class="final-sec" aria-labelledby="cta-h">
+  <section class="final-sec chapter" aria-labelledby="cta-h">
     <div class="wrap">
       <div class="final reveal">
         <div class="final-decor final-decor-a" aria-hidden="true"></div>
         <div class="final-decor final-decor-b" aria-hidden="true"></div>
-        <h2 id="cta-h">Plan your week with Prepd</h2>
+        <canvas class="final-burst" aria-hidden="true"></canvas>
+        <h2 id="cta-h"><span class="line"><span class="line-in">Plan your week</span></span> <span class="line"><span class="line-in">with Prepd</span></span></h2>
         <p>Add your first meal, let your pantry keep count, and cook with timers. You can start without an account.</p>
         <a class="btn white" href="https://go-prepd.vercel.app/?ref=landing" rel="noopener">Plan my week</a>
         <p class="final-note">Works offline &middot; 6 languages &middot; No email collected</p>
