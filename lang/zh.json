@@ -99,6 +99,23 @@
     "Pack sizes": "包装规格",
     "Always-available staples": "常备食材",
     "Surprise me cuisines": "“给我惊喜”的菜系",
-    "Low-touch cook mode": "少操作烹饪模式"
+    "Low-touch cook mode": "少操作烹饪模式",
+    "How is Prepd going?": "Prepd 用得怎么样？",
+    "You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.": "你已经使用 Prepd 一周了。告诉我们你的想法。这是一次性询问。",
+    "Give feedback": "提供反馈",
+    "Rate Prepd": "给 Prepd 评分",
+    "Rating": "评分",
+    "Choose a star rating.": "请选择星级评分。",
+    "Tell us more (optional)": "告诉我们更多（可选）",
+    "Comment (optional)": "评论（可选）",
+    "Send feedback": "发送反馈",
+    "Sending…": "正在发送…",
+    "Thanks for your feedback!": "感谢你的反馈！",
+    "Couldn’t send feedback. Check your connection and try again.": "无法发送反馈。请检查网络连接后再试。",
+    "Rate 1 out of 5": "给 1 星（共 5 星）",
+    "Rate 2 out of 5": "给 2 星（共 5 星）",
+    "Rate 3 out of 5": "给 3 星（共 5 星）",
+    "Rate 4 out of 5": "给 4 星（共 5 星）",
+    "Rate 5 out of 5": "给 5 星（共 5 星）"
   }
 }

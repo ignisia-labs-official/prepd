@@ -99,6 +99,23 @@
     "Pack sizes": "Tailles de paquet",
     "Always-available staples": "Ingrédients de base toujours disponibles",
     "Surprise me cuisines": "Cuisines de Surprise-moi",
-    "Low-touch cook mode": "Mode cuisine à faible contact"
+    "Low-touch cook mode": "Mode cuisine à faible contact",
+    "How is Prepd going?": "Comment se passe Prepd ?",
+    "You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.": "Vous utilisez Prepd depuis une semaine. Dites-nous ce que vous en pensez. C'est une question unique.",
+    "Give feedback": "Donner mon avis",
+    "Rate Prepd": "Noter Prepd",
+    "Rating": "Note",
+    "Choose a star rating.": "Choisissez une note avec des étoiles.",
+    "Tell us more (optional)": "Dites-nous en plus (facultatif)",
+    "Comment (optional)": "Commentaire (facultatif)",
+    "Send feedback": "Envoyer l'avis",
+    "Sending…": "Envoi…",
+    "Thanks for your feedback!": "Merci pour votre avis !",
+    "Couldn’t send feedback. Check your connection and try again.": "Impossible d'envoyer l'avis. Vérifiez votre connexion et réessayez.",
+    "Rate 1 out of 5": "Noter 1 sur 5",
+    "Rate 2 out of 5": "Noter 2 sur 5",
+    "Rate 3 out of 5": "Noter 3 sur 5",
+    "Rate 4 out of 5": "Noter 4 sur 5",
+    "Rate 5 out of 5": "Noter 5 sur 5"
   }
 }

@@ -99,6 +99,23 @@
     "Pack sizes": "पैक का आकार",
     "Always-available staples": "हमेशा रखी जाने वाली चीज़ें",
     "Surprise me cuisines": "सरप्राइज़ मी के व्यंजन",
-    "Low-touch cook mode": "कम टच कुक मोड"
+    "Low-touch cook mode": "कम टच कुक मोड",
+    "How is Prepd going?": "Prepd कैसा चल रहा है?",
+    "You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.": "तुमने एक हफ़्ते से Prepd इस्तेमाल किया है। बताओ तुम्हें कैसा लगा। यह सिर्फ़ एक बार पूछा जा रहा है।",
+    "Give feedback": "फ़ीडबैक दें",
+    "Rate Prepd": "Prepd को रेट करें",
+    "Rating": "रेटिंग",
+    "Choose a star rating.": "स्टार रेटिंग चुनें।",
+    "Tell us more (optional)": "और बताएँ (वैकल्पिक)",
+    "Comment (optional)": "टिप्पणी (वैकल्पिक)",
+    "Send feedback": "फ़ीडबैक भेजें",
+    "Sending…": "भेजा जा रहा है…",
+    "Thanks for your feedback!": "तुम्हारे फ़ीडबैक के लिए धन्यवाद!",
+    "Couldn’t send feedback. Check your connection and try again.": "फ़ीडबैक नहीं भेजा जा सका। कनेक्शन जाँचकर फिर कोशिश करो।",
+    "Rate 1 out of 5": "5 में से 1 स्टार दें",
+    "Rate 2 out of 5": "5 में से 2 स्टार दें",
+    "Rate 3 out of 5": "5 में से 3 स्टार दें",
+    "Rate 4 out of 5": "5 में से 4 स्टार दें",
+    "Rate 5 out of 5": "5 में से 5 स्टार दें"
   }
 }

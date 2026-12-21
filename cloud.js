@@ -278,3 +278,15 @@ export async function getSharedPlan(id){
     return {weekStart,days,style:r.style==='menu'?'menu':'classic'};
   }catch{return null}
 }
+export async function feedbackStatus(){
+  try{
+    const r=await api('/feedback/status',{});
+    return {available:r?.available===true,asked:r?.asked===true,eligible:r?.eligible===true,joinedAt:numOf(r?.joinedAt,0,8.64e15,0)};
+  }catch{return {available:false,asked:false,eligible:false,joinedAt:0}}
+}
+export async function saveFeedback(payload){
+  try{
+    const r=await api('/feedback/save',{action:payload?.action,rating:payload?.rating,comment:payload?.comment});
+    return {ok:r?.ok===true,recorded:r?.recorded===true};
+  }catch{return {ok:false,recorded:false}}
+}

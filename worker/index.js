@@ -3,6 +3,7 @@ import {E} from './errors.js';
 import {newRecoveryCodes,normalizeRecoveryCode,isValidRecoveryCode} from './recovery.js';
 import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignupCode,referralAfterSync,referralAfterTouch,referralDeleteStatements} from './referral.js';
 import {gunzipBase64Json} from './sync-gzip.js';
+import {feedbackStatus,feedbackSave} from './feedback.js';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=131072,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
@@ -130,6 +131,8 @@ async function who(c){
 }
 const INS="INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,json_extract(value,'$.t'),json_extract(value,'$.id'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.v'),?2+key,?3 FROM json_each(?4) WHERE true ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))";
 const H={};
+H['/feedback/status']=async c=>{const u=await who(c);return feedbackStatus(c.env,u.id)};
+H['/feedback/save']=async c=>{const u=await who(c);await limit(c,'write',u.id);return feedbackSave(c.env,u.id,c.b)};
 H['/referral/flag']=async c=>({on:referralOn(c.env)});
 H['/referral/status']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);return referralStatus(c.env,u.id)};
 H['/referral/rotate']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);await limit(c,'write',u.id);return referralRotate(c.env,u.id)};
@@ -244,6 +247,7 @@ H['/auth/delete']=async c=>{
   st.push(env.DB.prepare('DELETE FROM recipe_uses WHERE user_id=?').bind(id));
   if(tables.has('recovery_codes'))st.push(env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(id));
   if(tables.has('signup_events'))st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id));
+  if(tables.has('user_feedback'))st.push(env.DB.prepare('DELETE FROM user_feedback WHERE user_id=?').bind(id));
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
   await env.DB.batch(st);c.clearSession();return {ok:1};
 };

@@ -7,6 +7,7 @@ import { findRecipe, mealById, randomMeal } from './recipeFinder.js';
 import * as cloud from './cloud.js';
 import * as referral from './referral.js';
 import { INVITE_NUDGE_KEY, normalizeInviteNudge, shouldShowInviteNudge, snoozeInviteNudge, markSharedInviteNudge, setDisabledInviteNudge } from './inviteNudge.js';
+import { FEEDBACK_KEY, MAX_COMMENT, normalizeFeedbackState, shouldShowFeedback, markAskedFeedback, normalizeRating, validateFeedback } from './feedback.js';
 import { resolveUnits, learn, loadProfiles } from './units.js';
 import { loadEngine, engine } from './engine.js';
 import * as habits from './habits.js';
@@ -1055,6 +1056,69 @@ function inviteNudgeSheet() {
     else if (b.id === 'invnudgeno') sh.close();
   };
 }
+let FEEDBACK_CHECKED = false;
+const loadFeedbackState = async () => normalizeFeedbackState((await db.appSettings.get(FEEDBACK_KEY))?.value);
+async function markFeedbackAskedLocally() {
+  try { const next = markAskedFeedback(await loadFeedbackState(), cloud.username(), Date.now()); await saveSet(FEEDBACK_KEY, next); return next } catch { return null }
+}
+async function markFeedbackAsked(action) {
+  const next = await markFeedbackAskedLocally();
+  if (cloud.signedIn()) { try { return await cloud.saveFeedback({ action }) } catch { } }
+  return { ok: false, recorded: false, local: next };
+}
+async function maybeFeedback(fresh, sharedPlan, tries = 0) {
+  if (FEEDBACK_CHECKED || !cloud.signedIn()) return;
+  FEEDBACK_CHECKED = true;
+  if (!!fresh || !!sharedPlan || SHARED || document.visibilityState !== 'visible') return;
+  if (sheetStack.length > 0) {
+    if (tries < 20) setTimeout(() => { FEEDBACK_CHECKED = false; maybeFeedback(false, null, tries + 1).catch(() => { }) }, 1200);
+    return;
+  }
+  const [st, local] = await Promise.all([cloud.feedbackStatus(), loadFeedbackState().catch(() => normalizeFeedbackState(null))]);
+  if (!shouldShowFeedback({ now: Date.now(), available: st.available, asked: st.asked, eligible: st.eligible, joinedAt: st.joinedAt, account: cloud.username(), local })) return;
+  if (sheetStack.length > 0) {
+    if (tries < 20) setTimeout(() => { FEEDBACK_CHECKED = false; maybeFeedback(false, null, tries + 1).catch(() => { }) }, 1200);
+    return;
+  }
+  feedbackSheet();
+}
+function feedbackSheet() {
+  let settled = false, rating = 0, sending = false;
+  const stars = () => [1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" aria-label="Rate ${n} out of 5" aria-pressed="${rating >= n}" class="r" style="font-size:1.9rem;line-height:1;padding:.25rem .35rem;background:none;box-shadow:none;color:${rating >= n ? 'var(--acc)' : 'var(--mute)'}">★</button>`).join('');
+  const askHtml = () => `<h3>How is Prepd going?</h3><div class="note">You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.</div><button id="fbgo" style="width:100%">Give feedback</button><button class="r" id="fbno" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`;
+  const rateHtml = () => `<h3>Rate Prepd</h3><div class="note">Tap a star to rate from 1 to 5.</div><div id="fbstars" role="group" aria-label="Rating" style="display:flex;justify-content:center;gap:.15rem;margin:.2rem 0 .7rem">${stars()}</div><textarea id="fbc" maxlength="${MAX_COMMENT}" rows="3" placeholder="Tell us more (optional)" aria-label="Comment (optional)" style="min-height:5.5rem"></textarea><div class="err" id="fber"></div><button id="fbsend" style="width:100%">Send feedback</button><button class="r" id="fbno" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`;
+  const sh = sheet(askHtml(), () => { if (!settled) { settled = true; markFeedbackAsked('dismissed').catch(() => { }) } });
+  const draw = () => {
+    sh.q('.sb').innerHTML = rateHtml();
+    sh.q('#fbstars').onclick = e => {
+      const b = e.target.closest('button'); if (!b || sending) return;
+      const n = normalizeRating(b.dataset.star); if (!n) return;
+      rating = n;
+      sh.q('#fbstars').innerHTML = stars();
+      const er = sh.q('#fber'); if (er) er.textContent = '';
+    };
+  };
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'fbgo') return draw();
+    if (b.id === 'fbno') {
+      if (sending) return;
+      settled = true; sh.close(); markFeedbackAsked('declined').catch(() => { }); return;
+    }
+    if (b.id === 'fbsend') {
+      if (sending) return;
+      const er = sh.q('#fber'), v = validateFeedback({ rating, comment: sh.q('#fbc')?.value || '' });
+      if (!v.ok) { if (er) er.textContent = v.error; return }
+      sending = true; busy(b, 1, 'Sending…'); sh.lock(true);
+      const res = await cloud.saveFeedback({ action: 'submitted', rating: v.value.rating, comment: v.value.comment });
+      sending = false;
+      if (!res.ok) { sh.lock(false); busy(b, 0, 'Send feedback'); if (er) er.textContent = 'Couldn’t send feedback. Check your connection and try again.'; return }
+      settled = true;
+      await markFeedbackAskedLocally();
+      sh.close(); toast('Thanks for your feedback!');
+    }
+  };
+}
 const recoveryText = codes => `Prepd recovery codes\nAccount: ${who() || 'your account'}\n\n${codes.join('\n')}\n\nEach code works once. Keep them private.\n`;
 const recoveryBlock = codes => `<h3>Save your recovery codes</h3><div class="note">Use one code to reset your password if you forget it. Each code works once. Keep them somewhere safe.</div><div class="acct" data-nt style="display:block;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1rem;line-height:1.7;white-space:pre">${codes.map(esc).join('\n')}</div><div class="err" id="rcer"></div><div class="f"><button class="g" id="rccopy">Copy all</button><button class="g" id="rcdl">Download</button></div>`;
 async function copyPlain(text) {
@@ -1725,6 +1789,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       await refReady;
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       await maybeInviteNudge(fresh, sharedPlan);
+      await maybeFeedback(fresh, sharedPlan);
       if (tab === 'settings' && !fresh) render()
     }).catch(() => { });
     if (!fresh && !sharedPlan) setTimeout(updateNotice, 900);

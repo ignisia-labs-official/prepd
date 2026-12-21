@@ -99,6 +99,23 @@
     "Pack sizes": "أحجام العبوات",
     "Always-available staples": "أساسيات متوفرة دائمًا",
     "Surprise me cuisines": "مطابخ «فاجئني»",
-    "Low-touch cook mode": "وضع الطبخ بأقل لمس"
+    "Low-touch cook mode": "وضع الطبخ بأقل لمس",
+    "How is Prepd going?": "كيف تسير الأمور مع Prepd؟",
+    "You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.": "تستخدم Prepd منذ أسبوع. أخبرنا برأيك. هذا سؤال يُطرح مرة واحدة فقط.",
+    "Give feedback": "أعطِ ملاحظاتك",
+    "Rate Prepd": "قيّم Prepd",
+    "Rating": "التقييم",
+    "Choose a star rating.": "اختر تقييمًا بالنجوم.",
+    "Tell us more (optional)": "أخبرنا المزيد (اختياري)",
+    "Comment (optional)": "تعليق (اختياري)",
+    "Send feedback": "إرسال الملاحظات",
+    "Sending…": "جارٍ الإرسال…",
+    "Thanks for your feedback!": "شكرًا على ملاحظاتك!",
+    "Couldn’t send feedback. Check your connection and try again.": "تعذّر إرسال الملاحظات. تحقق من اتصالك وحاول مرة أخرى.",
+    "Rate 1 out of 5": "قيّم بـ 1 من 5 نجوم",
+    "Rate 2 out of 5": "قيّم بـ 2 من 5 نجوم",
+    "Rate 3 out of 5": "قيّم بـ 3 من 5 نجوم",
+    "Rate 4 out of 5": "قيّم بـ 4 من 5 نجوم",
+    "Rate 5 out of 5": "قيّم بـ 5 من 5 نجوم"
   }
 }
