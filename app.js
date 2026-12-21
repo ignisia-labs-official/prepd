@@ -23,7 +23,7 @@ import { ic, ib, badge } from './icons.js';
 import * as pk from './passkey.js';
 import * as diet from './diet.js';
 import { clean, cleanText } from './sanitize.js';
-import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, trList, trCached, startTranslate } from './i18n.js'; import { combo } from './combo.js';
+import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, isRtl, trList, trCached, startTranslate } from './i18n.js'; import { combo } from './combo.js';
 const legal = () => import('./legal.js');
 let DP = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); DP = e });
@@ -91,6 +91,7 @@ const ICON = { plan: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 
 let tab = 'plan', sel = today(), SHARED = false;
 let VIEW = (() => { try { return localStorage.getItem('prepd_view') === 'week' ? 'week' : 'day' } catch { return 'day' } })();
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const dirSign = () => isRtl(curLang()) ? -1 : 1;
 const PERF = /[?&]perf\b/.test(location.search);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const spring = (x, v, to, set, tok, r = .38, z = 1) => new Promise(res => {
@@ -140,7 +141,7 @@ function swipeStrip(wk, onShift, init, onNear) {
     if (!drag) { if (off || amt) settle(0); return }
     drag = 0; if (e.type === 'pointercancel') return settle(0);
     const a = hist[0], b = hist[hist.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0;
-    const iw = ds[0].offsetWidth || 40, p = -(off + (v / 1000) * 99) / iw;
+    const iw = ds[0].offsetWidth || 40, p = -(off + (v / 1000) * 99) / iw * dirSign();
     let n = Math.abs(p) < .35 ? 0 : Math.sign(p) * Math.max(1, Math.round(Math.abs(p)));
     n = Math.max(-6, Math.min(6, n));
     if (n) onShift(n, { off: off + n * iw, amt, v, px }); else settle(v);
@@ -183,20 +184,55 @@ function helloCard(todayPlans, groceryN, eaten, planned, nudge, checkDue) {
   const pct = planned ? Math.min(100, Math.round(eaten / planned * 100)) : 0;
   return `<div class="hello"><div class="hi">Hey <span data-nt>${esc(who() || 'there')}</span></div><div class="hq">${line2}</div>${planned ? `<div class="dayb"><div class="dl"><span>${eaten.toLocaleString()} eaten</span><span>${planned.toLocaleString()} kcal planned today</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div></div>` : ''}<div class="chips">${chips}</div></div>`;
 }
-function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.add('on'))); setTimeout(() => { e.classList.remove('on'); setTimeout(() => e.remove(), 400) }, 2600) }
+function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.setAttribute('aria-live', 'polite'); e.setAttribute('aria-atomic', 'true'); e.textContent = t; document.body.append(e); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.add('on'))); setTimeout(() => { e.classList.remove('on'); setTimeout(() => e.remove(), 400) }, 2600) }
 const head = (t, s = '') => { $('#t').textContent = t; $('#s').textContent = s };
 const sheetStack = [];
 addEventListener('keydown', e => { if (e.key === 'Escape') sheetStack[sheetStack.length - 1]?.close() });
+const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+let sheetTitleSeq = 0;
 function sheet(html, onclose) {
   const sc = document.createElement('div'), sh = document.createElement('div'); sc.className = 'scrim'; sh.className = 'sheet';
-  sh.innerHTML = `<div class="grab"><i></i><button class="x" aria-label="Close">✕</button></div><div class="sb">${html}</div>`; document.body.append(sc, sh);
+  const prevFocus = document.activeElement;
+  sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.tabIndex = -1;
+  sh.innerHTML = `<div class="grab"><i></i><button class="x" type="button" aria-label="Close">✕</button></div><div class="sb">${html}</div>`;
+  const sb = $('.sb', sh);
+  const markErr = el => { if (!el || el.nodeType !== 1) return; if (el.matches?.('.err')) { if (!el.hasAttribute('role')) el.setAttribute('role', 'alert'); if (!el.hasAttribute('aria-live')) el.setAttribute('aria-live', 'assertive'); } el.querySelectorAll?.('.err').forEach(markErr) };
+  const syncTitle = () => {
+    const h = $('.sb h3', sh);
+    if (h) { if (!h.id) h.id = 'stitle-' + (++sheetTitleSeq); sh.setAttribute('aria-labelledby', h.id); sh.removeAttribute('aria-label') }
+    else if (!sh.hasAttribute('aria-labelledby')) sh.setAttribute('aria-label', 'Dialog');
+  };
+  syncTitle(); markErr(sb);
+  let mo = null; try {
+    mo = new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { markErr(n); if (n.nodeType === 1 && (n.matches?.('h3') || n.querySelector?.('h3'))) syncTitle() } syncTitle() });
+    mo.observe(sb, { childList: true, subtree: true });
+  } catch { }
+  document.body.append(sc, sh);
   requestAnimationFrame(() => requestAnimationFrame(() => { sc.classList.add('on'); sh.classList.add('on') }));
-  let api, closed = 0; const close = () => { if (closed) return; closed = 1; const i = sheetStack.indexOf(api); if (i >= 0) sheetStack.splice(i, 1); sc.classList.remove('on'); sh.classList.remove('on'); sh.style.transform = ''; setTimeout(() => { sc.remove(); sh.remove() }, 360); onclose && onclose() };
+  const focusables = () => [...sh.querySelectorAll(FOCUSABLE)].filter(el => !el.hidden && el.style.display !== 'none' && !el.closest('[hidden]'));
+  let api, closed = 0, locked = false;
+  const close = () => {
+    if (closed || locked) return; closed = 1; try { mo?.disconnect() } catch { }
+    const i = sheetStack.indexOf(api); if (i >= 0) sheetStack.splice(i, 1);
+    sc.classList.remove('on'); sh.classList.remove('on'); sh.style.transform = '';
+    setTimeout(() => { sc.remove(); sh.remove() }, 360);
+    try { if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus({ preventScroll: true }) } catch { }
+    onclose && onclose();
+  };
   sc.onclick = close; const g = $('.grab', sh); let y0, ly, lt, v = 0, on = 0;
-  g.onpointerdown = e => { if (e.target.closest('.x')) return; g.setPointerCapture(e.pointerId); on = 1; y0 = ly = e.clientY; lt = e.timeStamp; sh.style.transition = 'none' };
+  g.onpointerdown = e => { if (e.target.closest('.x') || locked) return; try { g.setPointerCapture(e.pointerId) } catch { } on = 1; y0 = ly = e.clientY; lt = e.timeStamp; sh.style.transition = 'none' };
   g.onpointermove = e => { if (!on) return; const dy = e.clientY - y0; v = (e.clientY - ly) / (e.timeStamp - lt || 1); ly = e.clientY; lt = e.timeStamp; sh.style.transform = `translateY(${dy > 0 ? dy : dy * .25}px)` };
-  g.onpointerup = e => { if (!on) return; on = 0; sh.style.transition = ''; const dy = e.clientY - y0; (dy + v * 99 > 140) ? close() : sh.style.transform = '' };
-  api = { el: sh, close, q: s => $(s, sh) }; sheetStack.push(api); $('.x', sh).onclick = close;
+  g.onpointerup = e => { if (!on) return; on = 0; sh.style.transition = ''; const dy = e.clientY - y0; if (dy + v * 99 > 140 && !locked) close(); else sh.style.transform = '' };
+  sh.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = focusables(); if (!f.length) { e.preventDefault(); sh.focus(); return }
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (e.shiftKey && (a === first || !sh.contains(a))) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && (a === last || !sh.contains(a))) { e.preventDefault(); first.focus() }
+  });
+  api = { el: sh, close, q: s => $(s, sh), lock: v => { locked = !!v } };
+  sheetStack.push(api); $('.x', sh).onclick = close;
+  setTimeout(() => { if (closed) return; const target = focusables().find(el => sb.contains(el)) || focusables()[0] || sh; try { target.focus({ preventScroll: true }) } catch { } }, 0);
   return api;
 }
 const busy = (b, on, t) => { b.disabled = on; b.innerHTML = on ? `<span class="sp"></span>${t}` : t };
@@ -279,10 +315,19 @@ function tipSheet(key) {
     if (e.target.id === 'more') { sh.close(); setTimeout(() => helpSheet(key), 380) }
   };
 }
-function firstUse(key, delay = 650, tabLevel = false) {
-  if (!HELP[key] || HSEEN.has(key) || (tabLevel && sheetStack.length)) return;
-  HSEEN.add(key); saveSet('helpSeen', [...HSEEN]);
-  setTimeout(() => { if (!sheetStack.length) tipSheet(key) }, delay);
+const tipPending = new Set();
+function firstUse(key, delay = 650) {
+  if (!HELP[key] || HSEEN.has(key) || tipPending.has(key)) return;
+  tipPending.add(key);
+  const show = () => {
+    if (HSEEN.has(key)) { tipPending.delete(key); return }
+    if (sheetStack.length) { setTimeout(show, 400); return }
+    tipPending.delete(key);
+    if (HSEEN.has(key)) return;
+    HSEEN.add(key); saveSet('helpSeen', [...HSEEN]);
+    tipSheet(key);
+  };
+  setTimeout(show, delay);
 }
 async function legalSheet(k) {
   let x; try { x = await legal() } catch { toast('Couldn’t load the legal text. Check your connection and try again.'); return }
@@ -350,10 +395,12 @@ const confirmDel = async b => { if (b.dataset.armed) return true; const t = b.te
 const vt = a => `<div class="seg">${[['day', 'Day'], ['week', 'Week']].map(([k, l]) => `<button data-v="${k}"${k === a ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
 function setView(v) { if (v === VIEW) return; VIEW = v; try { localStorage.setItem('prepd_view', v) } catch { } render() }
 const NDAYS = 15, CEN = 7;
+let renderGen = 0;
 async function renderWeek(dx = 0) {
-  const wk = monday(sel), days = [...Array(7)].map((_, i) => addDays(wk, i));
+  const g = renderGen, wk = monday(sel), days = [...Array(7)].map((_, i) => addDays(wk, i));
   const plans = await db.mealPlans.where('date').between(days[0], days[6], true, true).toArray();
   const recs = await recMap(plans.map(p => p.recipeId)), ps = plans.filter(p => recs.has(p.recipeId));
+  if (g !== renderGen) return;
   head(wk === monday(today()) ? 'This week' : fmt(days[0], { day: 'numeric', month: 'short' }) + ' to ' + fmt(days[6], { day: 'numeric', month: 'short' }), `${ps.length} meal${ps.length === 1 ? '' : 's'} planned`);
   m.innerHTML = `<div class="vt">${vt('week')}<div class="wn"><button data-wk="-7" aria-label="Previous week">‹</button><button data-wk="7" aria-label="Next week">›</button></div></div><div id="body">${days.map(d => {
     const dp = ps.filter(p => p.date === d), kc = KITCHEN ? dp.reduce((a, p) => a + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0) : 0;
@@ -363,7 +410,7 @@ async function renderWeek(dx = 0) {
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.v) return setView(d.v);
-    if (d.wk) { sel = addDays(sel, +d.wk); return renderWeek(+d.wk > 0 ? 1 : -1) }
+    if (d.wk) { renderGen++; sel = addDays(sel, +d.wk); return renderWeek(+d.wk > 0 ? 1 : -1) }
     if (d.open) { sel = d.open; return setView('day') }
     if (d.meal) return mealSheet(+d.meal);
     if (d.addd) { const [dt, sl] = d.addd.split('|'); sel = dt; addSheet(sl) }
@@ -371,11 +418,15 @@ async function renderWeek(dx = 0) {
 }
 async function renderPlan(dx = 0) {
   if (VIEW === 'week') return renderWeek(dx);
-  const days = [...Array(NDAYS)].map((_, i) => addDays(sel, i - CEN)), t = today(), e3 = addDays(t, 2), inR = d => d >= days[0] && d <= days[NDAYS - 1];
+  const g = renderGen, days = [...Array(NDAYS)].map((_, i) => addDays(sel, i - CEN)), t = today(), e3 = addDays(t, 2), inR = d => d >= days[0] && d <= days[NDAYS - 1];
   const [plans, gN, pantry] = await Promise.all([db.mealPlans.where('date').between(days[0], days[NDAYS - 1], true, true).toArray(), db.groceryList.where('checked').equals(0).count(), KITCHEN ? db.pantryItems.toArray() : db.pantryItems.count()]);
+  if (g !== renderGen) return;
   const todayRows = inR(t) ? plans.filter(p => p.date === t) : await db.mealPlans.where('date').equals(t).toArray();
+  if (g !== renderGen) return;
   const next3 = inR(t) && inR(e3) ? plans.filter(p => p.date >= t && p.date <= e3) : await db.mealPlans.where('date').between(t, e3, true, true).toArray();
+  if (g !== renderGen) return;
   const recs = await recMap([...plans, ...todayRows, ...next3].map(p => p.recipeId)), pantryN = KITCHEN ? pantry.length : pantry;
+  if (g !== renderGen) return;
   SOONN = KITCHEN ? pantry.filter(i => status(i) !== 'ok').length : 0;
   const dayPlans = plans.filter(p => p.date === sel && recs.has(p.recipeId));
   const total = dayPlans.reduce((a, p) => a + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0);
@@ -385,7 +436,7 @@ async function renderPlan(dx = 0) {
   const kc = a => a.reduce((n, p) => n + kcal(recs.get(p.recipeId), planScale(p, recs.get(p.recipeId))), 0);
   const nudge = habits.nudge({ upcoming3: next3.filter(p => !p.logged && recs.has(p.recipeId)).length, pantryCount: KITCHEN ? pantryN : 0 });
   const hello = helloCard(tp, gN, KITCHEN ? kc(tp.filter(p => p.logged)) : 0, KITCHEN ? kc(tp) : 0, nudge, KITCHEN && habits.checkinDue(pantryN));
-  m.innerHTML = hello + `<div class="vt">${vt('day')}</div><div class="wk" style="position:relative;overflow:hidden;padding:.35rem 0 .9rem;margin:.05rem -.2rem .1rem;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" aria-label="Days. Swipe to change day."><div class="trk" style="display:flex;flex:none;width:100%;margin-left:-57.1429%">${days.map((d, k) => `<button class="d ${d === sel ? 'sel' : ''} ${d === today() ? 't' : ''}" data-d="${d}" data-k="${k - CEN}" style="flex:0 0 14.2857%"><span>${fmt(d, { weekday: 'short' })}</span><b>${+d.slice(8)}</b><i class="${plans.some(p => p.date === d) ? 'on' : ''}"></i></button>`).join('')}</div></div><div id="body">${SLOTS.map(([k, l, c, ico]) => {
+  m.innerHTML = hello + `<div class="vt">${vt('day')}</div><div class="wk" style="position:relative;overflow:hidden;padding:.35rem 0 .9rem;margin:.05rem -.2rem .1rem;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)" aria-label="Days. Swipe to change day."><div class="trk" style="display:flex;flex:none;width:100%;margin-inline-start:-57.1429%">${days.map((d, k) => `<button class="d ${d === sel ? 'sel' : ''} ${d === today() ? 't' : ''}" data-d="${d}" data-k="${k - CEN}" style="flex:0 0 14.2857%"><span>${fmt(d, { weekday: 'short' })}</span><b>${+d.slice(8)}</b><i class="${plans.some(p => p.date === d) ? 'on' : ''}"></i></button>`).join('')}</div></div><div id="body">${SLOTS.map(([k, l, c, ico]) => {
     const ps = dayPlans.filter(x => x.slot === k);
     return ps.map(p => {
       const r = recs.get(p.recipeId);
@@ -396,10 +447,10 @@ async function renderPlan(dx = 0) {
   }).join('')}</div>`;
   if (dx) pop($('#body'), dx * 24);
   const strip = $('.wk'), iw = () => $('.d')?.offsetWidth || 40;
-  swipeStrip(strip, (n, st) => { CARRY = st; sel = addDays(sel, n); renderPlan(n > 0 ? 1 : -1) }, CARRY, i => {
+  swipeStrip(strip, (n, st) => { renderGen++; CARRY = st; sel = addDays(sel, n); renderPlan(n > 0 ? 1 : -1) }, CARRY, i => {
     if (i === CEN) head(t0, s0); else { const d = days[i]; head(d === today() ? 'Today' : fmt(d, { weekday: 'long' }), fmt(d, { day: 'numeric', month: 'long' })) }
   }); CARRY = null;
-  strip.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = e.key === 'ArrowRight' ? 1 : -1; CARRY = { off: n * iw(), amt: 0, v: 0, px: 0 }; sel = addDays(sel, n); renderPlan(n) } };
+  strip.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); renderGen++; const n = (e.key === 'ArrowRight' ? 1 : -1) * dirSign(); CARRY = { off: n * iw(), amt: 0, v: 0, px: 0 }; sel = addDays(sel, n); renderPlan(n) } };
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.v) setView(d.v);
@@ -409,7 +460,7 @@ async function renderPlan(dx = 0) {
     else if (d.acct) authSheet('signup', { done: () => render() })
     else if (d.ck) checkinSheet()
     else if (d.dismiss) { await habits.dismissNudge(); render() }
-    else if (d.d) { const k = +d.k; if (k) { CARRY = { off: k * iw(), amt: 0, v: 0, px: 0 }; sel = d.d; renderPlan(k > 0 ? 1 : -1) } }
+    else if (d.d) { const k = +d.k; if (k) { CARRY = { off: k * iw(), amt: 0, v: 0, px: 0 }; sel = d.d; renderGen++; renderPlan(k > 0 ? 1 : -1) } }
     else if (d.add) addSheet(d.add); else if (d.meal) mealSheet(+d.meal)
   };
 }
@@ -526,7 +577,7 @@ async function basicMealSheet(id) {
   };
 }
 function basicGrocerySheet() {
-  const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" autocomplete="off" maxlength="60"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
+  const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="What do you need?" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><input id="nt" placeholder="Amount (optional), e.g. 2 packs" aria-label="Amount (optional)" autocomplete="off" maxlength="60"><div class="err" id="er"></div><button id="sv" style="width:100%">Add</button>`);
   const ga = gAuto(sh);
   sh.el.oninput = e => { if (e.target.id === 'nm') ga.draw() };
   sh.el.onkeydown = e => { if (e.key === 'Enter') sh.q('#sv').click() };
@@ -544,10 +595,10 @@ async function addSheet(slot, pre, mid) {
   if (!KITCHEN) return basicAddSheet(slot);
   const label = SLOTS.find(s => s[0] === slot)[1].toLowerCase(), saved = await db.recipes.toArray();
   const FIND = 'Find recipe online';
-  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${esc(r.id)}"><button class="r" data-r="${esc(r.id)}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${esc(r.id)}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
+  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" aria-label="My portions" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${esc(r.id)}"><button class="r" data-r="${esc(r.id)}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${esc(r.id)}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
   const body = sh.q('.sb'), mainHTML = body.innerHTML; let rv, stash = {}; if (pre) setTimeout(() => sh.q('#find').click(), 0);
   const flag = it => { it.diet = diet.check(it.display || it.name, { uncertain: !!(it.unknown || it.review) }); return it };
-  const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'online'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" aria-label="Meal name" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${esc(rv.yield)}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${esc(rv.making)}" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', okUnit(i.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
+  const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'online'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" aria-label="Meal name" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${esc(rv.yield)}" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${esc(rv.making)}" aria-label="My portions" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', okUnit(i.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
   sh.el.oninput = e => { if (rv && e.target.id === 'nm') rv.name = e.target.value };
   sh.el.onchange = e => {
     if (!rv) return; const t = e.target;
@@ -576,12 +627,12 @@ async function addSheet(slot, pre, mid) {
         {
           let w = await web; if (w.e && useId) w = await site(); if (w.e) throw w.e; const f = w.f; busy(b, 1, 'Checking ingredients…');
           const items = await parseIngredients(f.lines.join('\n'));
-          stash = { nm: name, tx: sh.q('#tx').value }; rv = { name, url: f.url, yield: f.yield, making: 1, removed: [], steps: f.steps || [], items: items.map(i => flag({ ...i, orig: { name: i.name, qty: i.qty, unit: i.unit } })) }; draw()
+          stash = { nm: name, tx: sh.q('#tx').value, stx: sh.q('#stx').value, sr: sh.q('#sr').value, pp: sh.q('#pp').value }; rv = { name, url: f.url, yield: f.yield, making: 1, removed: [], steps: f.steps || [], items: items.map(i => flag({ ...i, orig: { name: i.name, qty: i.qty, unit: i.unit } })) }; draw()
         }
       }
       catch (x) { er.textContent = x.message + ' Paste the ingredients below instead.'; busy(b, 0, FIND) }
     }
-    if (b.id === 'back') { body.innerHTML = mainHTML; sh.q('#nm').value = rv.name; sh.q('#tx').value = stash.tx || ''; rv = null }
+    if (b.id === 'back') { body.innerHTML = mainHTML; sh.q('#nm').value = rv.name; sh.q('#tx').value = stash.tx || ''; sh.q('#stx').value = stash.stx || ''; sh.q('#sr').value = stash.sr || '1'; sh.q('#pp').value = stash.pp || '1'; rv = null }
     if (b.dataset.alt) { const [k, nm] = [+b.dataset.alt.split('|')[0], b.dataset.alt.split('|').slice(1).join('|')], it = rv.items[k]; Object.assign(it, reprice(it, nm), { suspect: false, unknown: false, alts: [], diet: null }); it.diet = diet.check(nm, { uncertain: false }); draw(); return }
     if (b.dataset.rm) { rv.removed.push(...rv.items.splice(+b.dataset.rm, 1)); draw() }
     if (b.id === 'ok') {
@@ -642,7 +693,7 @@ async function checkinSheet() {
 }
 function planPick(r, por) {
   const h = new Date().getHours(); let slot = ['breakfast', 'lunch', 'dinner'][h < 11 ? 0 : h < 16 ? 1 : 2];
-  const sh = sheet(`<h3>Add to meal plan</h3><div class="note">${esc(r.name)}</div><input id="pd" type="date" aria-label="Date" value="${sel}"><div class="seg w" id="ps" style="margin-bottom:.6rem">${SLOTS.map(([k, l]) => `<button data-sl="${k}"${k === slot ? ' class="on"' : ''}>${l}</button>`).join('')}</div><div class="f" style="align-items:center;margin-bottom:.8rem"><span>My portions</span><input id="pp" type="number" min="0.25" step="0.25" value="${q1(por)}" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add to plan</button>`);
+  const sh = sheet(`<h3>Add to meal plan</h3><div class="note">${esc(r.name)}</div><input id="pd" type="date" aria-label="Date" value="${sel}"><div class="seg w" id="ps" style="margin-bottom:.6rem">${SLOTS.map(([k, l]) => `<button data-sl="${k}"${k === slot ? ' class="on"' : ''}>${l}</button>`).join('')}</div><div class="f" style="align-items:center;margin-bottom:.8rem"><span>My portions</span><input id="pp" type="number" min="0.25" step="0.25" value="${q1(por)}" aria-label="My portions" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add to plan</button>`);
   sh.el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sl) { slot = b.dataset.sl; sh.el.querySelectorAll('#ps button').forEach(x => x.classList.toggle('on', x === b)); return }
@@ -783,7 +834,7 @@ async function mealSheet(id) {
   const steps0 = r.steps?.length ? r.steps : (r.instructions || []), srv = Math.max(1, Math.min(1000, +r.servings || 1)), por = Number.isFinite(+p.portions) ? Math.max(0, Math.min(10000, +p.portions)) : Math.max(0, Math.min(10000, (+p.scale || 1) * srv)), srcU = safeUrl(r.sourceUrl || r.source_url);
   const src = srcU ? `<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(r.source_title || hostOf(srcU))}</a></div>` : '';
   const view = `<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length ? `<div><b>${Math.round(kcal(r) / srv)}</b><span>kcal each</span></div>` : ''}</div>${src}${steps0.length || r.ingredients.length ? '<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>' : ''}<div class="f">${p.logged ? '' : '<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
-  const edit = `<h3>Edit meal</h3><input id="nm" aria-label="Meal name" value="${esc(r.name)}" maxlength="80"><h4>Ingredients</h4><textarea id="tx" aria-label="Ingredients" maxlength="5000">${esc(r.text || '')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" style="margin:0"></div><h4>Steps</h4><textarea id="stx" maxlength="5000" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
+  const edit = `<h3>Edit meal</h3><input id="nm" aria-label="Meal name" value="${esc(r.name)}" maxlength="80"><h4>Ingredients</h4><textarea id="tx" aria-label="Ingredients" maxlength="5000">${esc(r.text || '')}</textarea><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="${srv}" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="${por}" aria-label="My portions" style="margin:0"></div><h4>Steps</h4><textarea id="stx" maxlength="5000" placeholder="One step per line…" style="min-height:8rem">${esc(steps0.join('\n'))}</textarea><div class="err" id="er"></div><div class="f"><button id="sv">Save changes</button><button class="g" id="bk">Back</button></div><button class="r" id="dm" style="width:100%;margin-top:.4rem">Delete meal from all plans and saved meals</button>`;
   const sh = sheet(view), body = sh.q('.sb');
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -808,7 +859,8 @@ async function mealSheet(id) {
 }
 let soonOnly = false;
 async function renderPantry() {
-  const all = await db.pantryItems.toArray(), sc = await sv.counts();
+  const g = renderGen, all = await db.pantryItems.toArray(), sc = await sv.counts();
+  if (g !== renderGen) return;
   const it = all.sort((a, b) => (left(a) ?? 9e3) - (left(b) ?? 9e3)), soon = it.filter(i => status(i) !== 'ok');
   if (!soon.length) soonOnly = false;
   const list = soonOnly ? soon : it;
@@ -842,6 +894,11 @@ async function renderPantry() {
     }
     const r = e.target.closest('[data-i]'); if (r) itemSheet(await db.pantryItems.get(+r.dataset.i));
   };
+  m.onkeydown = async e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const r = e.target.closest?.('.row.sx[data-i]'); if (!r || e.target !== r) return;
+    e.preventDefault(); itemSheet(await db.pantryItems.get(+r.dataset.i));
+  };
 }
 async function useSheet() {
   firstUse('soon', 650);
@@ -869,7 +926,7 @@ function bulkSheet(scan) {
   const draw = () => { body.innerHTML = `<h3>Check items</h3><div class="note">${rows.length} item${rows.length === 1 ? '' : 's'}. Expiry dates are estimates. Change any you like.</div>${rows.map((r, k) => `<div class="row rvr"><div class="t"><input class="ni${r.warn ? ' warnb' : ''}" data-k="${k}" value="${esc(r.name)}" maxlength="80" aria-label="Name">${r.warn ? `<div class="sus">${r.unread ? 'Couldn’t read this line. Check the photo and type the name.' : 'Not sure about this one. Check it or remove it.'}</div>` : ''}${r.snap && (r.warn || r.show) ? `<button class="cp" data-sn="${k}" style="margin:.1rem 0 .5rem">${r.show ? 'Hide receipt line' : 'Show receipt line'}</button>` : ''}${r.show && r.img ? `<img class="snip" src="${esc(r.img)}" alt="Receipt line">` : ''}<div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(r.qty)}" aria-label="Amount">${unitSel('', okUnit(r.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div><div class="f" style="margin-top:.5rem"><select class="li" data-k="${k}" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === r.loc ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input class="ei" data-k="${k}" type="date" value="${esc(r.expiry)}" aria-label="Expires"></div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add to pantry</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
   const load = async (entries, strict) => {
     const items = await sv.readEntries(entries, strict); if (!items.length) throw new Error(strict ? 'No food items found on that receipt.' : 'No items found.');
-    rows = items.map(i => { const s = stamp(i.name); return { name: i.name, qty: i.qty, unit: okUnit(i.unit), warn: !!(i.suspect || i.unknown || i.low || i.unread), unread: !!i.unread, snap: i.src?.snap, est: s.expiry, loc0: s.loc, ...s } }); draw();
+    rows = items.map(i => { const s = stamp(i.name); return { name: i.name, qty: i.qty, unit: okUnit(i.unit), warn: !!(i.suspect || i.unknown || i.low || i.unread), unread: !!i.unread, snap: i.src?.snap, est: s.expiry, loc0: s.loc, locTouched: false, expTouched: false, ...s } }); draw();
     if (items.skipped) toast(`Skipped ${items.skipped} non-food line${items.skipped > 1 ? 's' : ''}`);
   };
   sh.el.onchange = async e => {
@@ -881,11 +938,21 @@ function bulkSheet(scan) {
       t.value = ''; return
     }
     const r = rows[k]; if (!r) return;
-    if (t.classList.contains('ni')) { r.name = clean(t.value) || r.name; Object.assign(r, stamp(r.name)); r.est = r.expiry; r.loc0 = r.loc; r.warn = false; draw() }
+    if (t.classList.contains('ni')) {
+      r.name = clean(t.value) || r.name;
+      const s = stamp(r.name, {});
+      if (!r.locTouched) { r.loc = s.loc; r.loc0 = s.loc }
+      if (!r.expTouched) { r.expiry = stamp(r.name, { loc: r.loc }).expiry; r.est = r.expiry }
+      r.warn = false; draw();
+    }
     else if (t.classList.contains('qi')) r.qty = Math.max(0, +t.value || 0);
     else if (t.classList.contains('ui')) r.unit = t.value;
-    else if (t.classList.contains('li')) { r.loc = t.value; r.expiry = stamp(r.name, { loc: t.value }).expiry; r.est = r.expiry; draw() }
-    else if (t.classList.contains('ei')) r.expiry = t.value || r.expiry;
+    else if (t.classList.contains('li')) {
+      r.loc = t.value; r.locTouched = true;
+      if (!r.expTouched) { r.expiry = stamp(r.name, { loc: t.value }).expiry; r.est = r.expiry }
+      draw();
+    }
+    else if (t.classList.contains('ei')) { r.expiry = t.value || r.expiry; r.expTouched = true }
   };
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const er = sh.q('#er');
@@ -913,7 +980,7 @@ function bulkSheet(scan) {
 }
 function itemSheet(it) {
   const quick = it ? `<div class="seg q" style="margin:0 0 .8rem"><button data-q="used">Used</button>${it.loc === 'freezer' ? '' : '<button data-q="freeze">Freeze</button>'}<button data-q="tossed">Tossed</button></div>` : '';
-  const sh = sheet(`<h3>${it ? 'Edit item' : 'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it ? esc(it.name) : ''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" value="${it ? q1(it.qty) : ''}">${unitSel('u', it ? okUnit(it.unit) : 'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === (it?.loc || 'pantry') ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${esc(it?.expiry || '')}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry ? '' : 'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it ? 'Save' : 'Add item'}</button>${it ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>' : ''}`);
+  const sh = sheet(`<h3>${it ? 'Edit item' : 'Add to pantry'}</h3>${quick}<input id="nm" placeholder="Name" maxlength="80" value="${it ? esc(it.name) : ''}"><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" aria-label="Amount" value="${it ? q1(it.qty) : ''}">${unitSel('u', it ? okUnit(it.unit) : 'g')}</div><div class="f"><select id="lc" aria-label="Storage">${LOCS.map(l => `<option value="${l}"${l === (it?.loc || 'pantry') ? ' selected' : ''}>${LOCL[l]}</option>`).join('')}</select><input id="ex" type="date" value="${esc(it?.expiry || '')}" aria-label="Expires"></div><div class="uh" id="eh">${it?.expiry ? '' : 'The expiry date fills in when you type a name.'}</div><div class="err" id="er"></div><button id="sv" style="width:100%">${it ? 'Save' : 'Add item'}</button>${it ? '<button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove</button>' : ''}`);
   let t, touched = !!it, estEx = it?.expiry || '', loc0 = it?.loc || 'pantry';
   const fill = () => { const n = clean(sh.q('#nm').value); if (!n) return; const s = stamp(n, {}); sh.q('#lc').value = s.loc; sh.q('#ex').value = s.expiry; estEx = s.expiry; loc0 = s.loc; sh.q('#eh').textContent = 'Estimated expiry. Change it if you like.' };
   sh.el.oninput = e => { if (e.target.id !== 'nm' || touched) return; clearTimeout(t); t = setTimeout(fill, 150) };
@@ -946,7 +1013,7 @@ function packSheet(name) {
   const big = p && p.size >= 1000 && p.size % 1000 === 0 && (p.unit === 'g' || p.unit === 'ml');
   const pv = !p ? { size: '', unit: 'g' } : big ? { size: p.size / 1000, unit: p.unit === 'g' ? 'kg' : 'l' } : { size: p.size, unit: p.unit };
   const names = ['bag', 'pack', 'packet', 'bottle', 'jar', 'carton', 'tub', 'can', 'box', 'bunch', 'tray', 'block']; if (p && !names.includes(p.n)) names.unshift(p.n);
-  const sh = sheet(`<h3>${name ? esc(name) : 'Pack size'}</h3>${name ? '' : '<input id="pn" placeholder="Item name" maxlength="80">'}<div class="f"><select id="pl" aria-label="Pack type">${names.map(n => `<option value="${esc(n)}"${n === (p?.n || 'pack') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div><div class="f"><input id="ps" type="number" inputmode="decimal" placeholder="Size" value="${pv.size}">${unitSel('pu', pv.unit, '', ['g', 'kg', 'ml', 'l', 'pcs'])}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Save</button>${p?.custom ? '<button class="r" id="rs" style="width:100%;margin-top:.4rem">Reset to default</button>' : ''}`);
+  const sh = sheet(`<h3>${name ? esc(name) : 'Pack size'}</h3>${name ? '' : '<input id="pn" placeholder="Item name" maxlength="80">'}<div class="f"><select id="pl" aria-label="Pack type">${names.map(n => `<option value="${esc(n)}"${n === (p?.n || 'pack') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div><div class="f"><input id="ps" type="number" inputmode="decimal" placeholder="Size" aria-label="Pack size" value="${pv.size}">${unitSel('pu', pv.unit, '', ['g', 'kg', 'ml', 'l', 'pcs'])}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Save</button>${p?.custom ? '<button class="r" id="rs" style="width:100%;margin-top:.4rem">Reset to default</button>' : ''}`);
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const k = clean(name || sh.q('#pn')?.value || '').toLowerCase(), cur = (await db.appSettings.get('packs'))?.value || {};
@@ -989,7 +1056,7 @@ function inviteNudgeSheet() {
   };
 }
 const recoveryText = codes => `Prepd recovery codes\nAccount: ${who() || 'your account'}\n\n${codes.join('\n')}\n\nEach code works once. Keep them private.\n`;
-const recoveryBlock = codes => `<h3>Save your recovery codes</h3><div class="note">Use one code to reset your password if you forget it. Each code works once. Keep them somewhere safe.</div><div class="acct" style="display:block;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1rem;line-height:1.7;white-space:pre">${codes.map(esc).join('\n')}</div><div class="err" id="rcer"></div><div class="f"><button class="g" id="rccopy">Copy all</button><button class="g" id="rcdl">Download</button></div>`;
+const recoveryBlock = codes => `<h3>Save your recovery codes</h3><div class="note">Use one code to reset your password if you forget it. Each code works once. Keep them somewhere safe.</div><div class="acct" data-nt style="display:block;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1rem;line-height:1.7;white-space:pre">${codes.map(esc).join('\n')}</div><div class="err" id="rcer"></div><div class="f"><button class="g" id="rccopy">Copy all</button><button class="g" id="rcdl">Download</button></div>`;
 async function copyPlain(text) {
   try { await navigator.clipboard.writeText(text); return true } catch { }
   try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok } catch { return false }
@@ -1020,9 +1087,9 @@ function recoverySheet() {
     if (b.id === 'rcgo') {
       const er = sh.q('#er'), pw = sh.q('#rcpw').value; er.textContent = '';
       if (!pw) return er.textContent = 'Enter your password.';
-      busy(b, 1, 'Checking…');
-      try { const list = await cloud.newRecoveryCodes(pw); if (!Array.isArray(list) || !list.length) throw new Error('Couldn’t make codes. Check your connection and try again.'); show(list) }
-      catch (x) { er.textContent = x.message; busy(b, 0, 'Get new codes') }
+      busy(b, 1, 'Checking…'); sh.lock(true);
+      try { const list = await cloud.newRecoveryCodes(pw); if (!Array.isArray(list) || !list.length) throw new Error('Couldn’t make codes. Check your connection and try again.'); show(list); sh.lock(false) }
+      catch (x) { sh.lock(false); er.textContent = x.message; busy(b, 0, 'Get new codes') }
     }
   };
 }
@@ -1038,9 +1105,9 @@ function recoveryResetSheet() {
     if (!/^[A-Za-z0-9_]{3,20}$/.test(u)) return er.textContent = 'Enter your username.';
     if (p.length < 8) return er.textContent = 'Use a password with at least 8 characters.';
     if (!code) return er.textContent = 'Enter a recovery code.';
-    busy(b, 1, 'Resetting…');
-    try { await cloud.recoverAccount(u, code, p); sh.close(); toast('Password changed. Sign in with your new password.'); setTimeout(() => authSheet('signin'), 420) }
-    catch (x) { er.textContent = x.message; busy(b, 0, 'Reset password') }
+    busy(b, 1, 'Resetting…'); sh.lock(true);
+    try { await cloud.recoverAccount(u, code, p); sh.lock(false); sh.close(); toast('Password changed. Sign in with your new password.'); setTimeout(() => authSheet('signin'), 420) }
+    catch (x) { sh.lock(false); er.textContent = x.message; busy(b, 0, 'Reset password') }
   };
 }
 function inviteSheet() {
@@ -1050,7 +1117,7 @@ function inviteSheet() {
     sh.el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'invsu') { sh.close(); setTimeout(() => authSheet('signup', { done: () => render() }), 380) } else if (b.id === 'invsi') { sh.close(); setTimeout(() => authSheet('signin'), 380) } };
     return;
   }
-  const sh = sheet(`<h3>Invite friends</h3><div class="note">Loading…</div>`);
+  const sh = sheet(`<h3>Invite friends</h3><div class="note">Loading…</div>`, () => { if (tab === 'settings' && !SHARED && document.body.contains(m)) render(); });
   let s = referral.status() || null;
   const THEME_COL = { peach: '#ff9f43', cream: '#fff3f0', ember: '#d6336c', sunset: '#ff8a5b', ocean: '#2f80ed', forest: '#3fae6b' };
   const copy = async text => {
@@ -1069,7 +1136,7 @@ function inviteSheet() {
     const c = Math.max(0, Math.floor(Number(s.confirmed) || 0));
     const next = tiers.find(([n]) => c < n);
     const nextLine = next ? `<div class="s" style="color:var(--mute);font-size:.86rem;margin:.1rem 0 .7rem">${next[0] - c} more confirmed friend${next[0] - c === 1 ? '' : 's'} to unlock: ${next[2]}.</div>` : '<div class="s" style="color:var(--mute);font-size:.86rem;margin:.1rem 0 .7rem">All rewards unlocked. Thank you!</div>';
-    sh.q('.sb').innerHTML = `<h3>Invite friends</h3><div class="note">Share your link. A friend opens your week plan and can make an account to keep it.</div><div class="acct" style="display:block;text-align:center"><div class="code">${esc(code)}</div><div style="color:var(--mute);font-size:.86rem;margin:.1rem 0 .7rem">go-prepd.vercel.app/?invite=${esc(code)}</div><button id="invshare" style="width:100%">Share</button><div style="color:var(--mute);font-size:.8rem;line-height:1.4;margin:.5rem .2rem .8rem">we count an invite when a friend joins and plans a few meals. we store your invite code, the code attached to a new account, a device id for limits, and your count. nothing else.</div><div class="f"><button class="g" id="invcopy">Copy link</button><button class="g" id="invrot">New code</button></div></div><div style="margin:.8rem 0 .2rem"><span class="chip">${esc(String(s.pending ?? 0))} pending check${Number(s.pending) === 1 ? '' : 's'}</span> <span class="chip">${c} confirmed</span></div>${nextLine}<div class="s" style="color:var(--mute);font-size:.86rem;margin-bottom:.9rem">A reward counts when a friend joins and plans 3 meals on 2 different days. We check new accounts for 48 hours, then confirm.</div><h4>Rewards</h4>${rewards}${previews}`;
+    sh.q('.sb').innerHTML = `<h3>Invite friends</h3><div class="note">Share your link. A friend opens your week plan and can make an account to keep it.</div><div class="acct" style="display:block;text-align:center"><div class="code" data-nt>${esc(code)}</div><div data-nt style="color:var(--mute);font-size:.86rem;margin:.1rem 0 .7rem">go-prepd.vercel.app/?invite=${esc(code)}</div><button id="invshare" style="width:100%">Share</button><div style="color:var(--mute);font-size:.8rem;line-height:1.4;margin:.5rem .2rem .8rem">we count an invite when a friend joins and plans a few meals. we store your invite code, the code attached to a new account, a device id for limits, and your count. nothing else.</div><div class="f"><button class="g" id="invcopy">Copy link</button><button class="g" id="invrot">New code</button></div></div><div style="margin:.8rem 0 .2rem"><span class="chip">${esc(String(s.pending ?? 0))} pending check${Number(s.pending) === 1 ? '' : 's'}</span> <span class="chip">${c} confirmed</span></div>${nextLine}<div class="s" style="color:var(--mute);font-size:.86rem;margin-bottom:.9rem">A reward counts when a friend joins and plans 3 meals on 2 different days. We check new accounts for 48 hours, then confirm.</div><h4>Rewards</h4>${rewards}${previews}`;
   };
   const load = async () => {
     let r = null; try { r = await referral.refreshStatus(); } catch { }
@@ -1095,15 +1162,16 @@ function inviteSheet() {
       catch (x) { toast(x.message || 'Couldn’t change the code.'); busy(b, 0, 'New code') }
       return;
     }
-    if (b.dataset.invtheme) { if (!referral.unlockedThemes().some(t => t.id === b.dataset.invtheme)) return; referral.setTheme(b.dataset.invtheme); draw() }
+    if (b.dataset.invtheme) { if (!referral.unlockedThemes().some(t => t.id === b.dataset.invtheme)) return; referral.setTheme(b.dataset.invtheme); draw(); if (tab === 'settings' && !SHARED) document.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x.dataset.th === (b.dataset.invtheme || ''))) }
   };
   if (s) draw();
   load();
 }
 async function renderSettings() {
-  if (referral.isOn() && cloud.signedIn()) referral.refreshStatus().catch(() => { });
+  const g = renderGen;
   head('Settings', KITCHEN ? 'Account, pack sizes and staples' : 'Account and reminders');
   const [rs, pi, gl, sv2, cu, nudE, pst] = await Promise.all([db.recipes.toArray(), db.pantryItems.toArray(), db.groceryList.toArray(), db.appSettings.get('staples'), cuisines(), db.appSettings.get(INVITE_NUDGE_KEY), push.status()]);
+  if (g !== renderGen) return;
   const nudSt = normalizeInviteNudge(nudE?.value);
   const staples = sv2?.value || [], seen = new Map();
   for (const i of [...rs.flatMap(r => r.ingredients), ...pi, ...gl]) { const n = (i.name || '').toLowerCase(); if (n && !seen.has(n)) seen.set(n, i.unit || 'g') }
@@ -1112,7 +1180,7 @@ async function renderSettings() {
   const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
   const gold = referral.isOn() && referral.hasGold();
   const acctTop = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
-    : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : '#2f8f6b'}">${leafBadge(17)}</span>` : ''}</b><div class="s">Backed up automatically</div></div></div><div id="pkrow"></div><button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
+    : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : '#2f8f6b'}">${leafBadge(17)}</span>` : ''}</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Backed up automatically'}</div></div></div><div id="pkrow"></div><button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
       : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
   const acctActions = cloud.signedIn() ? '<h4>Account actions</h4><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>' : '';
   const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
@@ -1153,6 +1221,17 @@ async function renderSettings() {
     acctActions +
     '<h4>Legal</h4>' + lgRows;
   if (cloud.signedIn() && pk.supported()) pkRefresh();
+  const rewardSig = () => referral.isOn() ? [referral.hasLeaf(), referral.hasGold(), referral.unlockedThemes().map(t => t.id).join(','), referral.currentTheme()].join('|') : '';
+  const rewardBefore = rewardSig();
+  if (referral.isOn() && cloud.signedIn()) {
+    let retries = 0;
+    const applyRewards = () => {
+      if (g !== renderGen || tab !== 'settings' || SHARED || !document.body.contains(m)) return;
+      if (sheetStack.length) { if (++retries <= 20) setTimeout(applyRewards, 400); return; }
+      if (rewardSig() !== rewardBefore) render();
+    };
+    referral.refreshStatus().then(applyRewards).catch(() => { });
+  }
   $('#pk').ontoggle = e => { packsOpen = e.target.open };
   const drawDx = () => { const l = $('#dxl'); if (l) l.innerHTML = dxChips() };
   combo($('#lgc'), { ph: 'Search languages', opts: () => LANGS.map(l => ({ v: l.c, l: l.n, s: l.e, k: l.e })), pick: c => { if (c === curLang()) return toast('Already using ' + langName(c)); setLang(c); location.reload() }, none: q => `<div class="err">No language matches “${esc(q)}”. Available languages: ${LANGS.map(l => esc(l.e)).join(', ')}.</div>` });
@@ -1222,9 +1301,9 @@ function resetSheet() {
     if (!pk.supported()) return er.textContent = 'This browser doesn’t support passkeys.';
     if (!/^[A-Za-z0-9_]{3,20}$/.test(u)) return er.textContent = 'Enter your username.';
     if (p.length < 8) return er.textContent = 'Use a password with at least 8 characters.';
-    busy(b, 1, 'Waiting for passkey…');
-    try { await pk.reset(u, p); sh.close(); toast('Password changed. Sign in with it.'); setTimeout(() => authSheet('signin'), 420) }
-    catch (x) { er.textContent = x.message; busy(b, 0, 'Continue with passkey') }
+    busy(b, 1, 'Waiting for passkey…'); sh.lock(true);
+    try { await pk.reset(u, p); sh.lock(false); sh.close(); toast('Password changed. Old recovery codes were removed. Sign in with your new password.'); setTimeout(() => authSheet('signin'), 420) }
+    catch (x) { sh.lock(false); er.textContent = x.message; busy(b, 0, 'Continue with passkey') }
   };
 }
 function authSheet(mode = 'signup', opts = {}) {
@@ -1236,9 +1315,9 @@ function authSheet(mode = 'signup', opts = {}) {
   const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
   const complete = async (as = md) => {
+    sh.lock(true);
     let codes = [];
     if (as === 'signup') {
-      codes = cloud.takeRecoveryCodes(); if (!Array.isArray(codes)) codes = [];
       await saveSet('consent', { v: LD, at: Date.now(), age13: true });
       let refSrc = 'direct';
       try { refSrc = String(localStorage.getItem('prepd_ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'direct'; localStorage.removeItem('prepd_ref') } catch { }
@@ -1253,14 +1332,26 @@ function authSheet(mode = 'signup', opts = {}) {
       toast(restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
     await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
-    const fin = () => { if (opts.done) opts.done(as, restored); else if (restored) setTimeout(() => location.reload(), 500); else render() };
-    const nextStep = () => { working = false; if (!gone && as === 'signup' && pk.supported()) { pending = fin; offer() } else { sh.close(); fin() } };
+    let finished = false;
+    const fin = () => {
+      if (finished) return; finished = true;
+      if (opts.done) opts.done(as, restored); else if (restored) setTimeout(() => location.reload(), 500); else render();
+    };
+    const nextStep = () => {
+      working = false;
+      if (!gone && as === 'signup' && pk.supported()) { pending = fin; offer() }
+      else { pending = null; sh.close(); fin() }
+    };
+    if (as === 'signup' && !gone) { const list = cloud.takeRecoveryCodes(); codes = Array.isArray(list) ? list : []; }
+    sh.lock(false);
     if (codes.length && !gone) {
+      pending = fin;
       sh.q('.sb').innerHTML = recoveryBlock(codes) + '<button id="rcok" style="width:100%;margin-top:.5rem">I saved my codes</button>';
-      wireRecovery(codes, sh.q('.sb'), nextStep);
+      wireRecovery(codes, sh.q('.sb'), () => { pending = null; nextStep(); });
       return;
     }
-    nextStep();
+    pending = fin;
+    if (!gone) nextStep(); else pending = null;
   };
   sh.el.oninput = e => {
     if (e.target.id !== 'un' || md !== 'signup') return;
@@ -1281,9 +1372,9 @@ function authSheet(mode = 'signup', opts = {}) {
     if (b.id === 'fg') { sh.close(); setTimeout(forgotSheet, 380); return }
     if (b.id === 'sw') { md = md === 'signup' ? 'signin' : 'signup'; sh.q('.sb').innerHTML = html(); return }
     if (b.id === 'pkl') {
-      const u = sh.q('#un').value.trim(), er = sh.q('#er'); er.textContent = ''; working = true; busy(b, 1, 'Waiting for passkey…');
+      const u = sh.q('#un').value.trim(), er = sh.q('#er'); er.textContent = ''; working = true; sh.lock(true); busy(b, 1, 'Waiting for passkey…');
       try { await cloud.signInWithToken(await pk.login(u)); await complete() }
-      catch (x) { working = false; er.textContent = x.message; busy(b, 0, PKL) }
+      catch (x) { working = false; sh.lock(false); er.textContent = x.message; busy(b, 0, PKL) }
       return
     }
     if (b.id !== 'go') return;
@@ -1294,14 +1385,14 @@ function authSheet(mode = 'signup', opts = {}) {
       if (!sh.q('#ag')?.checked) return er.textContent = 'Agree to the Terms, Privacy Policy and Cookie Policy to create an account.';
     }
     const as = md;
-    working = true; busy(b, 1, as === 'signup' ? 'Creating…' : 'Signing in…');
+    working = true; sh.lock(true); busy(b, 1, as === 'signup' ? 'Creating…' : 'Signing in…');
     try {
       if (as === 'signup') {
         if (!LD) { try { LD = (await legal()).LEGAL.date } catch { throw new Error('Couldn’t load the Terms. Check your connection and try again.') } }
-        await cloud.signUp(u, p, { age13: true, agree: true, v: LD, invite: referral.isOn() ? referral.firstInviteCode() : '', device: referral.isOn() ? referral.deviceId() : '' });
+        await cloud.signUp(u, p, { age13: true, agree: true, v: LD, invite: referral.isOn() ? (referral.inviteCodes ? referral.inviteCodes() : referral.firstInviteCode()) : '', device: referral.isOn() ? referral.deviceId() : '' });
       } else await cloud.signIn(u, p);
       await complete(as);
-    } catch (x) { working = false; er.textContent = x.message; busy(b, 0, as === 'signup' ? 'Create account' : 'Sign in') }
+    } catch (x) { working = false; sh.lock(false); er.textContent = x.message; busy(b, 0, as === 'signup' ? 'Create account' : 'Sign in') }
   };
 }
 async function deleteFlow() {
@@ -1357,7 +1448,8 @@ function welcome() {
       const last = i === total - 1, onAcct = acct && last;
       $('#wb', el).style.visibility = i ? 'visible' : 'hidden';
       $('#wn', el).textContent = last ? 'Get started' : 'Next';
-      $('#wnav', el).style.display = onAcct ? 'none' : 'flex';
+      $('#wn', el).style.display = onAcct ? 'none' : '';
+      $('#wnav', el).style.display = 'flex';
       $('#wact', el).style.display = onAcct ? 'block' : 'none';
       $('#wlg', el).style.display = last ? 'block' : 'none';
     };
@@ -1422,7 +1514,8 @@ function listSheet(l) {
 }
 let doneOpen = false;
 async function renderGrocery() {
-  const all = await db.groceryList.toArray(), now = Date.now();
+  const gen = renderGen, all = await db.groceryList.toArray(), now = Date.now();
+  if (gen !== renderGen) return;
   const dn0 = all.filter(i => i.checked).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)), dead = new Set(dn0.filter((i, k) => !i.doneAt || now - i.doneAt > 12096e5 || k >= 60).map(i => i.id));
   if (dead.size) db.groceryList.bulkDelete([...dead]);
   const g = all.filter(i => !i.checked && lid(i) === ACTIVE), dn = dn0.filter(i => !dead.has(i.id) && lid(i) === ACTIVE), cur = LISTS.find(l => l.id === ACTIVE);
@@ -1464,7 +1557,7 @@ async function renderGrocery() {
     if ('new' in d) {
       if (!KITCHEN) return basicGrocerySheet();
       const known = await loadKnown();
-      const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" aria-label="Name" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount">${unitSel('u', 'g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
+      const sh = sheet(`<h3>Add to list</h3><input id="nm" placeholder="Name, e.g. milk or napkins" aria-label="Name" autocomplete="off" maxlength="80"><div class="sg chips" id="sg"></div><div class="uh" id="fh"></div><div class="f"><input id="q" type="number" inputmode="decimal" placeholder="Amount" aria-label="Amount">${unitSel('u', 'g')}</div><div class="err" id="er"></div><button id="sv" style="width:100%">Add to list</button>`);
       const ga = gAuto(sh);
       let t; sh.el.oninput = ev => {
         if (ev.target.id !== 'nm') return; ga.draw(); clearTimeout(t);
@@ -1504,12 +1597,14 @@ async function goHash(h) {
   else if (['plan', 'pantry', 'grocery', 'settings'].includes(k)) { tab = k; render() }
 }
 async function render() {
-  const t0 = performance.now();
+  const myGen = ++renderGen, t0 = performance.now();
   if (SHARED) { const nav = $('#n'); if (nav) nav.style.display = 'none'; return renderShared(); }
   const nav = $('#n'); if (nav) nav.style.display = '';
   if (!KITCHEN && tab === 'pantry') tab = 'plan';
+  const activeTab = tab;
   drawNav();
-  const [n] = await Promise.all([db.groceryList.where('checked').equals(0).count(), ({ plan: renderPlan, pantry: renderPantry, grocery: renderGrocery, settings: renderSettings }[tab])()]);
+  const [n] = await Promise.all([db.groceryList.where('checked').equals(0).count(), ({ plan: renderPlan, pantry: renderPantry, grocery: renderGrocery, settings: renderSettings }[activeTab])()]);
+  if (myGen !== renderGen) return;
   if (n !== gBadge) { gBadge = n; drawNav() }
   firstUse(topic(), 450, true);
   if (PERF) console.log(`[perf] ${tab} drawn in ${Math.round(performance.now() - t0)} ms`);
@@ -1536,6 +1631,7 @@ function sharedPlanData() {
   return { days, weekStart: typeof p.weekStart === 'string' ? p.weekStart : '', style: p.style === 'menu' ? 'menu' : 'classic' };
 }
 function renderShared() {
+  renderGen++;
   head('a week plan shared with you', 'Shared with you');
   const p = sharedPlanData(), menu = p.style === 'menu';
   const slotLabel = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
@@ -1544,25 +1640,33 @@ function renderShared() {
     : `<div class="acct" style="display:block;background:var(--accT)"><b style="font-size:1.05rem;letter-spacing:-.02em;color:var(--acc)">make an account to keep this plan and plan your own week</b><div class="s" style="margin-top:.25rem">Use this week adds these meals to your planner.</div></div>`;
   m.innerHTML = `<div class="note">A week of meals from someone using Prepd. Add it to your planner, then change it to suit you.</div>` + keep +
     `<div${menu ? ' style="margin-top:.9rem"' : ''}></div>` +
-    (p.days.length ? p.days.map(d => `<div class="wd"${menu ? ' style="border-left:4px solid var(--acc)"' : ''}><div class="wh"><b>${esc(fmt(d.date, { weekday: 'long' }))}</b><span>${esc(fmt(d.date, { day: 'numeric', month: 'short' }))}</span></div>${d.meals.length ? d.meals.map(x => `<div class="wm" style="--c:var(--acc)"><i></i>${menu ? `<span style="min-width:4.6rem;color:var(--mute);font-size:.76rem;font-weight:600">${slotLabel[x.slot] || 'Meal'}</span>` : ''}<span class="nm">${esc(x.name)}</span></div>`).join('') : '<div class="s" style="color:var(--mute);padding:0 .2rem .35rem">No meals planned</div>'}</div>`).join('') : empty('calendar', 'No meals in this plan', 'This shared week has no meals yet.')) +
+    (p.days.length ? p.days.map(d => `<div class="wd"${menu ? ' style="border-inline-start:4px solid var(--acc)"' : ''}><div class="wh"><b>${esc(fmt(d.date, { weekday: 'long' }))}</b><span>${esc(fmt(d.date, { day: 'numeric', month: 'short' }))}</span></div>${d.meals.length ? d.meals.map(x => `<div class="wm" style="--c:var(--acc)"><i></i>${menu ? `<span style="min-width:4.6rem;color:var(--mute);font-size:.76rem;font-weight:600">${slotLabel[x.slot] || 'Meal'}</span>` : ''}<span class="nm">${esc(x.name)}</span></div>`).join('') : '<div class="s" style="color:var(--mute);padding:0 .2rem .35rem">No meals planned</div>'}</div>`).join('') : empty('calendar', 'No meals in this plan', 'This shared week has no meals yet.')) +
     `<div style="height:.9rem"></div><button id="useplan" style="width:100%">Use this week</button>${cloud.signedIn() ? '' : '<button class="g" id="shsignin" style="width:100%;margin-top:.5rem">I already have an account</button>'}`;
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'shsignin') { authSheet('signin', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } SHARED = false; tab = 'plan'; render() } }); return; }
+    if (b.id === 'shsignin') { authSheet('signin', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } SHARED = true; renderShared(); } }); return; }
     if (b.id !== 'useplan') return;
     busy(b, 1, 'Adding…');
     try {
       const data = sharedPlanData(), recs = await db.recipes.toArray(), byName = new Map(recs.map(r => [lk(r.name), r.id])), old = await db.mealPlans.toArray(), has = new Set(old.map(x => `${x.date}|${x.slot}|${x.recipeId}`));
-      let added = 0, first = '';
+      const strict = diet.strict(); let added = 0, first = ''; const skipped = [], flagged = [];
       for (const d of data.days) for (const meal of d.meals) {
+        const bad = diet.scan([meal.name]);
+        if (bad.length) { flagged.push(meal.name); if (strict) { skipped.push(meal.name); continue; } }
         const key = lk(meal.name); let rid = byName.get(key);
         if (!rid) { rid = await db.recipes.add({ name: meal.name, ingredients: [], servings: 1, basic: true, steps: [] }); byName.set(key, rid) }
         const mk = `${d.date}|${meal.slot}|${rid}`; if (has.has(mk)) continue;
         await db.mealPlans.add({ date: d.date, slot: meal.slot, recipeId: rid, portions: 1, logged: 0 }); has.add(mk); added++; if (!first || d.date < first) first = d.date;
       }
+      const uniq = a => [...new Set(a)];
+      const skippedNames = uniq(skipped), flaggedNames = uniq(flagged);
+      const dietNote = skippedNames.length
+        ? ` Skipped ${skippedNames.length} meal${skippedNames.length === 1 ? '' : 's'} that don’t fit your diet: ${skippedNames.slice(0, 4).join(', ')}${skippedNames.length > 4 ? '…' : ''}.`
+        : flaggedNames.length ? ` Heads up: ${flaggedNames.slice(0, 4).join(', ')}${flaggedNames.length > 4 ? '…' : ''} doesn’t fit your diet.` : '';
+      if (!added && skippedNames.length) { toast(`No meals added.${dietNote}`); busy(b, 0, 'Use this week'); return; }
       SHARED = false; sel = first || today(); tab = 'plan'; $('#n').style.display = ''; m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); await render();
-      if (cloud.signedIn()) { await syncNow(); toast(added ? 'This week added to your plan' : 'Those meals are already in your plan'); }
-      else { toast('This week saved. Create an account to keep it.'); authSheet('signup', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } render() } }); }
+      if (cloud.signedIn()) { await syncNow(); toast((added ? 'This week added to your plan' : 'Those meals are already in your plan') + dietNote); }
+      else { toast('This week saved. Create an account to keep it.' + dietNote); authSheet('signup', { done: async () => { if (referral.isOn()) { try { await referral.refreshStatus() } catch { } } render() } }); }
     } catch (err) { toast(err.message || 'Couldn’t add this week.'); busy(b, 0, 'Use this week'); }
   };
 }
@@ -1604,6 +1708,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       if (!cloud.isReady()) return;
       const r = await cloud.sync();
       if (r === 'pulled') { await loadPrefs(); if (!sheetStack.length) render() }
+      else if (r === 'err' && cloud.getError()) toast(`Couldn’t sync: ${cloud.getError()}`);
     });
     await safeRender();
     window.__ok = 1; const bt = document.getElementById('boot'); if (bt) bt.style.display = 'none';

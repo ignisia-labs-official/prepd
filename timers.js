@@ -27,6 +27,13 @@ export function start(id,label,secs){
   stop(id,true);list.push({id,label,secs,end:Date.now()+secs*1000});save();run();subs.forEach(f=>f());
 }
 export function stop(id,quiet){list=list.filter(t=>t.id!==id);save();if(!quiet)subs.forEach(f=>f())}
+// Remove every timer, live or saved. Used when an account leaves this device.
+export function clearAll(){
+  list=[];
+  if(tick){clearInterval(tick);tick=null}
+  try{localStorage.removeItem(KEY)}catch{}
+  subs.forEach(f=>f());
+}
 // Call once at launch: timers that finished while the app was closed ring now.
 export function resume(){
   const now=Date.now(),late=list.filter(t=>t.end<=now);

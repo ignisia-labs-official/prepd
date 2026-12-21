@@ -98,7 +98,9 @@ UPDATE referral_attachments SET rewarded_at = ? WHERE new_user_id = ?
 
 /*@q attachment_insert
 INSERT OR IGNORE INTO referral_attachments(new_user_id, sender_id, code, created_at)
-VALUES (?, ?, ?, ?)
+SELECT ?, ?, ?, ?
+WHERE (SELECT COUNT(*) FROM referral_attachments WHERE sender_id = ? AND created_at >= ?) < 10
+  AND (SELECT COUNT(*) FROM referral_attachments WHERE sender_id = ? AND created_at >= ?) < 40
 */
 
 /*@q attachment_sender_day
@@ -153,11 +155,11 @@ UPDATE referral_events SET hold = 0 WHERE new_user_id = ? AND hold = 1
 */
 
 /*@q plans_by_user
-SELECT data FROM sync_rows WHERE user_id = ? AND t = 'mealPlans' AND del = 0
+SELECT data FROM sync_rows WHERE user_id = ? AND t = 'mealPlans' AND del = 0 ORDER BY id LIMIT 1000
 */
 
 /*@q recipes_by_user
-SELECT data FROM sync_rows WHERE user_id = ? AND t = 'recipes' AND del = 0
+SELECT data FROM sync_rows WHERE user_id = ? AND t = 'recipes' AND del = 0 ORDER BY id LIMIT 1000
 */
 
 /*@q delete_events

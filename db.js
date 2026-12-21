@@ -21,7 +21,7 @@ export async function requestPersistence(){
 // Validation for data received from other devices, family members, or imported backups.
 const UNITS=['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs'],UNITS_SET=new Set(UNITS),LOCS=['fridge','freezer','pantry'];
 const RESERVED_SETTING=/^(backup_|backupCursor$|sync_tomb$|device_|sync_|cloud_)/,DATE=/^\d{4}-\d{2}-\d{2}$/;
-const MAX_ROWS=20000,MAX_SETTINGS=500,MAX_BYTES=32768,IMPORT_BYTES=262144,MAX_FUTURE=86400000;
+const MAX_ROWS=20000,MAX_SETTINGS=500,MAX_BYTES=131072,IMPORT_BYTES=131072,MAX_FUTURE=86400000;
 const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const badKey=k=>k==='__proto__'||k==='constructor'||k==='prototype';
 function hasBad(v,depth=0){if(depth>24)return true;if(Array.isArray(v))return v.some(x=>hasBad(x,depth+1));if(v&&typeof v==='object')return Object.keys(v).some(k=>badKey(k)||hasBad(v[k],depth+1));return false}
@@ -51,7 +51,7 @@ function cleanRecipe(o){
   const name=cleanName(o.name,200);if(!name)return null;
   const r={...o,name};
   r.text=typeof o.text==='string'?o.text.slice(0,20000):'';
-  r.ingredients=Array.isArray(o.ingredients)?o.ingredients.slice(0,200).map(cleanIng).filter(Boolean):[];
+  r.ingredients=Array.isArray(o.ingredients)?o.ingredients.slice(0,300).map(cleanIng).filter(Boolean):[];
   r.steps=Array.isArray(o.steps)?o.steps.filter(x=>typeof x==='string').slice(0,200).map(x=>x.slice(0,2000)):[];
   if(Array.isArray(o.instructions))r.instructions=o.instructions.filter(x=>typeof x==='string').slice(0,200).map(x=>x.slice(0,2000));
   r.servings=fnum(o.servings,1,100,1);
@@ -163,6 +163,10 @@ function cleanRow(r){
 }
 
 let quiet=0,tBk=0,tCh=0,onChange=null,tomb={},tombTimer=0,tombLoaded=false,lastId=0,fullScan=true,bkDirty=0,lastBk=0,backingUp=false,gen=0;
+const DELETE_KEY='prepd_backup_deleted_at';let deleteIntent=0;
+const readDeleteIntent=()=>{try{return Math.max(deleteIntent,Number(localStorage.getItem(DELETE_KEY))||0)}catch{return deleteIntent}};
+const markDeleteIntent=()=>{deleteIntent=Date.now();try{localStorage.setItem(DELETE_KEY,String(deleteIntent))}catch{}};
+const clearDeleteIntent=()=>{deleteIntent=0;try{localStorage.removeItem(DELETE_KEY)}catch{}};
 const dirty=new Map(),now=Date.now,nid=()=>lastId=Math.max(now()*1000+Math.floor(Math.random()*1000),lastId+1);
 export const quietly=async f=>{quiet++;try{return await f()}finally{quiet--}};
 export const setOnChange=f=>{onChange=f};
@@ -184,13 +188,14 @@ const saveTomb=()=>{clearTimeout(tombTimer);tombTimer=setTimeout(async()=>{try{a
 const mark=(t,id)=>dirty.set(t+'|'+id,now());
 const markGone=(t,id)=>{(tomb[t]||(tomb[t]={}))[String(id)]=now();mark(t,id);saveTomb()};
 for(const t of TABLES){
-  db[t].hook('creating',(pk,o)=>{if(quiet)return;if(o)o._u=now();const k=pk===undefined?nid():pk;mark(t,k);scheduleAutoBackup();if(pk===undefined)return k});
+  db[t].hook('creating',(pk,o)=>{if(quiet)return;clearDeleteIntent();if(o)o._u=now();const k=pk===undefined?nid():pk;mark(t,k);scheduleAutoBackup();if(pk===undefined)return k});
   db[t].hook('updating',(m,pk)=>{if(quiet)return;mark(t,pk);scheduleAutoBackup();return {_u:now()}});
-  db[t].hook('deleting',pk=>{if(quiet)return;markGone(t,pk);scheduleAutoBackup()});
+  db[t].hook('deleting',pk=>{if(quiet)return;markGone(t,pk);markDeleteIntent();scheduleAutoBackup()});
 }
 const bk=k=>/^(backup_|backupCursor|sync_tomb$)/.test(String(k||''));
-db.appSettings.hook('creating',(pk,o)=>{if(quiet||!o)return;o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}});
+db.appSettings.hook('creating',(pk,o)=>{if(quiet||!o)return;if(!bk(o.key))clearDeleteIntent();o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}});
 db.appSettings.hook('updating',(m,pk)=>{if(quiet)return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:now()}});
+db.appSettings.hook('deleting',pk=>{if(quiet)return;if(!bk(pk)&&!LOCAL_SETTING.test(pk))markDeleteIntent()});
 export async function collectDelta(since){
   await loadTombstones();
   const t0=now(),full=fullScan||!since,out=[],keys=[...dirty.keys()];
@@ -271,14 +276,14 @@ export const importUserData=json=>quietly(async()=>{
   const tb=cleanTombstones(d.tombstones);
   await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES){await db[t].clear();if(data[t].length)await db[t].bulkPut(data[t])}});
   if(settings.length)await db.appSettings.bulkPut(settings);
-  tomb=tb;tombLoaded=true;fullScan=true;dirty.clear();
+  tomb=tb;tombLoaded=true;fullScan=true;dirty.clear();clearDeleteIntent();
   await db.appSettings.put({key:TOMB_KEY,value:tomb}).catch(()=>{});
 });
 export const clearUserData=()=>quietly(async()=>{
   gen++;clearTimeout(tBk);clearTimeout(tCh);clearTimeout(tombTimer);tBk=tCh=tombTimer=0;bkDirty=0;
   await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES)await db[t].clear()});
   await db.appSettings.clear();
-  tomb={};tombLoaded=true;fullScan=true;dirty.clear();
+  tomb={};tombLoaded=true;fullScan=true;dirty.clear();clearDeleteIntent();
 });
 async function runBackup(){
   if(backingUp||!bkDirty)return;
@@ -290,7 +295,7 @@ async function runBackup(){
     const cur=(await db.appSettings.get('backupCursor'))?.value??-1,n=(cur+1)%3,snap=await exportUserData();
     if(g!==gen)return;
     await db.transaction('rw',db.appSettings,async()=>{await db.appSettings.put({key:'backup_'+n,value:snap,ts:now()});await db.appSettings.put({key:'backupCursor',value:n})});
-    lastBk=now();
+    clearDeleteIntent();lastBk=now();
   }finally{backingUp=false}
 }
 export function scheduleAutoBackup(){
@@ -303,7 +308,9 @@ export async function autoRestore(){
   await loadTombstones();
   const counts=await Promise.all(TABLES.map(t=>db[t].count()));
   if(counts.some(c=>c))return false;
-  const slots=(await db.appSettings.toArray()).filter(s=>s.key.startsWith('backup_')).sort((a,b)=>b.ts-a.ts);
+  const slots=(await db.appSettings.toArray()).filter(s=>s.key.startsWith('backup_')).sort((a,b)=>(b.ts||0)-(a.ts||0));
   if(!slots.length)return 'empty';
+  const intent=readDeleteIntent();
+  if(intent&&intent>=Number(slots[0].ts||0))return false;
   await importUserData(slots[0].value);return true;
 }

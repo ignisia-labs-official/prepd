@@ -3,7 +3,7 @@ const ASSET_PATHS=new Set(ASSETS.filter(a=>a!=='./').map(a=>'/'+a));
 const ICON_RE=/^\/icons\/[a-z0-9-]+\.svg$/,VENDOR_RE=/^\/vendor\/(?!.*\.\.)[A-Za-z0-9._/-]+\.(?:js|mjs)$/;
 const safeUrl=raw=>{try{const u=new URL(String(raw||'./#grocery'),self.location.origin);return u.origin===self.location.origin?u.pathname+u.search+u.hash:null}catch{return null}};
 const cleanRes=res=>{try{const h=new Headers(res.headers);h.delete('content-encoding');h.delete('content-length');return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})}catch{return res}};
-const putIn=async(key,res)=>{try{const k=new URL(typeof key==='string'?key:key.url,self.location.origin);if(k.pathname.startsWith('/landing'))return res}catch{}if(res&&res.ok&&res.type==='basic'){try{const c=await caches.open(V);await c.put(key,cleanRes(res.clone()))}catch{}}return res};
+const putIn=async(key,res)=>{try{const k=new URL(typeof key==='string'?key:key.url,self.location.origin);if(k.pathname.startsWith('/landing'))return res}catch{}if(res&&res.ok&&res.type==='basic'){let copy;try{copy=cleanRes(res.clone())}catch{return res}try{const c=await caches.open(V);await c.put(key,copy)}catch{}}return res};
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(V).then(c=>Promise.all(ASSETS.map(a=>fetch(a,{cache:'reload'}).then(r=>r.ok?c.put(a,cleanRes(r)):0).catch(()=>{})))));
   self.skipWaiting();

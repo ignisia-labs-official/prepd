@@ -26,7 +26,27 @@ const sysL = () => {
 let L = (() => { const s = ls('prepd_lang'); return byCode(s) ? s : sysL() })();
 const applyDocLang = c => { try { document.documentElement.lang = c; document.documentElement.dir = dirOf(c) } catch { } };
 applyDocLang(L);
-let cat = null, map = new Map(), pats = [], dyn = new Map(), out = new Set(), need = new Set(), bad = new Set(), tries = new Map(), tmr = 0, svT = 0, obs = 0, rdy = false, loading = null;
+let cat = null, map = new Map(), pats = [], dyn = new Map(), out = new Set(), need = new Set(), bad = new Set(), tries = new Map(), tmr = 0, svT = 0, obs = 0, rdy = false, loading = null, backoffUntil = 0, gen = 0;
+// Recovery codes (XXXXX-XXXXX), invite links and standalone 8-character invite codes.
+const RECOVERY_RE = /(?:^|[^A-Za-z0-9])[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}(?=$|[^A-Za-z0-9])/i;
+const INVITE_URL_RE = /[?&]invite=[A-Z0-9]{8}(?=$|[^A-Za-z0-9])/i;
+const INVITE_TOKEN_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+export const isCodeLike = value => {
+  const s = String(value ?? '').trim();
+  if (!s) return false;
+  if (RECOVERY_RE.test(s) || INVITE_URL_RE.test(s)) return true;
+  return INVITE_TOKEN_RE.test(s) && /[A-Z]/.test(s) && /\d/.test(s);
+};
+const cleanDyn = raw => {
+  const clean = new Map();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k !== 'string' || typeof v !== 'string' || !k || !v) continue;
+    if (isCodeLike(k) || isCodeLike(v)) continue;
+    clean.set(k, v);
+  }
+  return clean;
+};
 export const curLang = () => L;
 export const langName = c => byCode(c)?.n || 'English';
 export const isAuto = () => !byCode(ls('prepd_lang'));
@@ -38,7 +58,7 @@ const fill = (t, n) => { for (let i = 0; i < n.length; i++) if (!t.includes('{' 
 const mark = v => { if (out.size > 20000) out.clear(); out.add(v.trim()) };
 const fin = (s, k, v) => { mark(v); return s.replace(k, () => v) };
 const tr = s => {
-  const k = s.trim(); if (!k || out.has(k)) return null;
+  const k = s.trim(); if (!k || out.has(k) || isCodeLike(k)) return null;
   let v = map.get(k); if (v !== undefined) return fin(s, k, v);
   for (const [r, t, nm] of pats) { const m = r.exec(k); if (m) return fin(s, k, t.replace(/\{(\w+)\}/g, (_, n) => { const i = nm.indexOf(n); return i >= 0 ? m[i + 1] : '' })) }
   if (L === 'en' || k.length > 2500 || !/\p{L}{2}/u.test(k) || /\d:\d\d/.test(k)) return null;
@@ -62,19 +82,29 @@ function walk(r) {
   const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n;
   while ((n = w.nextNode())) { if (n.nodeType === 3) txt(n); else if (!SKIP.has(n.nodeName)) att(n) }
 }
-const save = () => { clearTimeout(svT); svT = setTimeout(() => { try { const e = [...dyn.entries()].slice(-2500); ls('prepd_dyn_' + L, JSON.stringify(Object.fromEntries(e))) } catch { } }, 1000) };
-const sched = () => { clearTimeout(tmr); tmr = setTimeout(flush, 250) };
+const save = () => { clearTimeout(svT); svT = setTimeout(() => { try { const e = [...dyn.entries()].filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && !isCodeLike(k) && !isCodeLike(v)).slice(-2500); ls('prepd_dyn_' + L, JSON.stringify(Object.fromEntries(e))) } catch { } }, 1000) };
+const sched = () => { clearTimeout(tmr); tmr = setTimeout(flush, Math.max(250, backoffUntil - Date.now())) };
+export function forgetDynamic() {
+  gen++; dyn = new Map(); out.clear(); need.clear(); bad.clear(); tries.clear(); backoffUntil = 0;
+  clearTimeout(svT); clearTimeout(tmr); svT = 0; tmr = 0;
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('prepd_dyn_')) localStorage.removeItem(k) } } catch { }
+}
 async function flush() {
   if (L === 'en' || !rdy || !need.size) return;
-  const b = [...need].slice(0, 40); b.forEach(x => need.delete(x));
+  if (Date.now() < backoffUntil) { sched(); return; }
+  const g = gen, b = [...need].slice(0, 40); b.forEach(x => need.delete(x));
   try {
     const r = await T.run(b, L);
-    b.forEach((x, i) => { const v = r[i]; if (v && typeof v === 'string') { dyn.set(x, v); tries.delete(x) } else bad.add(x) });
-    save(); walk(document.body);
+    if (g !== gen) return;
+    b.forEach((x, i) => { const v = r[i]; if (v && typeof v === 'string' && !isCodeLike(v)) { dyn.set(x, v); tries.delete(x) } else bad.add(x) });
+    backoffUntil = 0; save(); walk(document.body);
   } catch {
-    // Keep the untranslated text and retry a few times; only give up after three failures.
+    if (g !== gen) return;
+    // Keep the untranslated text and retry after 12 seconds; only give up after three failures.
     for (const x of b) { const n = (tries.get(x) || 0) + 1; if (n >= 3) bad.add(x); else { tries.set(x, n); need.add(x) } }
-    if (need.size) setTimeout(sched, 12000);
+    backoffUntil = Date.now() + 12000;
+    if (need.size) sched();
+    return;
   }
   if (need.size) sched();
 }
@@ -93,7 +123,9 @@ export function trCached(a) {
   if (L === 'en') return a;
   const o = [];
   for (const x of a) {
-    const { t, n } = tpl(String(x).trim());
+    const raw = String(x).trim();
+    if (isCodeLike(raw)) { o.push(x); continue; }
+    const { t, n } = tpl(raw);
     if (!t || !/\p{L}{2}/u.test(t) || bad.has(t)) { o.push(x); continue }
     const v = dyn.get(t); if (v === undefined) return null;
     const r = n.length ? fill(v, n) : v;
@@ -104,13 +136,16 @@ export function trCached(a) {
 export async function trList(a) {
   if (L === 'en') return a;
   if (!rdy) { if (loading) { try { await loading } catch { } } if (!rdy) return a }
-  const keys = a.map(x => tpl(String(x).trim())), miss = [...new Set(keys.map(k => k.t).filter(t => t && !dyn.has(t) && !bad.has(t) && /\p{L}{2}/u.test(t)))];
+  const keys = a.map(x => { const raw = String(x).trim(); return { code: isCodeLike(raw), ...tpl(raw) }; });
+  const miss = [...new Set(keys.map(k => k.code ? '' : k.t).filter(t => t && !dyn.has(t) && !bad.has(t) && /\p{L}{2}/u.test(t)))];
+  const g = gen;
   for (let i = 0; i < miss.length; i += 24) {
     const b = miss.slice(i, i + 24);
-    try { const r = await T.run(b, L); b.forEach((x, j) => { if (r[j] && typeof r[j] === 'string') dyn.set(x, r[j]); else bad.add(x) }) } catch { /* keep the source text; retry next time */ }
+    try { const r = await T.run(b, L); if (g !== gen) return a; b.forEach((x, j) => { if (r[j] && typeof r[j] === 'string' && !isCodeLike(r[j])) dyn.set(x, r[j]); else bad.add(x) }) } catch { /* keep the source text; retry next time */ }
   }
   save();
   return a.map((x, i) => {
+    if (keys[i].code) return x;
     const { t, n } = keys[i], v = dyn.get(t); if (v === undefined) return x;
     const r = n.length ? fill(v, n) : v; if (!r) return x;
     mark(r); return r;
@@ -128,7 +163,7 @@ export async function initLang() {
     } finally { clearTimeout(t) }
   } catch { cat = {} }
   applyCatalog(cat);
-  try { dyn = new Map(Object.entries(JSON.parse(ls('prepd_dyn_' + L) || '{}'))) } catch { dyn = new Map }
+  try { dyn = cleanDyn(JSON.parse(ls('prepd_dyn_' + L) || '{}')) } catch { dyn = new Map }
   if (!obs) {
     obs = 1;
     try {

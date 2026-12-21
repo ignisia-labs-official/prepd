@@ -10,7 +10,7 @@ const R={
   fish:re('fish|salmon|tuna|cod|tilapia|sardines?|anchov(?:y|ies)|mackerel|trout|haddock|bass|snapper|hilsa|rohu|pomfret|halibut|herring|catfish|swordfish|bonito|katsuobushi|dashi|worcestershire|shark|eel|unagi|roe|caviar|kippers?|whitebait|pollock|sole|mahi mahi|barramundi|nam pla|fish sauce|cod liver|fish oil|fish stock|fishballs?|fish cakes?|fish fingers?|lox|smoked salmon'),
   shellfish:re('shrimps?|prawns?|crabs?|crayfish|crawfish|crawdads?|lobsters?|clams?|mussels?|oysters?|scallops?|squid|calamari|octopus|shellfish|belacan|cuttlefish|langoustines?|cockles?|krill|abalone|whelks?|surimi|shrimp paste|oyster sauce|clam juice|clam chowder'),
   gelatin:re('gelatin|gelatine|marshmallows?|jell ?o|jello|gummy|gummies|aspic|collagen|isinglass|gelatin dessert'),
-  egg:re('eggs?|mayo|mayonnaise|meringue|omelet+e?s?|aioli|hollandaise|custard|tiramisu|quiche|frittata|souffle|pavlova|eggnog|albumen|yolks?|egg noodles|egg whites?|lemon curd|cream puffs?|profiteroles?|choux|angel food cake|sponge cake|egg wash'),
+  egg:re('eggs?|mayo|mayonnaise|meringue|omelet+e?s?|aioli|hollandaise|custard|tiramisu|quiche|frittata|souffle|pavlova|eggnog|albumen|albumin|ovomucoid|yolks?|egg noodles|egg whites?|lemon curd|cream puffs?|profiteroles?|choux|angel food cake|sponge cake|egg wash'),
   honey:re('honey|mead|beeswax|royal jelly|propolis'),
   pork:re(PORK_S),
   beef:re('beef|veal|steak|brisket|oxtail|sirloin|ribeye|suet|tallow|bone marrow|corned beef|pastrami|bresaola|roast beef|short ribs?|wagyu|tri tip|flank|beef stock|beef broth|ground beef|minced beef|beef mince|bulgogi|chuck roast|beef jerky'),
@@ -34,9 +34,38 @@ const MAY={
   alcohol:re('vanilla extract|vanilla essence|extracts?|essence|kombucha|tiramisu|trifle|bitters|rum cake|penne alla vodka|vodka sauce|beer batter|drunken noodles|coq au vin|beef bourguignon|boeuf bourguignon|eggnog|rum balls?|whipped cream? no'),
   rootveg:re('stock cubes?|bouillon|seasoning|curry paste|pesto|chutney|pickles?|spice|curry powder|papad|papadum')
 };
-const PLANTWORDS='vegetable|veggie|veg|mushroom|kombu|vegan|vegetarian|plant based|dairy free|gluten free|wheat free|gelatin free|gelatine free|egg free|lactose free|nut free|soy free|sugar free|meat free|meatless|animal free|non dairy|alcohol free|non alcoholic|dealcoholized';
 const FOODWORDS='stock|broth|bouillon|cubes?|gravy|margarine|butter|cheese|sauce|sausages?|burgers?|mayo|mayonnaise|chocolate|bread|cake|cookies?|milk|yogurt|yoghurt|curd|cream|paneer|tofu|tempeh|noodles?|pasta|flour|breadcrumbs?|marshmallows?|gummies|gummy|jello|honey|eggs?|bacon|ham|meat|chicken|beef|pork|lamb|fish|tuna|salmon|shrimp|prawns|hot dogs?|whip|ice cream|dressing|ranch|pesto|oats?|oatmeal|spread|spreads|snack|snacks|bars?|candy|beer|wine|cider|lager|ale|tortillas?|gelatin';
-const SAFE=new RegExp(`\\b(?:${PLANTWORDS})\\s+(?:\\w+\\s+){0,3}(?:${FOODWORDS})\\b`,'g');
+// Safe labels are matched per diet and per category. A claim such as "vegetarian"
+// must not hide dairy, egg, or fish, and "lactose free" must not hide dairy from vegans.
+const SAFE_LABELS={
+  meat:'vegetarian|vegan|veggie|veg|plant based|meat free|meatless|animal free|vegetable|mushroom|kombu',
+  fish:'vegan|plant based|fish free',
+  shellfish:'vegan|plant based|shellfish free|seafood free',
+  gelatin:'vegan|plant based|gelatin free|gelatine free',
+  egg:'vegan|plant based|egg free|eggless',
+  dairy:'vegan|plant based|dairy free|non dairy',
+  honey:'vegan|plant based|honey free',
+  insect:'vegan|plant based|carmine free|cochineal free|shellac free',
+  nuts:'nut free|peanut free|tree nut free',
+  soy:'soy free|soya free|soybean free',
+  gluten:'gluten free|wheat free',
+  pork:'vegetarian|vegan|veggie|veg|plant based|meat free|meatless|animal free|pork free',
+  beef:'vegetarian|vegan|veggie|veg|plant based|meat free|meatless|animal free|beef free',
+  alcohol:'alcohol free|non alcoholic|dealcoholized|dealcoholised|zero alcohol',
+  rootveg:''
+};
+const SAFE_OVERRIDE={
+  'dairy_free:dairy':'dairy free|non dairy|lactose free|vegan|plant based'
+};
+const SAFE_RE_CACHE=new Map();
+function safeRe(k,cat){
+  const key=k+':'+cat;
+  if(SAFE_RE_CACHE.has(key))return SAFE_RE_CACHE.get(key);
+  const labels=SAFE_OVERRIDE[key]??SAFE_LABELS[cat]??'';
+  const r=labels?new RegExp(`\\b(?:${labels})\\s+(?:\\w+\\s+){0,3}(?:${FOODWORDS})\\b`,'g'):null;
+  SAFE_RE_CACHE.set(key,r);return r;
+}
+const stripSafe=(src,k,cat)=>{const r=safeRe(k,cat);return r?src.replace(r,' ').replace(/\s+/g,' ').trim():src};
 const GOAT=/\bgoats? (?:cheese|milk|yogh?urt)\b/g,FAKE=/\b(?:butter beans?|butter lettuce|cream of (?:tartar|coconut)|cream soda|butternut|milk thistle)\b/g;
 const DAIRY_SRC='milk|butter|butterfat|butterscotch|ghee|cheese|cream|yogh?urt|curds?|dahi|paneer|whey|casein|caseinate|lactose|milk solids|milk powder|buttermilk|kefir|lassi|raita|mozzarella|parmesan|parmigiano|pecorino|cheddar|feta|ricotta|mascarpone|halloumi|labneh|ice cream|gelato|buttercream|bechamel|alfredo|gouda|brie|camembert|gruyere|provolone|gorgonzola|burrata|creme fraiche|half and half|condensed milk|evaporated milk|malai|rabri|rasmalai|chhena|chenna|kulfi|tzatziki|skyr|quark|dulce de leche|milk chocolate|cheesecake';
 const PLANT=new Set(['peanut','almond','cashew','cocoa','cacao','shea','nut','apple','sunflower','coconut','soy','soya','oat','rice','hazelnut','pistachio','walnut','hemp','flax','pea','sesame','olive','avocado','pumpkin','macadamia','brazil','tiger','quinoa','potato','banana','mango']);
@@ -71,7 +100,7 @@ function pork(t){
   }
   return false;
 }
-const CAT={meat:t=>R.meat.test(t.replace(GOAT,' ')),fish:t=>R.fish.test(t),shellfish:t=>R.shellfish.test(t),gelatin:t=>R.gelatin.test(t),egg:t=>R.egg.test(t),honey:t=>R.honey.test(t),pork,beef:t=>R.beef.test(t),soy,insect:t=>R.insect.test(t),alcohol,dairy,gluten,nuts:t=>NUTS.test(t),rootveg};
+const CAT={meat:t=>R.meat.test(t.replace(GOAT,' ')),fish:t=>R.fish.test(t),shellfish:t=>R.shellfish.test(t.replace(/\boyster\s+mushrooms?\b/g,' ')),gelatin:t=>R.gelatin.test(t),egg:t=>R.egg.test(t),honey:t=>R.honey.test(t),pork,beef:t=>R.beef.test(t),soy,insect:t=>R.insect.test(t),alcohol,dairy,gluten,nuts:t=>NUTS.test(t),rootveg};
 const ALT={
   meat:[[/chicken/,['tofu','paneer','soya chunks','chickpeas']],[/bacon|ham|sausage|salami|chorizo|pepperoni|prosciutto|pancetta/,['smoked tofu','mushrooms','tempeh']],[/stock|broth|bouillon|gravy/,['vegetable stock']],[/parmesan|parmigiano|pecorino|grana padano/,['nutritional yeast','vegetarian hard cheese']],[/beef|steak|mince|minced|keema|veal|lamb|mutton|goat|pork|meatball/,['mushrooms','lentils','jackfruit','tofu']],[/./,['tofu','mushrooms','chickpeas']]],
   fish:[[/fish sauce/,['soy sauce','tamari','mushroom']],[/worcestershire/,['soy sauce','balsamic vinegar']],[/dashi|bonito|katsuobushi/,['kombu','vegetable stock']],[/./,['tofu','chickpeas','mushrooms']]],
@@ -109,11 +138,10 @@ export const active=()=>st.p.length>0||st.c.length>0;
 export const strict=()=>!!st.s&&active();
 function hit(t,opts){
   for(const c of cus)if(c.re.test(t))return {cat:'custom',why:'on your avoid list',c};
-  const u=t.replace(SAFE,' ').replace(/\s+/g,' ').trim();
   const eggSafe=t=>t.replace(/\beggless(?:\s+\w+)?\b/g,' ').replace(/\b(?:rice|glass|mung bean|sweet potato|soba|whole wheat)\s+noodles\b/g,' ').replace(/\b(?:rice|glass)\s+pasta\b/g,' ');
   const catText=(cat,src)=>cat==='egg'?eggSafe(src):cat==='dairy'?src.replace(/\bcocoa butter\b/g,' '):src;
-  for(const k of st.p)for(const cat of RULES[k])if(CAT[cat](catText(cat,u)))return {cat,why:'not '+WHY[k]};
-  for(const k of st.p)for(const cat of RULES[k]){const m=MAY[cat];if(m&&m.test(catText(cat,u)))return {cat,why:'may not be '+WHY[k]+', check the label',maybe:1}}
+  for(const k of st.p)for(const cat of RULES[k])if(CAT[cat](catText(cat,stripSafe(t,k,cat))))return {cat,why:'not '+WHY[k]};
+  for(const k of st.p)for(const cat of RULES[k]){const m=MAY[cat];if(m&&m.test(catText(cat,stripSafe(t,k,cat))))return {cat,why:'may not be '+WHY[k]+', check the label',maybe:1}}
   if(opts&&opts.uncertain)return {cat:'unknown',why:'not sure it fits your diet, check the label',maybe:1};
   return null;
 }

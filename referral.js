@@ -77,6 +77,14 @@ export function firstInviteCode() {
   return v ? v.first : '';
 }
 
+// Both remembered invite codes, oldest first. The Worker tries them in order so a
+// rotated first invite does not hide a later valid one.
+export function inviteCodes() {
+  const v = liveInvite();
+  if (!v) return [];
+  return v.first === v.last ? [v.last] : [v.first, v.last];
+}
+
 export async function loadInvite() {
   if (!on) return null;
   const code = urlInviteCode();

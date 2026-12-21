@@ -1,11 +1,13 @@
 // cloud.js
 import * as cfg from './config.js';
 import {collectDelta,applyRemote,clearUserData} from './db.js';
+import {clearAll as clearTimers} from './timers.js';
+import {forgetDynamic} from './i18n.js';
 export const enabled=!!cfg.API_URL;
-const OV=5e6;
-let user=null,lastError='',busy=null,again=false,touched=0;
+const OV=5e6,GZ_MIN=16384;
+let user=null,lastError='',busy=null,again=false,touched=0,invalidated=false;
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null};
-const lsClear=p=>{try{for(const k of Object.keys(localStorage))if(k.startsWith(p))localStorage.removeItem(k)}catch{}};
+const lsClear=p=>{try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(p))localStorage.removeItem(k)}}catch{}};
 const clearSyncKeys=()=>lsClear('prepd_sync_');
 export const isReady=()=>!!user;
 export const signedIn=()=>!!user;
@@ -16,11 +18,29 @@ const txt=(v,max=200)=>typeof v==='string'?v.slice(0,max):'';
 const nameOf=(v,max=80)=>txt(v,max).replace(/[<>]/g,'').replace(/\s+/g,' ').trim();
 const numOf=(v,lo,hi,def=null)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):def};
 const idOf=v=>{const s=String(v??'');return SAFE_ID.test(s)?s:''};
-const drop=()=>{ls('prepd_tok',null);ls('prepd_username',null);user=null};
+const detach=()=>{user=null;touched=0};
+const drop=()=>{
+  ls('prepd_tok',null);
+  if(user){const n=ls('prepd_username');if(!n||n.toLowerCase()===user.username.toLowerCase())ls('prepd_username',null)}
+  user=null;touched=0;
+};
 export const sessionLost=()=>{if(user)drop()};
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)};
+// Compress a large sync body before upload. The Worker reads this plain JSON envelope.
+export async function encodeSyncBody(body){
+  const raw=JSON.stringify(body||{});
+  if(raw.length<=GZ_MIN||typeof CompressionStream==='undefined'||typeof Blob==='undefined'||typeof Response==='undefined')return raw;
+  try{
+    const gz=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    return JSON.stringify({__sync_gz:b64(new Uint8Array(gz))});
+  }catch{return raw}
+}
 async function api(path,body){
   let r;
-  try{r=await fetch(cfg.API_URL+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:AbortSignal.timeout(20000)})}
+  try{
+    const raw=path==='/sync'?await encodeSyncBody(body):JSON.stringify(body||{});
+    r=await fetch(cfg.API_URL+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:raw,signal:AbortSignal.timeout(20000)});
+  }
   catch{throw new Error('Can’t reach the server. Check your connection.')}
   let j={};try{j=await r.json()}catch{}
   if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin'&&path!=='/auth/recover'&&path!=='/auth/recovery-new')drop();
@@ -32,16 +52,44 @@ const sk=()=>'prepd_sync_'+String(user?.username||ls('prepd_owner')||'').toLower
 const st=()=>{try{const s=JSON.parse(ls(sk()));if(s&&s.dev){if(!s.pullFix){s.pull=0;s.pullFix=1}return s}}catch{}return {dev:crypto.randomUUID(),pull:0,push:0,pullFix:1}};
 export const resetSync=()=>ls(sk(),null);
 // Last user known to own the local data; kept across 401 drops so a new account never inherits it.
-const syncOwner=()=>{try{for(const k of Object.keys(localStorage))if(k.startsWith('prepd_sync_')&&k.length>11)return k.slice(11)}catch{}return ''};
+const syncOwner=()=>{try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('prepd_sync_')&&k.length>11)return k.slice(11)}}catch{}return ''};
+async function pushSubscription(){
+  try{
+    if(typeof navigator==='undefined'||!navigator.serviceWorker)return null;
+    const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),1500))]);
+    return reg?.pushManager?await reg.pushManager.getSubscription():null;
+  }catch{return null}
+}
+async function clearPush(removeServer){
+  const sub=await pushSubscription();if(!sub)return;
+  if(removeServer){try{await api('/push/delete',{endpoint:sub.endpoint})}catch{}}
+  try{await sub.unsubscribe()}catch{}
+}
+async function clearAccountData(pushAlreadyCleared=false){
+  if(!pushAlreadyCleared)await clearPush(false);
+  clearSyncKeys();clearTimers();
+  forgetDynamic();drop();ls('prepd_username',null);ls('prepd_owner',null);
+  await clearUserData();
+  touched=0;lastError='';invalidated=false;
+}
+function storedAccountMatches(){
+  if(!user)return false;
+  const n=ls('prepd_username'),o=ls('prepd_owner'),me=user.username.toLowerCase();
+  if(n&&n.toLowerCase()===me&&(!o||o.toLowerCase()===me))return true;
+  // Another tab changed account. Drop this tab's state, but never clear the newer account's shared data.
+  try{if(user.username)ls('prepd_sync_'+me,null)}catch{}
+  detach();invalidated=true;return false;
+}
+async function prepareSwitch(target){
+  const prev=ls('prepd_owner')||user?.username||syncOwner();
+  if(prev&&prev.toLowerCase()!==String(target||'').toLowerCase())await clearPush(true);
+}
 async function adopt(r){
   const name=String(r?.username||'').trim();
   if(!NAME.test(name))throw new Error('Sign-in failed. Try again.');
   const prev=ls('prepd_owner')||syncOwner();
-  if(prev&&prev.toLowerCase()!==name.toLowerCase()){
-    await clearUserData();
-    clearSyncKeys();
-  }
-  ls('prepd_username',name);ls('prepd_owner',name);user={username:name};
+  if(prev&&prev.toLowerCase()!==name.toLowerCase())await clearAccountData(true);
+  ls('prepd_username',name);ls('prepd_owner',name);user={username:name};invalidated=false;
   return name;
 }
 // One-time migration of a legacy localStorage bearer token to the HttpOnly session cookie.
@@ -53,12 +101,22 @@ export async function init(){
   const n=ls('prepd_username');
   const old=ls('prepd_tok');
   if(old){ls('prepd_tok',null);if(n&&NAME.test(n))await migrateLegacy(old)}
+  if(user){
+    if(storedAccountMatches()&&!ls('prepd_owner'))ls('prepd_owner',user.username);
+    return true;
+  }
+  if(invalidated)return true;
   if(n&&NAME.test(n)){
     if(!ls('prepd_owner'))ls('prepd_owner',n);
     if(!user)user={username:n};
   }
   return true;
 }
+function onStorage(e){
+  if(e&&e.key&&e.key!=='prepd_username'&&e.key!=='prepd_owner')return;
+  if(user)storedAccountMatches();
+}
+try{if(typeof addEventListener==='function')addEventListener('storage',onStorage)}catch{}
 const checkName=u=>{if(!NAME.test(u))throw new Error('Usernames use 3–20 letters, numbers or underscores.')};
 export async function usernameFree(name){
   if(!enabled)return null;
@@ -72,6 +130,7 @@ export async function signUp(name,password,c){
   if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
   if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
+  await prepareSwitch(u);
   const r=await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||'',invite:c?.invite||null,device:c?.device||null,ref:c?.ref||refOf()});
   recoveryCodes=Array.isArray(r?.recoveryCodes)?r.recoveryCodes.filter(x=>typeof x==='string'&&x.length<=20).slice(0,20):[];
   return adopt(r);
@@ -90,31 +149,37 @@ export async function newRecoveryCodes(password){
 export async function signIn(name,password){
   if(!enabled)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
+  await prepareSwitch(u);
   return adopt(await api('/auth/signin',{u,p:String(password)}));
 }
-export const signInWithToken=r=>{if(!r?.username)throw new Error('Passkey sign-in failed. Use your password.');return adopt(r)};
+export async function signInWithToken(r){
+  if(!r?.username)throw new Error('Passkey sign-in failed. Use your password.');
+  await prepareSwitch(String(r.username).trim());
+  return adopt(r);
+}
 export async function signOut(){
-  let revoked=false;
-  try{if(user||ls('prepd_username')){await api('/auth/signout');revoked=true}}catch{}
-  clearSyncKeys();drop();
-  await clearUserData();
-  ls('prepd_owner',null);
+  let revoked=false,pushCleared=false;
+  const had=!!(user||ls('prepd_username'));
+  try{if(had){await clearPush(true);pushCleared=true;await api('/auth/signout');revoked=true}}catch{}
+  await clearAccountData(pushCleared);
   return revoked;
 }
 export const verifyPassword=async p=>{if(!user)throw new Error('You’re not signed in.');await api('/auth/verify',{p:String(p)})};
 export async function deleteAccount(password){
+  if(!user)throw new Error('You’re not signed in.');
+  // The Worker deletes server-side push rows atomically with the account; only unsubscribe locally after it succeeds.
   await api('/auth/delete',{p:String(password)});
-  clearSyncKeys();drop();
-  await clearUserData();
-  ls('prepd_owner',null);
+  await clearAccountData();
 }
 async function run(){
+  if(!user||!storedAccountMatches())return 'off';
   const s=st(),t0=Date.now(),{rows,commit}=await collectDelta(s.push),q=[];
   let cur=[],sz=0;
   for(const r of rows){const n=JSON.stringify(r).length;if(cur.length&&(cur.length>=300||sz+n>4e5)){q.push(cur);cur=[];sz=0}cur.push(r);sz+=n}
   if(cur.length)q.push(cur);
   let since=Math.max(0,s.pull-OV),top=s.pull,pulled=0;
   for(let i=0;;i++){
+    if(!storedAccountMatches())throw new Error('Your account changed in another tab. Sign in again.');
     const r=await api('/sync',{dev:s.dev,since,rows:q[i]||[]});
     if(r.rows.length){pulled+=await applyRemote(r.rows);since=r.cursor;top=Math.max(top,r.cursor)}
     if(i>=q.length-1&&!r.more)break;
@@ -124,6 +189,7 @@ async function run(){
 }
 export function sync(){
   if(!user)return Promise.resolve('off');
+  if(!storedAccountMatches())return Promise.resolve('off');
   if(busy){again=true;return busy}
   busy=run().catch(e=>{lastError=String(e&&e.message||e);return 'err'}).finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
   return busy;
@@ -156,7 +222,7 @@ export async function getProfile(key){
 export async function contributeProfile(key,pc,d){if(user)try{await api('/profile/put',{key,pc:pc||null,d:d||null})}catch{}}
 export async function savePushSub(sub,tz){if(!user)return false;await api('/push/save',{sub,tz:tz||null});return true}
 export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
-export async function touchOpen(){if(!user||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
+export async function touchOpen(){if(!user||!storedAccountMatches()||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
 export async function familyStatus(){
   if(!user)return {family:null,members:[],invites:[]};
   try{

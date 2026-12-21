@@ -2,15 +2,15 @@ import {loadEngine,engine} from './engine.js';
 import {toGrams} from './inventoryEngine.js';
 import {apply as applyCorrections,prefetch} from './corrections.js';
 import {suspect} from './quality.js';
-const r1=n=>Math.round(n*10)/10,q4=n=>Math.max(.25,Math.round(n*4)/4);
+const r1=n=>Math.round(n*10)/10,q4=n=>!(n>0)?0:n>=.5?Math.round(n*4)/4:Math.max(.001,Math.round(n*1000)/1000),rq=n=>!(n>0)?0:n>=1?Math.round(n*10)/10:n>=.1?Math.round(n*100)/100:Math.max(.001,Math.round(n*1000)/1000);
 // Ingredient detail level is fixed at the full ("high") list; there is no selector in the UI.
 const DETAIL='high';
 function toItem(it,line){
   const name=String(it.name).replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim().toLowerCase(),du=it.displayUnit,dq=Number(it.displayQty);
   let qty,unit,d=null,pc=null;
   if(['cup','tbsp','tsp'].includes(du)&&dq>0){qty=q4(dq);unit=du;d=it.density>0?+(+it.density).toFixed(3):null}
-  else if(du==='pcs'&&dq>0&&it.grams>0){qty=Math.max(.5,Math.round(dq*2)/2);unit='pcs';pc=+(it.grams/dq).toFixed(1)}
-  else{unit=it.unit==='ml'?'ml':'g';qty=r1(it.quantity)||1;if(unit==='ml'&&it.density>0)d=+(+it.density).toFixed(3)}
+  else if(du==='pcs'&&dq>0&&it.grams>0){qty=dq>=.5?Math.round(dq*2)/2:rq(dq);unit='pcs';pc=+(it.grams/dq).toFixed(1)}
+  else{unit=it.unit==='ml'?'ml':'g';const raw=Number(it.quantity);qty=Number.isFinite(raw)&&raw>0?rq(raw):1;if(unit==='ml'&&it.density>0)d=+(+it.density).toFixed(3)}
   const n=it.nutrition||{};
   const alts=(it.alternatives||[]).map(a=>a.name).filter(x=>x&&String(x).toLowerCase()!==String(it.name).toLowerCase()).slice(0,3);
   return {name,qty,unit,staple:false,taste:it.always===true,display:line,d,pc,review:!!it.needsReview,unknown:it.category==='unknown',alts,

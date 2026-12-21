@@ -1,5 +1,5 @@
 const st=document.createElement('style');
-st.textContent=`.fl{display:block;font-size:.8rem;font-weight:650;color:var(--mute);margin:.1rem 0 .25rem .15rem}
+st.textContent=`.fl{display:block;font-size:.8rem;font-weight:650;color:var(--mute);margin-block:.1rem .25rem;margin-inline-start:.15rem}
 .fw{flex:1;min-width:0;display:flex;flex-direction:column}.fw.u{flex:.7}
 .rvr .fw>*:not(.fl){margin-bottom:0}.f:has(.fw){align-items:flex-end}
 .sk{border-radius:1.4rem;margin-bottom:.6rem;background:linear-gradient(90deg,#f6eceb,#fff4f2,#f6eceb);background-size:200% 100%;animation:shm 1.2s linear infinite}
@@ -7,7 +7,8 @@ st.textContent=`.fl{display:block;font-size:.8rem;font-weight:650;color:var(--mu
 document.head.append(st);
 const SK=new Set(['checkbox','radio','hidden','file','submit','button','range','image','reset']);
 const cut=s=>String(s||'').split('\n')[0].replace(/\s*,?\s*(e\.g\.|for example).*$/i,'').trim();
-const mk=(t,el)=>{const l=document.createElement('label');l.className='fl';l.textContent=t;if(el.id)l.htmlFor=el.id;return l};
+const fieldOf=el=>(el.dataset&&el.dataset.dd&&el.nextElementSibling&&el.nextElementSibling.classList.contains('dd'))?el.nextElementSibling:el;
+const mk=(t,el)=>{const l=document.createElement('label');l.className='fl';l.textContent=t;const target=fieldOf(el);if(target.id)l.htmlFor=target.id;return l};
 function fix(el){
   if(el.dataset.lb)return;el.dataset.lb=1;
   if(SK.has(el.type)||(el.hidden&&!el.dataset.dd))return;
@@ -26,10 +27,3 @@ const Q='input,select,textarea',q=new Set();let raf=0;
 const flush=()=>{raf=0;for(const n of q)if(n.isConnected){if(n.matches&&n.matches(Q))fix(n);n.querySelectorAll&&n.querySelectorAll(Q).forEach(fix)}q.clear()};
 new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(n=>{if(n.nodeType===1)q.add(n)});if(q.size&&!raf)raf=requestAnimationFrame(flush)}).observe(document.body,{childList:true,subtree:true});
 document.body.querySelectorAll(Q).forEach(fix);
-const EX='[data-sc],[data-pv],.ddo,.dd,.pbp button,#pbf,.pbw1,[data-nocd]',cd=new WeakMap();
-document.addEventListener('click',e=>{
-  const b=e.target.closest&&e.target.closest('button');if(!b||b.disabled||b.dataset.armed||b.matches(EX))return;
-  const n=performance.now();
-  if(n-(cd.get(b)||-1e4)<1800){e.stopImmediatePropagation();e.preventDefault();return}
-  cd.set(b,n);
-},true);

@@ -7,9 +7,13 @@ import {db} from './db.js';
 import {engine} from './engine.js';
 import {nk} from './inventoryEngine.js';
 // Words that mean "not food", even when the engine's fuzzy matching finds something similar ("cling wrap" -> tortillas).
+// Food phrases that contain a non-food word are removed before this test (for example "filter coffee" and "pad thai").
 const NONFOOD=/\b(napkins?|tissues?|paper towels?|toilet|soaps?|detergent|shampoo|conditioner|toothpaste|toothbrush|sponges?|scrubber|foil|cling|trash|garbage|bin bags?|batter(?:y|ies)|bulbs?|candles?|matchbox|matches|lighter|cleaner|bleach|phenyl|disinfectant|sanitizer|diapers?|razors?|deodorant|lotion|mask|gloves|brush|mop|broom|dustbin|cutlery|straws?|zip ?lock|containers?|filters?|charger|cable|notebook|tape|glue|scissors|freshener|towels?|dish ?wash|hand ?wash|laundry|floss|cotton|sanitary|pads?)\b/i;
+const FOOD_EXCEPTION=/\b(?:filter(?:ed)?\s+coffee|pad\s+thai(?:\s+noodles?)?|cotton\s+candy|brussels\s+sprouts?)\b/gi;
+const NONFOOD_OIL=/\b(?:hair|baby|essential|machine|engine|motor|massage|body|beard|shaving|tanning|sunscreen|furniture|wood|lamp|fuel|heating|mineral|lubricant|lubricating|cutting|sewing|bike|bicycle|gun|rust|penetrating|hydraulic|transmission|brake|gear)[\s-]+oils?\b/i;
+const nonFoodText=s=>String(s||'').replace(FOOD_EXCEPTION,' ');
 // Everyday groceries the engine doesn't list.
-const FOODISH=/\b(biscuits?|cookies?|chips|crisps|snacks?|namkeen|soda|cola|juices?|tea|coffee|maggi|chocolates?|candy|cereal|cornflakes|jam|pickles?|fruits?|vegetables?|veggies|sweets|mithai)\b/i;
+const FOODISH=/\b(biscuits?|cookies?|chips|crisps|snacks?|namkeen|soda|cola|juices?|tea|coffee|maggi|chocolates?|candy|cereal|cornflakes|jam|pickles?|fruits?|vegetables?|veggies|sweets|mithai|pizza|sprouts?|filter coffee|filtered coffee|pad thai|cotton candy)\b/i;
 let over={};
 export async function loadOverrides(){over=(await db.appSettings.get('foodOverrides'))?.value||{}}
 export async function setOverride(name,food){over={...over,[nk(name)]:!!food};await db.appSettings.put({key:'foodOverrides',value:over})}
@@ -21,12 +25,13 @@ export async function loadKnown(){
   return set;
 }
 function engineKnows(name){
+  if(NONFOOD_OIL.test(String(name||'')))return false;
   const E=engine();if(!E)return false;
-  const lower=name.toLowerCase().trim();
+  const lower=String(name||'').toLowerCase().trim();
   let r;try{r=E.parseIngredients(lower)[0]}catch{return false}
   if(!r||r.category==='unknown')return false;
   const canon=String(r.name).toLowerCase();
-  const bad=lower.match(NONFOOD);                                   // e.g. "coffee filters": only food if the match says so too
+  const bad=nonFoodText(lower).match(NONFOOD);            // e.g. "coffee filters": only food if the match says so too
   if(bad&&!canon.includes(bad[0].replace(/s$/,'')))return false;
   return true;
 }
@@ -34,8 +39,9 @@ function engineKnows(name){
 export function classifyFast(name,known){
   const n=nk(name);
   if(n in over)return {food:over[n],why:'you told us'};
+  if(NONFOOD_OIL.test(String(name||'')))return {food:false,why:'not found'};
   if(known&&known.has(n))return {food:true,why:'in your meals'};
   if(engineKnows(name))return {food:true,why:'known ingredient'};
-  if(FOODISH.test(name)&&!NONFOOD.test(name))return {food:true,why:'known grocery'};
+  if(FOODISH.test(String(name||''))&&!NONFOOD.test(nonFoodText(name)))return {food:true,why:'known grocery'};
   return {food:false,why:'not found'};
 }

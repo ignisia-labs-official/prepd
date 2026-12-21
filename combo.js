@@ -7,6 +7,7 @@ export function combo(host,{ph,opts,pick,none,tail,add,max=6}){
     const q=nz(i.value);if(!q){l.innerHTML='';cur=[];return}
     cur=opts().map(o=>({o,t:nz(o.l+' '+(o.k||''))})).filter(x=>x.t.includes(q)).sort((a,b)=>nz(b.o.l).startsWith(q)-nz(a.o.l).startsWith(q)).slice(0,max).map(x=>x.o);
     l.innerHTML=cur.map(o=>`<button type="button" class="sgr" data-o="${esc(o.v)}"><b>${esc(o.l)}</b><span>${esc(o.s||'')}</span></button>`).join('')+(cur.length&&!tail?'':cur.length?'':none?none(i.value.trim()):'')+(tail?tail(i.value.trim()):'');
+    l.querySelectorAll('.err').forEach(x=>{x.setAttribute('role','alert');x.setAttribute('aria-live','assertive')});
   };
   const take=v=>{i.value='';draw();pick(v)};
   i.oninput=draw;

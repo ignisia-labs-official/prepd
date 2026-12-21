@@ -47,6 +47,8 @@ function newCode() {
 const newShareId = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
 const notFound = () => new E('Not found', 404);
 const normCode = v => String(v || '').trim().toUpperCase();
+const codesOf = raw => (Array.isArray(raw) ? raw : [raw]).map(normCode).filter(c => CODE_RE.test(c)).slice(0, 4);
+const hasInvite = raw => Array.isArray(raw) ? raw.some(x => String(x ?? '').trim()) : !!String(raw ?? '').trim();
 const parseData = raw => {
   if (raw && typeof raw === 'object') return raw;
   if (typeof raw !== 'string') return null;
@@ -133,6 +135,10 @@ async function hitLimit(env, subject, action, t, win, max) {
 async function ipKey(ip) {
   return 'ip:' + await shaHex(String(ip || 'x'));
 }
+async function deviceKey(device, ip) {
+  const dev = String(device || '');
+  return DEVICE_RE.test(dev) ? 'dev:' + dev : 'dev:none:' + await ipKey(ip);
+}
 
 export async function referralStatus(env, userId) {
   if (!referralOn(env)) throw notFound();
@@ -156,8 +162,8 @@ export async function referralRotate(env, userId) {
 
 export async function referralLookup(env, rawCode, device, ip) {
   if (!referralOn(env)) throw notFound();
-  const t = Date.now(), dev = String(device || '');
-  if (DEVICE_RE.test(dev)) await hitLimit(env, dev, 'code_lookup', t, HOUR, 30);
+  const t = Date.now();
+  await hitLimit(env, await deviceKey(device, ip), 'code_lookup', t, HOUR, 30);
   await hitLimit(env, await ipKey(ip), 'code_lookup', t, HOUR, 60);
   const code = normCode(rawCode);
   if (!CODE_RE.test(code)) throw new E('This invite link is not valid.', 404);
@@ -206,7 +212,7 @@ export async function referralShare(env, rawId) {
     const date = addDays(week, i);
     return {
       date,
-      meals: plans.filter(p => p.date === date).sort((a, b) => (order[a.slot] - order[b.slot]) || a.name.localeCompare(b.name))
+      meals: plans.filter(p => p.date === date).sort((a, b) => (order[a.slot] - order[b.slot]) || a.name.localeCompare(b.name)).slice(0, 12)
     };
   });
   return {
@@ -219,29 +225,34 @@ export async function referralShare(env, rawId) {
 
 export async function referralSignupGate(env, rawCode, device, ip) {
   if (!referralOn(env)) return;
-  if (!String(rawCode || '').trim()) return;
-  const t = Date.now(), dev = String(device || '');
-  if (DEVICE_RE.test(dev)) await hitLimit(env, dev, 'signup_code', t, DAY, 10);
+  if (!hasInvite(rawCode)) return;
+  const t = Date.now();
+  await hitLimit(env, await deviceKey(device, ip), 'signup_code', t, DAY, 10);
   await hitLimit(env, await ipKey(ip), 'signup_code', t, DAY, 30);
 }
 
-export async function referralAfterSignup(env, user, rawCode) {
-  if (!referralOn(env)) return false;
+// Resolves the first valid, non-self invite code and records the attachment. The day/week caps
+// are enforced inside attachment_insert so concurrent signups cannot exceed them.
+export async function referralAfterSignupCode(env, user, rawCode) {
+  if (!referralOn(env)) return '';
   try { await ensureCode(env, user.id); } catch (e) { console.error('referral code', e); }
-  const code = normCode(rawCode);
-  if (!CODE_RE.test(code)) return false;
-  const sender = await first(env, 'sender_by_code', code);
-  if (!sender) return false;
-  const owner = await first(env, 'user_by_id', sender.user_id);
-  if (!owner) return false;
-  if (owner.id === user.id || String(owner.uk || '').toLowerCase() === String(user.uk || user.username || '').toLowerCase()) return false;
-  const t = Date.now();
-  const day = Number((await first(env, 'attachment_sender_day', owner.id, t - DAY))?.n) || 0;
-  if (day >= 10) return false;
-  const week = Number((await first(env, 'attachment_sender_week', owner.id, t - WEEK))?.n) || 0;
-  if (week >= 40) return false;
-  const res = await run(env, 'attachment_insert', user.id, owner.id, code, t);
-  return (res?.meta?.changes || 0) > 0;
+  const codes = codesOf(rawCode);
+  if (!codes.length) return '';
+  const t = Date.now(), uk = String(user.uk || user.username || '').toLowerCase();
+  for (const code of codes) {
+    const sender = await first(env, 'sender_by_code', code);
+    if (!sender) continue;
+    const owner = await first(env, 'user_by_id', sender.user_id);
+    if (!owner) continue;
+    if (owner.id === user.id || String(owner.uk || '').toLowerCase() === uk) continue;
+    const res = await run(env, 'attachment_insert', user.id, owner.id, code, t, owner.id, t - DAY, owner.id, t - WEEK);
+    if ((res?.meta?.changes || 0) > 0) return code;
+  }
+  return '';
+}
+
+export async function referralAfterSignup(env, user, rawCode) {
+  return !!(await referralAfterSignupCode(env, user, rawCode));
 }
 
 export async function referralAfterSync(env, userId) {
@@ -273,8 +284,14 @@ export async function referralAfterTouch(env, userId) {
   await confirmDue(env, userId, Date.now());
 }
 
+export function referralDeleteStatements(env, userId) {
+  return [
+    sql(env, 'delete_events', userId, userId),
+    sql(env, 'delete_attachments', userId, userId),
+    sql(env, 'delete_codes', userId)
+  ];
+}
+
 export async function referralDeleteUser(env, userId) {
-  await run(env, 'delete_events', userId, userId);
-  await run(env, 'delete_attachments', userId, userId);
-  await run(env, 'delete_codes', userId);
+  await env.DB.batch(referralDeleteStatements(env, userId));
 }

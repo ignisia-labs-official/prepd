@@ -1,8 +1,9 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {E} from './errors.js';
 import {newRecoveryCodes,normalizeRecoveryCode,isValidRecoveryCode} from './recovery.js';
-import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignup,referralAfterSync,referralAfterTouch,referralDeleteUser} from './referral.js';
-const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=32768,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
+import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignupCode,referralAfterSync,referralAfterTouch,referralDeleteStatements} from './referral.js';
+import {gunzipBase64Json} from './sync-gzip.js';
+const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=131072,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
 const BADKEY=new Set(['__proto__','constructor','prototype']);
@@ -10,20 +11,17 @@ const BADKEY=new Set(['__proto__','constructor','prototype']);
 const PW_ITER=100000,PW_LEGACY=100000;
 const COOKIE='prepd_sess',COOKIE_ATTR='Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(SESS/1000),COOKIE_CLEAR=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const PUSH_HOST=/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)$/i,PUSH_SUB=/(^|\.)(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/i;
-const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map(),SC=new Map();
+const LIM={auth:['RL_AUTH',10],api:['RL_API',300],write:['RL_WRITE',30]},MEM=new Map();
 const enc=new TextEncoder(),dec=new TextDecoder();
 const SEC={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=63072000','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
 const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Content-Type':'application/json',...SEC,...h}});
 const BAD=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 const cs=(s,max=80)=>String(s??'').normalize('NFC').replace(BAD,'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const num=(v,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):null};
-// Vercel overwrites X-Forwarded-For with the visitor IP and forwards it on external rewrites; direct callers can spoof it, so per-account limits remain the primary boundary.
+// Trust only the address Cloudflare sets at the edge. Forwarding headers from the caller are spoofable.
 const ipOf=req=>{
-  const xff=(req.headers.get('X-Forwarded-For')||'').split(',')[0].trim();
-  if(/^[0-9a-fA-F:.]{3,64}$/.test(xff))return xff;
-  const rip=(req.headers.get('X-Real-IP')||'').trim();
-  if(/^[0-9a-fA-F:.]{3,64}$/.test(rip))return rip;
-  return req.headers.get('CF-Connecting-IP')||'x';
+  const ip=(req.headers.get('CF-Connecting-IP')||'').trim();
+  return /^[0-9a-fA-F:.]{3,64}$/.test(ip)?ip:'x';
 };
 const ckOf=req=>{const m=new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)').exec(req.headers.get('Cookie')||'');return m&&/^[A-Za-z0-9_-]{20,128}$/.test(m[1])?m[1]:''};
 const originsOf=env=>String(env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
@@ -121,14 +119,12 @@ async function newSession(env,uid){
 async function who(c){
   const {env,req}=c,ck=ckOf(req),hdr=(req.headers.get('Authorization')||'').slice(7).trim(),t=ck||hdr;
   if(!t||!/^[A-Za-z0-9_-]{20,128}$/.test(t))throw new E('Sign in first.',401);
-  const h=await sha(t),n=Date.now(),cached=SC.get(h);
-  if(cached&&cached.t>n){await limit(c,'api',cached.u.id);return cached.u}
+  const h=await sha(t),n=Date.now();
   const r=await first(env,'SELECT s.user_id id,u.username name,s.exp FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.h=?',h);
   if(!r||r.exp<n)throw new E('Sign in first.',401);
   if(r.exp-n<SESS/2)await run(env,'UPDATE sessions SET exp=? WHERE h=?',n+SESS,h);
   if((!ck&&hdr)||r.exp-n<SESS/2)c.setSession(t); // migrate legacy bearer sessions and slide the cookie
-  if(SC.size>500)SC.clear();
-  const u={id:r.id,name:r.name,h};SC.set(h,{u,t:n+6e4});
+  const u={id:r.id,name:r.name,h};
   await limit(c,'api',u.id);
   return u;
 }
@@ -152,12 +148,14 @@ H['/auth/signup']=async c=>{
   const id=crypto.randomUUID(),n=Date.now();
   try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,cs(b.v,40))}
   catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
-  let invited=false;
-  try{invited=!!(await referralAfterSignup(env,{id,username:u,uk:u.toLowerCase()},b.invite))}catch(e){console.error('referral signup',e)}
+  let invitedCode='';
+  try{invitedCode=await referralAfterSignupCode(env,{id,username:u,uk:u.toLowerCase()},b.invite)}catch(e){console.error('referral signup',e)}
   let recoveryCodes=[];
   try{recoveryCodes=await issueRecoveryCodes(env,id)}catch(e){console.error('recovery codes',e)}
   try{
-    const code=String(b.invite||'').trim().toUpperCase(),inv=/^[A-Z0-9]{8}$/.test(code)?code:null;
+    const invited=!!invitedCode;
+    const rawCodes=(Array.isArray(b.invite)?b.invite:[b.invite]).map(x=>String(x??'').trim().toUpperCase()).filter(x=>/^[A-Z0-9]{8}$/.test(x));
+    const inv=invitedCode||rawCodes[0]||null;
     await ensureSignups(env);
     await run(env,'INSERT OR IGNORE INTO signup_events(user_id,created,source,invite_code,invited) VALUES(?,?,?,?,?)',id,n,refSrc(b.ref)||(invited?'invite':'direct'),inv,invited?1:0);
   }catch(e){console.error('signup tracking',e)}
@@ -177,7 +175,7 @@ H['/auth/signin']=async c=>{
   c.setSession(await newSession(env,r.id));
   return {username:r.username};
 };
-H['/auth/signout']=async c=>{const u=await who(c);await run(c.env,'DELETE FROM sessions WHERE h=?',u.h);SC.delete(u.h);c.clearSession();return {ok:1}};
+H['/auth/signout']=async c=>{const u=await who(c);await run(c.env,'DELETE FROM sessions WHERE h=?',u.h);c.clearSession();return {ok:1}};
 H['/auth/verify']=async c=>{
   const u=await who(c);await limit(c,'auth',u.id);
   const p=String(c.b.p||'').slice(0,200),r=await first(c.env,'SELECT pw FROM users WHERE id=?',u.id);
@@ -192,18 +190,23 @@ H['/auth/recover']=async c=>{
   if(!NAME.test(u)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
   await limit(c,'auth','r:'+u);
   if(!isValidRecoveryCode(code)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  // Validate the new password before looking up the username so a weak-password 400 cannot reveal account existence.
+  if(pwBad(p,u))throw new E(PWMSG);
   const r=await first(env,'SELECT id FROM users WHERE uk=?',u);
   if(!r){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
-  if(pwBad(p,u))throw new E(PWMSG);
   await ensureRecovery(env);
   const h=await rcHash(env,r.id,code),t=Date.now(),nh=await hashPw(p);
-  // One batch: mark the code used, change the password and clear sessions only if that code was just marked used.
-  const rs=await env.DB.batch([
-    env.DB.prepare('UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL').bind(t,r.id,h),
-    env.DB.prepare('UPDATE users SET pw=? WHERE id=? AND EXISTS (SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at=?)').bind(nh,r.id,r.id,h,t),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at=?)').bind(r.id,r.id,h,t)]);
-  if((rs[0]?.meta?.changes||0)!==1||(rs[1]?.meta?.changes||0)!==1)throw new E('That username or recovery code is wrong.',401);
-  SC.clear();c.clearSession();
+  const claim=await run(env,'UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL',t,r.id,h);
+  if((claim?.meta?.changes||0)!==1)throw new E('That username or recovery code is wrong.',401);
+  try{
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(nh,r.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r.id)]);
+  }catch(e){
+    try{await run(env,'UPDATE recovery_codes SET used_at=NULL WHERE user_id=? AND code_hash=? AND used_at=?',r.id,h,t)}catch{}
+    throw e;
+  }
+  c.clearSession();
   return {ok:1};
 };
 H['/auth/recovery-new']=async c=>{
@@ -212,14 +215,13 @@ H['/auth/recovery-new']=async c=>{
 };
 H['/auth/delete']=async c=>{
   const {env,b}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
-  try{await referralDeleteUser(env,id)}catch{}
   try{await ensureRecovery(env);await ensureSignups(env)}catch{}
-  // Recipe sharing is removed. Delete legacy shared rows only when those tables still exist.
-  for(const [q,...args] of [
-    ['DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=?)',id],
-    ['DELETE FROM recipes_public WHERE created_by=?',id],
-    ['DELETE FROM shared_inbox WHERE from_user=? OR to_user=?',id,id]
-  ]){try{await env.DB.prepare(q).bind(...args).run()}catch{}}
+  const tables=new Set((await all(env,"SELECT name FROM sqlite_master WHERE type='table'")).map(r=>r.name));
+  // Every data delete goes into the final batch, so a failed batch leaves the account intact.
+  if(tables.has('referral_events')&&tables.has('referral_attachments')&&tables.has('referral_codes'))st.push(...referralDeleteStatements(env,id));
+  if(tables.has('recipe_ings')&&tables.has('recipes_public'))st.push(env.DB.prepare('DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=?)').bind(id));
+  if(tables.has('recipes_public'))st.push(env.DB.prepare('DELETE FROM recipes_public WHERE created_by=?').bind(id));
+  if(tables.has('shared_inbox'))st.push(env.DB.prepare('DELETE FROM shared_inbox WHERE from_user=? OR to_user=?').bind(id,id));
   // Hand over or remove the user's family, then clean rows that referenced this user.
   const handled=new Set(),fam=await first(env,'SELECT family_id,role FROM family_members WHERE user_id=?',id);
   if(fam){
@@ -238,11 +240,12 @@ H['/auth/delete']=async c=>{
   st.push(env.DB.prepare('DELETE FROM family_invites WHERE from_user=? OR to_user=?').bind(id,id));
   st.push(env.DB.prepare("DELETE FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'").bind(id,id));
   for(const t of ['sync_rows','sessions','passkeys','push_subs','push_state','corr_votes'])st.push(env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id));
-  await run(env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
+  if(!tables.has('recipe_uses'))await run(env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
   st.push(env.DB.prepare('DELETE FROM recipe_uses WHERE user_id=?').bind(id));
-  try{st.push(env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(id));st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id))}catch{}
+  if(tables.has('recovery_codes'))st.push(env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(id));
+  if(tables.has('signup_events'))st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id));
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
-  await env.DB.batch(st);SC.clear();c.clearSession();return {ok:1};
+  await env.DB.batch(st);c.clearSession();return {ok:1};
 };
 H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);try{await referralAfterTouch(c.env,u.id)}catch(e){console.error('referral touch',e)}return {ok:1}};
 H['/sync']=async c=>{
@@ -253,7 +256,10 @@ H['/sync']=async c=>{
     if(!r||!TBL.has(r.t)||r.id==null||String(r.id).length>60)continue;
     if(r.t==='settings'&&BADKEY.has(String(r.id)))continue;
     const d=r.d?1:0;
-    if(!d&&(!r.v||typeof r.v!=='object'||JSON.stringify(r.v).length>ROW))continue;
+    if(!d){
+      if(!r.v||typeof r.v!=='object')continue;
+      if(JSON.stringify(r.v).length>ROW)throw new E('This item is too large to be backed up.',413);
+    }
     const row={t:r.t,id:String(r.id),u:Math.min(cap,Math.max(0,Math.floor(+r.u)||0)),d,v:d?null:r.v};
     uniq.set(row.t+'\u0000'+row.id,row);
   }
@@ -424,7 +430,7 @@ H['/passkey']=async c=>{
     let v;try{v=await verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true,credential:{id:row.credential_id,publicKey:unb(row.public_key),counter:row.counter||0,transports:tj(row.transports)}})}catch{throw new E('Passkey check failed.')}
     if(!v.verified)throw new E('Passkey check failed.');
     await run(env,'UPDATE passkeys SET counter=? WHERE credential_id=?',v.authenticationInfo.newCounter||0,row.credential_id);
-    if(reset){await env.DB.batch([env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(await hashPw(pw),row.user_id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(row.user_id)]);SC.clear();c.clearSession();return {ok:1}}
+    if(reset){await ensureRecovery(env);await env.DB.batch([env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(await hashPw(pw),row.user_id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(row.user_id),env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(row.user_id)]);c.clearSession();return {ok:1}}
     const u=await first(env,'SELECT id,username FROM users WHERE id=?',row.user_id);
     if(!u)throw new E('Couldn’t sign you in. Use your password.');
     c.setSession(await newSession(env,u.id));
@@ -462,6 +468,10 @@ export default{
       const txt=await req.text();
       if(txt.length>1.5e6)throw new E('Too large',413);
       let b={};try{b=JSON.parse(txt)}catch{}
+      if(path==='/sync'&&b&&typeof b==='object'&&!Array.isArray(b)&&typeof b.__sync_gz==='string'){
+        try{b=await gunzipBase64Json(b.__sync_gz);}
+        catch(e){throw e&&e.s?new E(e.message,e.s):new E('Invalid compressed request.',400)}
+      }
       c.b=b&&typeof b==='object'&&!Array.isArray(b)?b:{};
       const out=await h(c);
       return J(out,200,{...cors,...(c.cookie?{'Set-Cookie':c.cookie}:{})});

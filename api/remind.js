@@ -25,7 +25,7 @@ module.exports=async(req,res)=>{
   };
   try{
     webpush.setVapidDetails(process.env.VAPID_SUBJECT||'mailto:admin@example.com',process.env.VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
-    const {decide,settleIgnored,dateKey}=await import('../reminders.mjs');
+    const {decide,settleIgnored,dateKey,addDaysKey}=await import('../reminders.mjs');
     const now=Date.now();
     if(!dry)await Promise.all([
       q('DELETE FROM sessions WHERE exp<?',[now]),
@@ -34,17 +34,36 @@ module.exports=async(req,res)=>{
     const subs=await q('SELECT endpoint,user_id,sub,tz FROM push_subs');
     const byUser=new Map();for(const s of subs){if(!byUser.has(s.user_id))byUser.set(s.user_id,[]);byUser.get(s.user_id).push(s)}
     if(!byUser.size)return res.status(200).json({users:0,sent:0});
-    const ids=[...byUser.keys()],d0=new Date(now-864e5).toISOString().slice(0,10),d1=new Date(now+4*864e5).toISOString().slice(0,10);
+    const todayUtc=new Date(now).toISOString().slice(0,10),d0=addDaysKey(todayUtc,-1),d1=addDaysKey(todayUtc,4);
     const habitsOf=new Map(),featOf=new Map(),plansOf=new Map(),pantryOf=new Map(),stateOf=new Map();
+    const ids=[...byUser.keys()];
     for(let i=0;i<ids.length;i+=80){
       const c=ids.slice(i,i+80),ph=c.map(()=>'?').join(',');
+      // Shared meal plans and pantry items live under the family id. Join through family_members so a
+      // subscriber sees the same union of private and family rows that /sync returns to the client.
       const [st,pl,pa,sa]=await Promise.all([
         q(`SELECT user_id,id,data FROM sync_rows WHERE t='settings' AND id IN ('habits','features') AND del=0 AND user_id IN (${ph})`,c),
-        q(`SELECT user_id,data FROM sync_rows WHERE t='mealPlans' AND del=0 AND json_extract(data,'$.date') BETWEEN ? AND ? AND user_id IN (${ph})`,[d0,d1,...c]),
-        q(`SELECT user_id,COUNT(*) c FROM sync_rows WHERE t='pantryItems' AND del=0 AND user_id IN (${ph}) GROUP BY user_id`,c),
+        q(`SELECT ps.user_id AS user_id,s.id AS id,s.data AS data
+           FROM (SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (${ph})) ps
+           LEFT JOIN family_members fm ON fm.user_id=ps.user_id
+           JOIN sync_rows s ON (s.user_id=ps.user_id OR s.user_id=fm.family_id)
+             AND s.t='mealPlans' AND s.del=0 AND json_extract(s.data,'$.date') BETWEEN ? AND ?`,[...c,d0,d1]),
+        q(`SELECT ps.user_id AS user_id,COUNT(DISTINCT s.id) AS c
+           FROM (SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (${ph})) ps
+           LEFT JOIN family_members fm ON fm.user_id=ps.user_id
+           JOIN sync_rows s ON (s.user_id=ps.user_id OR s.user_id=fm.family_id)
+             AND s.t='pantryItems' AND s.del=0
+           GROUP BY ps.user_id`,c),
         q(`SELECT u.id user_id,u.last_open,p.sent,p.ignored,p.counted FROM users u LEFT JOIN push_state p ON p.user_id=u.id WHERE u.id IN (${ph})`,c)]);
       for(const r of st){let v={};try{v=JSON.parse(r.data).value||{}}catch{}(r.id==='habits'?habitsOf:featOf).set(r.user_id,v)}
-      for(const r of pl){let p;try{p=JSON.parse(r.data)}catch{continue}if(!plansOf.has(r.user_id))plansOf.set(r.user_id,[]);plansOf.get(r.user_id).push(p)}
+      const seen=new Set();
+      for(const r of pl){
+        let p;try{p=JSON.parse(r.data)}catch{continue}
+        if(!p||typeof p!=='object'||Array.isArray(p))continue;
+        const key=r.user_id+'|'+(p.id!=null?String(p.id):JSON.stringify(p));
+        if(seen.has(key))continue;seen.add(key);
+        if(!plansOf.has(r.user_id))plansOf.set(r.user_id,[]);plansOf.get(r.user_id).push(p);
+      }
       for(const r of pa)pantryOf.set(r.user_id,r.c);
       for(const r of sa){let sent=[];try{sent=JSON.parse(r.sent||'[]')}catch{}stateOf.set(r.user_id,{sent,ignored:r.ignored||0,counted:r.counted||0,last_open:r.last_open||0})}
     }
@@ -53,7 +72,7 @@ module.exports=async(req,res)=>{
     const handle=async([uid,list])=>{
       const habits=habitsOf.get(uid)||{},kitchenOn=(featOf.get(uid)||{}).kitchen!==false;
       const tz=habits.tz||list[0].tz||'UTC',st=stateOf.get(uid)||{sent:[],ignored:0,counted:0,last_open:0};
-      const today=dateKey(now,tz),soon=new Set([0,1,2].map(i=>dateKey(now+i*864e5,tz)));
+      const today=dateKey(now,tz),soon=new Set([0,1,2].map(i=>addDaysKey(today,i)).filter(Boolean));
       const upcoming3=(plansOf.get(uid)||[]).filter(p=>!p.logged&&soon.has(p.date)).length;
       const {ignored,counted}=settleIgnored({sent:st.sent,ignored:st.ignored,counted:st.counted},st.last_open,now);
       const d=decide({h:{...habits,rem:{sent:st.sent,ignored}},now,tz,upcoming3,pantryCount:kitchenOn?(pantryOf.get(uid)||0):0,mode:'push'});
