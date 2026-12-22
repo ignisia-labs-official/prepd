@@ -5,6 +5,7 @@
 window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
 // Called by app.js once the app shell is running (before onboarding). Stops the boot overlay from appearing.
 window.__bootReady=()=>{window.__appBooted=1;const e=document.getElementById('boot');if(e)e.style.display='none'};
+import('./turnstile-ui.js').catch(()=>{});
 
 addEventListener('contextmenu',e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()});
 addEventListener('keydown',e=>{const c=e.ctrlKey||e.metaKey;if(e.key==='F12'||(c&&(e.shiftKey||e.altKey)&&['KeyI','KeyJ','KeyC'].includes(e.code))||(c&&e.code==='KeyU')){e.preventDefault();e.stopPropagation()}},true);
