@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import {
   parseQueries, normalizeJoinCode, createJoinCode as coreCreate, listJoinCodes as coreList,
@@ -191,6 +193,52 @@ test('active list excludes used and expired codes and creation caps at 20 active
   assert.equal(db.prepare('SELECT COUNT(*) n FROM family_join_codes WHERE family_id=?').get('f1').n, 0);
   const fresh = await createJoinCode(env, { id: 'u1' }, { now: T + DAY + 1001 });
   assert.match(fresh.code, JOIN_CODE_RE);
+});
+
+test('a username invite is refused: no invite or legacy respond route exists', async () => {
+  const src = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+  const idx = src('worker/index.js');
+  assert.ok(!idx.includes("H['/family/invite']"), 'username invite route removed');
+  assert.ok(!idx.includes("H['/family/respond']"), 'legacy invite response route removed');
+  assert.ok(!/INSERT INTO family_invites/.test(idx), 'no username invite can be stored');
+  assert.ok(!/FROM family_invites WHERE to_user/.test(idx), 'pending username invites are no longer listed');
+  const cloud = src('cloud.js');
+  assert.ok(!cloud.includes('inviteToFamily') && !cloud.includes('/family/invite'), 'no username invite API helper');
+  assert.ok(!cloud.includes('respondFamilyInvite') && !cloud.includes('/family/respond'), 'no legacy invite response helper');
+
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === '@simplewebauthn/server') {
+        const mock = [
+          'export async function generateRegistrationOptions(){return {}}',
+          'export async function verifyRegistrationResponse(){return {verified:false}}',
+          'export async function generateAuthenticationOptions(){return {}}',
+          'export async function verifyAuthenticationResponse(){return {verified:false}}'
+        ].join('\n');
+        return { url: 'data:text/javascript,' + encodeURIComponent(mock), shortCircuit: true };
+      }
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+      if (url.endsWith('.sql')) {
+        return { format: 'module', source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(url), 'utf8')), shortCircuit: true };
+      }
+      return nextLoad(url, context);
+    }
+  });
+  const { default: worker } = await import('../worker/index.js?username-invite-removed=1');
+  const env = { ALLOWED_ORIGINS: 'https://go-prepd.vercel.app', TOKEN_SECRET: 'x'.repeat(32) };
+  const post = (path, body) => worker.fetch(new Request('https://api.prepd.test' + path, {
+    method: 'POST',
+    headers: { Origin: 'https://go-prepd.vercel.app', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }), env, {});
+  const invite = await post('/family/invite', { to: 'guest' });
+  assert.equal(invite.status, 404);
+  assert.deepEqual(await invite.json(), { error: 'Not found' });
+  const respond = await post('/family/respond', { id: 'legacy-invite', accept: true });
+  assert.equal(respond.status, 404);
+  assert.deepEqual(await respond.json(), { error: 'Not found' });
 });
 
 test('purge helpers remove codes for a family and codes created or used by a user', async () => {

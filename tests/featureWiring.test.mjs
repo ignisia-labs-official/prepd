@@ -40,16 +40,24 @@ test('app wires export, cook now, grocery sections, cost estimate and family cod
   assert.match(app, /cloud\.familyJoinLink\(/);
   assert.ok(!app.includes('id="finv"'), 'username invite field is removed from the family sheet');
   assert.ok(!app.includes("id === 'fsend'"), 'username invite submit handler is removed');
+  assert.ok(!app.includes('respondFamilyInvite'), 'legacy invite response is removed from the app');
+  assert.ok(!app.includes('data-acc=') && !app.includes('data-dec='), 'pending invite buttons are removed');
+  assert.ok(!app.includes('Invited by @'), 'pending invite copy is removed');
   assert.match(app, /Join with code/);
   assert.match(app, /Invite with a code/);
+  assert.match(app, /Only the family owner can create invite codes\./);
 });
 
 test('worker keeps existing family routes and adds code routes without inline SQL', () => {
   const idx = read('worker/index.js');
   assert.match(idx, /from '\.\/familyInvite\.js'/);
-  for (const r of ['/family/status', '/family/create', '/family/invite', '/family/respond', '/family/leave']) {
+  for (const r of ['/family/status', '/family/create', '/family/leave']) {
     assert.ok(idx.includes(`H['${r}']`), `existing route ${r} kept`);
   }
+  for (const r of ['/family/invite', '/family/respond']) {
+    assert.ok(!idx.includes(`H['${r}']`), `username invite route ${r} removed`);
+  }
+  assert.ok(!idx.includes('INSERT INTO family_invites'), 'no username invite can be created');
   for (const r of ['/family/code/create', '/family/code/list', '/family/code/revoke', '/family/code/join']) {
     assert.ok(idx.includes(`H['${r}']`), `new route ${r} present`);
   }
@@ -86,13 +94,18 @@ test('six language catalogs include the new plain copy keys', () => {
   const keys = [
     'Your data is yours.', 'Cook now', 'What can I cook now', 'Produce', 'Dairy', 'Meat', 'Dry goods', 'Frozen', 'Other',
     'This week: about {amount}', 'An estimate from your own numbers, not store prices.', 'Invite with a code',
-    'Join with code', 'Share this code or link. It works once and expires in 24 hours.'
+    'Join with code', 'Share this code or link. It works once and expires in 24 hours.',
+    'Only the family owner can create invite codes.'
   ];
   for (const f of files) {
     const ui = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).ui;
     for (const k of keys) {
       assert.equal(typeof ui[k], 'string', `${f} missing ${k}`);
       assert.ok(ui[k].trim().length > 0, `${f} empty ${k}`);
+    }
+    assert.ok(!('Only the family owner can invite people.' in ui), `${f} keeps the old owner note`);
+    for (const [k, v] of Object.entries(ui)) {
+      assert.ok(!/username|invite someone|invited by/i.test(k + ' ' + v), `${f} has no username invite copy: ${k}`);
     }
   }
 });
@@ -125,6 +138,8 @@ test('cloud family code helpers normalize codes, build links and call the new ro
     store.set('prepd_username', 'tester');
     store.set('prepd_owner', 'tester');
     const cloud = await import('../cloud.js?feature-wiring=1');
+    assert.equal(cloud.inviteToFamily, undefined, 'username invite helper removed');
+    assert.equal(cloud.respondFamilyInvite, undefined, 'legacy invite response helper removed');
     assert.equal(cloud.normalizeJoinCode(' abcd-2345 '), 'ABCD2345');
     assert.equal(cloud.normalizeJoinCode('short'), '');
     assert.equal(cloud.normalizeJoinCode('ABC0O1I2'), '', 'ambiguous characters rejected');

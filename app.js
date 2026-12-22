@@ -821,14 +821,13 @@ async function familySheet(prefill = '') {
   const joinLink = c => cloud.familyJoinLink(c, location.origin + location.pathname);
   const draw = () => {
     const el = sh.q('#famb'); if (!el) return;
-    const invHtml = (Array.isArray(st.invites) && st.invites.length) ? `<h4>Invitations</h4>${st.invites.map(v => `<div class="row"><div class="t"><b>${esc(v.family_name)}</b><div class="s">Invited by @${esc(v.from_name)}</div></div><button data-acc="${esc(v.id)}">Join</button><button class="r" data-dec="${esc(v.id)}">Decline</button></div>`).join('')}` : '';
     if (st.family) {
       const owner = st.family.role === 'owner';
       const codeRows = codes.map(c => `<div class="row"><div class="t"><b data-nt style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em">${esc(c.code)}</b><div class="s"><span>Expires</span> <span data-nt>${esc(expText(c.expires))}</span></div></div><button class="r" data-frev="${esc(c.code)}" style="padding:.4rem .6rem">Revoke</button></div><div class="f" style="margin:-.2rem 0 .6rem"><button class="g" data-fcopy="${esc(c.code)}" style="flex:1">Copy code</button><button class="g" data-flink="${esc(c.code)}" style="flex:1">Copy link</button></div>`).join('');
-      const invite = owner ? `<h4>Invite with a code</h4><div class="note" style="margin:.2rem 0 .6rem">Share this code or link. It works once and expires in 24 hours.</div><button id="fgen" style="width:100%;margin-bottom:.6rem">Generate code</button>${codeRows || '<div class="s" style="color:var(--mute);margin-bottom:.6rem">No active codes.</div>'}` : '<div class="note" style="margin-top:.8rem">Only the family owner can invite people.</div>';
-      el.innerHTML = `<div class="note"><b>${esc(st.family.name)}</b> · Pantry, grocery lists, and meal plans sync across everyone in your family.</div><h4>Members</h4>${(Array.isArray(st.members) ? st.members : []).map(m => `<div class="row"><div class="t"><b>@${esc(m.username)}</b><div class="s">${esc(m.role)}</div></div></div>`).join('')}${invite}${invHtml}<button class="r" id="fleave" style="width:100%;margin-top:.5rem">Leave family</button>`;
+      const invite = owner ? `<h4>Invite with a code</h4><div class="note" style="margin:.2rem 0 .6rem">Share this code or link. It works once and expires in 24 hours.</div><button id="fgen" style="width:100%;margin-bottom:.6rem">Generate code</button>${codeRows || '<div class="s" style="color:var(--mute);margin-bottom:.6rem">No active codes.</div>'}` : '<div class="note" style="margin-top:.8rem">Only the family owner can create invite codes.</div>';
+      el.innerHTML = `<div class="note"><b>${esc(st.family.name)}</b> · Pantry, grocery lists, and meal plans sync across everyone in your family.</div><h4>Members</h4>${(Array.isArray(st.members) ? st.members : []).map(m => `<div class="row"><div class="t"><b>@${esc(m.username)}</b><div class="s">${esc(m.role)}</div></div></div>`).join('')}${invite}<button class="r" id="fleave" style="width:100%;margin-top:.5rem">Leave family</button>`;
     } else {
-      el.innerHTML = `<div class="note">Create a family to share and sync pantries, grocery lists, and meal plans.</div><div class="f" style="margin:.4rem 0 1rem"><input id="fname" placeholder="Family name" maxlength="60" style="margin:0"><button id="fmake" style="flex:none">Create</button></div><h4>Join with code</h4><div class="f" style="margin:.4rem 0 1rem"><input id="fcode" placeholder="Enter invite code" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(joinCode)}" style="margin:0"><button id="fjoin" style="flex:none">Join</button></div>${invHtml}`;
+      el.innerHTML = `<div class="note">Create a family to share and sync pantries, grocery lists, and meal plans.</div><div class="f" style="margin:.4rem 0 1rem"><input id="fname" placeholder="Family name" maxlength="60" style="margin:0"><button id="fmake" style="flex:none">Create</button></div><h4>Join with code</h4><div class="f" style="margin:.4rem 0 1rem"><input id="fcode" placeholder="Enter invite code" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(joinCode)}" style="margin:0"><button id="fjoin" style="flex:none">Join</button></div>`;
     }
   };
   draw();
@@ -848,8 +847,6 @@ async function familySheet(prefill = '') {
         catch (x) { busy(b, 0, 'Join'); toast(x.message) }
       }
       else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); codes = []; draw(); toast('Left family'); cloud.sync() }
-      else if (b.dataset.acc) { await cloud.respondFamilyInvite(b.dataset.acc, true); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Joined family'); cloud.sync() }
-      else if (b.dataset.dec) { await cloud.respondFamilyInvite(b.dataset.dec, false); st = await cloud.familyStatus(); draw() }
     } catch (x) { toast(x.message); draw() }
   };
 }

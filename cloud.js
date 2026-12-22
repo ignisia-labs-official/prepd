@@ -224,18 +224,15 @@ export async function savePushSub(sub,tz){if(!user)return false;await api('/push
 export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
 export async function touchOpen(){if(!user||!storedAccountMatches()||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
 export async function familyStatus(){
-  if(!user)return {family:null,members:[],invites:[]};
+  if(!user)return {family:null,members:[]};
   try{
     const r=await api('/family/status');
     const f=r.family&&typeof r.family==='object'&&!Array.isArray(r.family)?{id:idOf(r.family.id),name:nameOf(r.family.name,60),role:nameOf(r.family.role,20)}:null;
     const members=Array.isArray(r.members)?r.members.slice(0,200).map(m=>m&&typeof m==='object'&&!Array.isArray(m)?{id:idOf(m.id),username:nameOf(m.username,20),role:nameOf(m.role,20),joined:numOf(m.joined,0,8.64e15,0)}:null).filter(m=>m&&m.username):[];
-    const invites=Array.isArray(r.invites)?r.invites.slice(0,50).map(v=>v&&typeof v==='object'&&!Array.isArray(v)?{id:idOf(v.id),family_id:idOf(v.family_id),family_name:nameOf(v.family_name,60),from_name:nameOf(v.from_name,20),created:numOf(v.created,0,8.64e15,0)}:null).filter(v=>v&&v.id):[];
-    return {family:f&&f.id?f:null,members,invites};
-  }catch{return {family:null,members:[],invites:[]}}
+    return {family:f&&f.id?f:null,members};
+  }catch{return {family:null,members:[]}}
 }
 export const createFamily=name=>api('/family/create',{name});
-export const inviteToFamily=to=>api('/family/invite',{to});
-export const respondFamilyInvite=(id,accept)=>api('/family/respond',{id,accept:!!accept});
 export const leaveFamily=()=>api('/family/leave');
 const JOIN_CODE=/^[A-HJ-NP-Z2-9]{8}$/;
 export const normalizeJoinCode=v=>{const s=String(v??'').trim().toUpperCase().replace(/[\s-]+/g,'');return JOIN_CODE.test(s)?s:''};

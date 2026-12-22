@@ -309,8 +309,7 @@ H['/family/status']=async c=>{
   const {env}=c,u=await who(c);
   const m=await first(env,'SELECT f.id,f.name,f.owner_id,fm.role FROM family_members fm JOIN families f ON f.id=fm.family_id WHERE fm.user_id=?',u.id);
   const members=m?await all(env,'SELECT u.id,u.username,fm.role,fm.joined FROM family_members fm JOIN users u ON u.id=fm.user_id WHERE fm.family_id=? ORDER BY fm.joined',m.id):[];
-  const invites=await all(env,'SELECT id,family_id,family_name,from_name,created FROM family_invites WHERE to_user=? ORDER BY created DESC LIMIT 20',u.id);
-  return {family:m?{id:m.id,name:m.name,role:m.role}:null,members,invites};
+  return {family:m?{id:m.id,name:m.name,role:m.role}:null,members};
 };
 H['/family/create']=async c=>{
   const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
@@ -322,34 +321,6 @@ H['/family/create']=async c=>{
     env.DB.prepare('INSERT INTO families(id,name,owner_id,created) VALUES(?,?,?,?)').bind(id,name,u.id,n),
     env.DB.prepare('INSERT INTO family_members(family_id,user_id,role,joined) VALUES(?,?,?,?)').bind(id,u.id,'owner',n)]);
   return {ok:1,id,name};
-};
-H['/family/invite']=async c=>{
-  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
-  const m=await first(env,'SELECT f.id,f.name,fm.role FROM family_members fm JOIN families f ON f.id=fm.family_id WHERE fm.user_id=?',u.id);
-  if(!m)throw new E('Create or join a family first.');
-  if(m.role!=='owner')throw new E('Only the family owner can invite people.',403);
-  const sent=await first(env,'SELECT COUNT(*) n FROM family_invites WHERE from_user=? AND created>?',u.id,Date.now()-864e5);
-  if((sent?.n||0)>=20)throw new E('Daily invite limit reached (20 invites/day). Try again tomorrow.',429);
-  const to=String(b.to||'').trim().toLowerCase();if(!NAME.test(to))throw new E('Enter a valid username.');
-  const target=await first(env,'SELECT id,username FROM users WHERE uk=?',to);
-  if(!target)return {ok:1}; // no username-existence oracle
-  if(target.id===u.id)throw new E('You’re already in this family.');
-  if(await first(env,'SELECT 1 x FROM family_members WHERE family_id=? AND user_id=?',m.id,target.id))throw new E('They’re already in your family.');
-  if(await first(env,'SELECT 1 x FROM family_invites WHERE family_id=? AND to_user=?',m.id,target.id))throw new E('Invite already sent.');
-  const id=crypto.randomUUID();
-  await run(env,'INSERT INTO family_invites(id,family_id,family_name,from_user,from_name,to_user,created) VALUES(?,?,?,?,?,?,?)',id,m.id,m.name,u.id,u.name,target.id,Date.now());
-  return {ok:1};
-};
-H['/family/respond']=async c=>{
-  const {env,b}=c,u=await who(c);await limit(c,'write',u.id);
-  const id=String(c.b.id||'').slice(0,60),inv=await first(env,'SELECT * FROM family_invites WHERE id=? AND to_user=?',id,u.id);
-  if(!inv)throw new E('Invite not found.',404);
-  if(!b.accept){await run(env,'DELETE FROM family_invites WHERE id=?',id);return {ok:1,accepted:false}}
-  if(await first(env,'SELECT 1 x FROM family_members WHERE user_id=?',u.id))throw new E('Leave your current family before accepting another invite.');
-  await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO family_members(family_id,user_id,role,joined) VALUES(?,?,?,?)').bind(inv.family_id,u.id,'member',Date.now()),
-    env.DB.prepare('DELETE FROM family_invites WHERE id=?').bind(id)]);
-  return {ok:1,accepted:true,familyId:inv.family_id};
 };
 H['/family/leave']=async c=>{
   const {env}=c,u=await who(c);await limit(c,'write',u.id);
