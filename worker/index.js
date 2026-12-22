@@ -4,6 +4,7 @@ import {newRecoveryCodes,normalizeRecoveryCode,isValidRecoveryCode} from './reco
 import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,referralSignupGate,referralAfterSignupCode,referralAfterSync,referralAfterTouch,referralDeleteStatements} from './referral.js';
 import {gunzipBase64Json} from './sync-gzip.js';
 import {feedbackStatus,feedbackSave} from './feedback.js';
+import {createJoinCode,listJoinCodes,revokeJoinCode,joinWithCode,purgeFamilyCodes,purgeUserCodes} from './familyInvite.js';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=131072,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
@@ -249,7 +250,7 @@ H['/auth/delete']=async c=>{
   if(tables.has('signup_events'))st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id));
   if(tables.has('user_feedback'))st.push(env.DB.prepare('DELETE FROM user_feedback WHERE user_id=?').bind(id));
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
-  await env.DB.batch(st);c.clearSession();return {ok:1};
+  await env.DB.batch(st);c.clearSession();try{await purgeUserCodes(env,id)}catch{}return {ok:1};
 };
 H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);try{await referralAfterTouch(c.env,u.id)}catch(e){console.error('referral touch',e)}return {ok:1}};
 H['/sync']=async c=>{
@@ -356,10 +357,14 @@ H['/family/leave']=async c=>{
   if(!m)return {ok:1};
   await run(env,'DELETE FROM family_members WHERE family_id=? AND user_id=?',m.family_id,u.id);
   const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? ORDER BY joined LIMIT 1',m.family_id);
-  if(!next)await env.DB.batch([env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(m.family_id)]);
+  if(!next){await env.DB.batch([env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(m.family_id)]);try{await purgeFamilyCodes(env,m.family_id)}catch{}}
   else if(m.role==='owner')await env.DB.batch([env.DB.prepare('UPDATE family_members SET role=? WHERE family_id=? AND user_id=?').bind('owner',m.family_id,next.user_id),env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,m.family_id)]);
   return {ok:1};
 };
+H['/family/code/create']=async c=>{const {env}=c,u=await who(c);await limit(c,'write',u.id);return createJoinCode(env,u)};
+H['/family/code/list']=async c=>{const {env}=c,u=await who(c);return listJoinCodes(env,u)};
+H['/family/code/revoke']=async c=>{const {env,b}=c,u=await who(c);await limit(c,'write',u.id);return revokeJoinCode(env,u,b.code)};
+H['/family/code/join']=async c=>{const {env,b}=c,u=await who(c);await limit(c,'write',u.id);return joinWithCode(env,u,b.code)};
 H['/corrections/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
   const line=cs(c.b.line,200).toLowerCase(),r=cleanCorr(c.b.result);

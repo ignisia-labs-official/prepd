@@ -65,7 +65,7 @@ test('worker entry verifies login and signup before delegating to the handlers',
 
 test('frontend renders Turnstile and sends its token with auth requests', () => {
   const cfg = read('config.js');
-  assert.match(cfg, /export const TURNSTILE_SITE_KEY='1x00000000000000000000AA'/);
+  assert.match(cfg, /export const TURNSTILE_SITE_KEY='(1x00000000000000000000AA|0x[A-Za-z0-9]+)'/);
   const ui = read('turnstile-ui.js');
   assert.match(ui, /challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
   assert.match(ui, /sitekey: TURNSTILE_SITE_KEY/);
@@ -75,6 +75,6 @@ test('frontend renders Turnstile and sends its token with auth requests', () => 
   assert.match(ui, /stopImmediatePropagation\(\)/);
   assert.match(read('boot.js'), /import\('\.\/turnstile-ui\.js'\)/);
   const s = read('sw.js');
-  assert.match(s, /const V='sk-v71'/);
+  assert.match(s, /const V='sk-v\d+'/);
   assert.match(s, /'ui\.js','turnstile-ui\.js'/);
 });

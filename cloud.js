@@ -237,6 +237,25 @@ export const createFamily=name=>api('/family/create',{name});
 export const inviteToFamily=to=>api('/family/invite',{to});
 export const respondFamilyInvite=(id,accept)=>api('/family/respond',{id,accept:!!accept});
 export const leaveFamily=()=>api('/family/leave');
+const JOIN_CODE=/^[A-HJ-NP-Z2-9]{8}$/;
+export const normalizeJoinCode=v=>{const s=String(v??'').trim().toUpperCase().replace(/[\s-]+/g,'');return JOIN_CODE.test(s)?s:''};
+export const familyJoinLink=(code,base)=>{const c=normalizeJoinCode(code);if(!c)return '';const b=String(base||'https://go-prepd.vercel.app/').replace(/[?#].*$/,'');return (b.endsWith('/')||b.endsWith('.html')?b:b+'/')+'?joincode='+c};
+export async function familyCodes(){
+  if(!user)return {codes:[]};
+  try{
+    const r=await api('/family/code/list',{});
+    const codes=Array.isArray(r?.codes)?r.codes.slice(0,20).map(c=>c&&typeof c==='object'&&!Array.isArray(c)?{code:normalizeJoinCode(c.code),created:numOf(c.created,0,8.64e15,0),expires:numOf(c.expires,0,8.64e15,0)}:null).filter(c=>c&&c.code):[];
+    return {codes};
+  }catch{return {codes:[]}}
+}
+export async function createFamilyCode(){
+  const r=await api('/family/code/create',{});
+  const code=normalizeJoinCode(r?.code),expires=numOf(r?.expires,0,8.64e15,0);
+  if(!code||!expires)throw new Error('Could not create a code. Try again.');
+  return {code,expires};
+}
+export const revokeFamilyCode=code=>api('/family/code/revoke',{code:normalizeJoinCode(code)});
+export const joinFamilyWithCode=code=>api('/family/code/join',{code:normalizeJoinCode(code)});
 export async function referralFlag(){
   try{return (await api('/referral/flag',{})).on===true}catch{return false}
 }

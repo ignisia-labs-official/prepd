@@ -17,13 +17,17 @@ import { dayLabel, dayName, weekdayOf } from './reminders.mjs';
 import { splitSteps, detectTimers, fmtTime } from './steps.js';
 import * as timers from './timers.js';
 import { loadCorrections, learn as learnCorr } from './corrections.js';
-import { UNITS, convertAmount, deductIngredientsFromPantry, checkUpcomingMenuShortages, convertMetricToFractionalUI, restockFromGrocery, groceryText, planScale, isStaple, pkgFor, setPrefs, sizeText, stockInMany } from './inventoryEngine.js';
+import { UNITS, convertAmount, deductIngredientsFromPantry, checkUpcomingMenuShortages, convertMetricToFractionalUI, restockFromGrocery, groceryText, planScale, isStaple, nk, pkgFor, setPrefs, sizeText, stockInMany } from './inventoryEngine.js';
 import * as sv from './saver.js';
 import { stamp, left, status, LOCS, LOCL, backfill, loadShelf, learnShelf, diffD } from './shelf.js';
 import { ic, ib, badge } from './icons.js';
 import * as pk from './passkey.js';
 import * as diet from './diet.js';
 import { clean, cleanText } from './sanitize.js';
+import { collectExportData, toText as exportText, toCSV as exportCSV, toICS as exportICS, parseExport, applyImport, suggestedName, downloadFile } from './dataPort.js';
+import { findMakeable } from './cookNow.js';
+import { grocerySection, groupBySection, SECTION_LABELS } from './grocerySections.js';
+import { PRICE_KEY, priceKey, normalizePrices, estimateWeekly, formatEstimate } from './costEstimate.js';
 import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, isRtl, trList, trCached, startTranslate } from './i18n.js'; import { combo } from './combo.js';
 const legal = () => import('./legal.js');
 let DP = null;
@@ -180,6 +184,7 @@ function helloCard(todayPlans, groceryN, eaten, planned, nudge, checkDue) {
   const next = !done.has(meal) ? meal : SLOTS.map(s => s[0]).find(k => !done.has(k));
   const chips = [SOONN && KITCHEN ? `<button class="cp" data-go="pantry">Use soon (${SOONN})</button>` : '', next ? `<button class="cp" data-chipadd="${next}">Plan ${next}</button>` : '',
   !KITCHEN ? '' : checkDue ? `<button class="cp" data-ck="1">Pantry check</button>` : `<button class="cp" data-go="pantry">Pantry</button>`, `<button class="cp" data-go="grocery">Grocery${groceryN ? ` (${groceryN})` : ''}</button>`, `<button class="cp" data-rcp="1">Recipes</button>`,
+  KITCHEN ? `<button class="cp" data-cooknow="1">Cook now</button>` : '',
   cloud.enabled && !cloud.signedIn() ? `<button class="cp" data-acct="1">Back up my data</button>` : '',
   nudge && nudge.send ? `<button class="cp ghost" data-dismiss="1">Not now</button>` : ''].join('');
   const pct = planned ? Math.min(100, Math.round(eaten / planned * 100)) : 0;
@@ -458,6 +463,7 @@ async function renderPlan(dx = 0) {
     else if (d.go) { tab = d.go; scrollTo(0, 0); m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600); render() }
     else if (d.chipadd) { sel = today(); addSheet(d.chipadd) }
     else if (d.rcp) recipesSheet()
+    else if (d.cooknow) cookNowSheet()
     else if (d.acct) authSheet('signup', { done: () => render() })
     else if (d.ck) checkinSheet()
     else if (d.dismiss) { await habits.dismissNudge(); render() }
@@ -778,29 +784,71 @@ function lowTouchMode(name, steps, steps0, key) {
     }
   };
 }
-async function familySheet() {
+async function cookNowSheet() {
+  if (!KITCHEN) return;
+  const [rs, ps] = await Promise.all([db.recipes.toArray(), db.pantryItems.toArray()]);
+  const { canMake, needMore } = findMakeable(rs, ps, { norm: nk, staple: isStaple, convert: convertAmount });
+  const make = canMake.map(x => `<button class="row" data-cook="${esc(x.recipe.id)}"><div class="t"><b>${esc(x.recipe.name)}</b><div class="s">Ready to cook</div></div><span style="color:var(--mute)">›</span></button>`).join('');
+  const rest = needMore.map(x => `<div class="row"><div class="t"><b>${esc(x.recipe.name)}</b><div class="s">Missing: ${x.missing.map(m => `${esc(m.name)} (${q1(m.qty)} ${esc(m.unit)})`).join(', ')}</div></div></div>`).join('');
+  const hasFood = ps.some(i => +i.qty > 0);
+  const sh = sheet(`<h3>What can I cook now</h3><div class="note">Tap a dish to start cooking. Your pantry updates the same way as when you mark a meal eaten.</div>${hasFood ? '' : '<div class="note">Your pantry is empty. Add items first.</div>'}${make ? `<h4>Can make now</h4>${make}` : (rest ? '<div class="s" style="color:var(--mute);margin:.4rem 0 .8rem">Nothing can be made from your pantry yet.</div>' : '')}${rest ? `<h4>Missing something</h4>${rest}` : ''}${!canMake.length && !needMore.length ? empty('plate', 'No saved recipes with ingredients yet.', '') : ''}<div style="height:.6rem"></div><button class="g" id="cnowclose" style="width:100%">Close</button>`);
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'cnowclose') return sh.close();
+    if (!b.dataset.cook) return;
+    const r = rs.find(x => x.id === +b.dataset.cook); if (!r) return;
+    sh.close();
+    const { missing } = await deductIngredientsFromPantry(r.id, 1);
+    toast(missing.length ? `Cooking started. Pantry was short on ${missing[0].name}` : 'Cooking started. Pantry updated');
+    render(); syncSoon();
+    const st = (r.steps && r.steps.length) ? r.steps : (r.instructions || []);
+    if (st.length || (r.ingredients || []).length) stepsSheet(r, st);
+  };
+}
+async function familySheet(prefill = '') {
   if (!cloud.signedIn()) return toast('Sign in to use Prepd Families.');
   const sh = sheet(`<h3>Prepd Family</h3><div id="famb"><div class="s" style="color:var(--mute)">Loading…</div></div>`);
   let st = await cloud.familyStatus();
+  let codes = [], joinCode = String(prefill || new URLSearchParams(location.search).get('joincode') || '').trim().toUpperCase();
+  if (joinCode) { try { const u = new URL(location.href); if (u.searchParams.has('joincode')) { u.searchParams.delete('joincode'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch { } }
+  const loadCodes = async () => { if (st.family && st.family.role === 'owner') { try { codes = (await cloud.familyCodes()).codes; } catch { codes = []; } } else codes = []; };
+  await loadCodes();
+  const copyText = async (text, msg) => {
+    try { await navigator.clipboard.writeText(text); toast(msg); return true } catch { }
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) toast(msg); return ok } catch { return false }
+  };
+  const expText = t => { try { return new Date(t).toLocaleString(curLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const joinLink = c => cloud.familyJoinLink(c, location.origin + location.pathname);
   const draw = () => {
     const el = sh.q('#famb'); if (!el) return;
     const invHtml = (Array.isArray(st.invites) && st.invites.length) ? `<h4>Invitations</h4>${st.invites.map(v => `<div class="row"><div class="t"><b>${esc(v.family_name)}</b><div class="s">Invited by @${esc(v.from_name)}</div></div><button data-acc="${esc(v.id)}">Join</button><button class="r" data-dec="${esc(v.id)}">Decline</button></div>`).join('')}` : '';
     if (st.family) {
       const owner = st.family.role === 'owner';
-      const invite = owner ? `<h4>Invite someone</h4><div class="f" style="margin:.4rem 0 1rem"><input id="finv" placeholder="Username" autocomplete="off" autocapitalize="none" maxlength="20" style="margin:0"><button id="fsend" style="flex:none">Invite</button></div>` : '<div class="note" style="margin-top:.8rem">Only the family owner can invite people.</div>';
+      const codeRows = codes.map(c => `<div class="row"><div class="t"><b data-nt style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em">${esc(c.code)}</b><div class="s"><span>Expires</span> <span data-nt>${esc(expText(c.expires))}</span></div></div><button class="r" data-frev="${esc(c.code)}" style="padding:.4rem .6rem">Revoke</button></div><div class="f" style="margin:-.2rem 0 .6rem"><button class="g" data-fcopy="${esc(c.code)}" style="flex:1">Copy code</button><button class="g" data-flink="${esc(c.code)}" style="flex:1">Copy link</button></div>`).join('');
+      const invite = owner ? `<h4>Invite with a code</h4><div class="note" style="margin:.2rem 0 .6rem">Share this code or link. It works once and expires in 24 hours.</div><button id="fgen" style="width:100%;margin-bottom:.6rem">Generate code</button>${codeRows || '<div class="s" style="color:var(--mute);margin-bottom:.6rem">No active codes.</div>'}` : '<div class="note" style="margin-top:.8rem">Only the family owner can invite people.</div>';
       el.innerHTML = `<div class="note"><b>${esc(st.family.name)}</b> · Pantry, grocery lists, and meal plans sync across everyone in your family.</div><h4>Members</h4>${(Array.isArray(st.members) ? st.members : []).map(m => `<div class="row"><div class="t"><b>@${esc(m.username)}</b><div class="s">${esc(m.role)}</div></div></div>`).join('')}${invite}${invHtml}<button class="r" id="fleave" style="width:100%;margin-top:.5rem">Leave family</button>`;
     } else {
-      el.innerHTML = `<div class="note">Create a family to share and sync pantries, grocery lists, and meal plans.</div><div class="f" style="margin:.4rem 0 1rem"><input id="fname" placeholder="Family name" maxlength="60" style="margin:0"><button id="fmake" style="flex:none">Create</button></div>${invHtml}`;
+      el.innerHTML = `<div class="note">Create a family to share and sync pantries, grocery lists, and meal plans.</div><div class="f" style="margin:.4rem 0 1rem"><input id="fname" placeholder="Family name" maxlength="60" style="margin:0"><button id="fmake" style="flex:none">Create</button></div><h4>Join with code</h4><div class="f" style="margin:.4rem 0 1rem"><input id="fcode" placeholder="Enter invite code" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(joinCode)}" style="margin:0"><button id="fjoin" style="flex:none">Join</button></div>${invHtml}`;
     }
   };
   draw();
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     try {
-      if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); draw(); toast('Family created'); cloud.sync() }
-      else if (b.id === 'fsend') { const to = sh.q('#finv').value.trim(); if (!to) return toast('Enter a username'); busy(b, 1, 'Inviting…'); await cloud.inviteToFamily(to); sh.q('#finv').value = ''; busy(b, 0, 'Invite'); toast(`Invite sent to @${to} (if that account exists)`) }
-      else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); draw(); toast('Left family'); cloud.sync() }
-      else if (b.dataset.acc) { await cloud.respondFamilyInvite(b.dataset.acc, true); st = await cloud.familyStatus(); draw(); toast('Joined family'); cloud.sync() }
+      if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Family created'); cloud.sync() }
+      else if (b.id === 'fgen') { busy(b, 1, 'Generating…'); await cloud.createFamilyCode(); codes = (await cloud.familyCodes()).codes; draw(); toast('Code created') }
+      else if (b.dataset.fcopy) { await copyText(b.dataset.fcopy, 'Code copied') }
+      else if (b.dataset.flink) { await copyText(joinLink(b.dataset.flink), 'Link copied') }
+      else if (b.dataset.frev) { busy(b, 1, '…'); await cloud.revokeFamilyCode(b.dataset.frev); codes = (await cloud.familyCodes()).codes; draw(); toast('Code revoked') }
+      else if (b.id === 'fjoin') {
+        const code = cloud.normalizeJoinCode(sh.q('#fcode').value);
+        if (!code) return toast('Enter a valid invite code.');
+        busy(b, 1, '…');
+        try { await cloud.joinFamilyWithCode(code); st = await cloud.familyStatus(); codes = []; joinCode = ''; draw(); toast('Joined family'); cloud.sync() }
+        catch (x) { busy(b, 0, 'Join'); toast(x.message) }
+      }
+      else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); codes = []; draw(); toast('Left family'); cloud.sync() }
+      else if (b.dataset.acc) { await cloud.respondFamilyInvite(b.dataset.acc, true); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Joined family'); cloud.sync() }
       else if (b.dataset.dec) { await cloud.respondFamilyInvite(b.dataset.dec, false); st = await cloud.familyStatus(); draw() }
     } catch (x) { toast(x.message); draw() }
   };
@@ -1247,6 +1295,7 @@ async function renderSettings() {
     : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : '#2f8f6b'}">${leafBadge(17)}</span>` : ''}</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Backed up automatically'}</div></div></div><div id="pkrow"></div><button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
       : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
   const acctActions = cloud.signedIn() ? '<h4>Account actions</h4><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>' : '';
+  const dataHtml = `<h4>Your data</h4>${note('Your data is yours. Download a copy of your meal plan and pantry, or restore a Prepd export.')}<div class="f" style="margin-bottom:.6rem"><button class="g" id="exptxt" style="flex:1">Export text</button><button class="g" id="expcsv" style="flex:1">Export CSV</button></div><div class="f" style="margin-bottom:.6rem"><button class="g" id="expics" style="flex:1">Export calendar</button><button class="g" id="impbtn" style="flex:1">Import</button></div><input id="impfile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden>`;
   const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
   const rcpRow = `<button class="row" id="rcps"><span class="em sm">${ic('list', 22)}</span><div class="t"><b>Recipes</b><div class="s">Open or plan a saved recipe</div></div><span style="color:var(--mute)">›</span></button>`;
   const instRow = standalone() ? '' : `<button class="row" id="inst"><span class="em sm">${ic('phone', 22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span style="color:var(--mute)">›</span></button>`;
@@ -1283,6 +1332,7 @@ async function renderSettings() {
     themeHtml +
     instRow +
     acctActions +
+    dataHtml +
     '<h4>Legal</h4>' + lgRows;
   if (cloud.signedIn() && pk.supported()) pkRefresh();
   const rewardSig = () => referral.isOn() ? [referral.hasLeaf(), referral.hasGold(), referral.unlockedThemes().map(t => t.id).join(','), referral.currentTheme()].join('|') : '';
@@ -1322,6 +1372,16 @@ async function renderSettings() {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (b.id === 'invitebtn') return inviteSheet();
     if (b.id === 'fambtn') return familySheet();
+    if (b.id === 'exptxt' || b.id === 'expcsv' || b.id === 'expics') {
+      const [rs, ps, pi] = await Promise.all([db.recipes.toArray(), db.mealPlans.toArray(), db.pantryItems.toArray()]);
+      const data = collectExportData({ recipes: rs, mealPlans: ps, pantryItems: pi, exportedAt: new Date().toISOString() });
+      const d = today();
+      if (b.id === 'exptxt') downloadFile(suggestedName('txt', d), exportText(data), 'text/plain;charset=utf-8');
+      else if (b.id === 'expcsv') downloadFile(suggestedName('csv', d), exportCSV(data), 'text/csv;charset=utf-8');
+      else downloadFile(suggestedName('ics', d), exportICS(data), 'text/calendar;charset=utf-8');
+      return;
+    }
+    if (b.id === 'impbtn') { const f = $('#impfile'); if (f) { f.value = ''; f.click() } return; }
     if (b.id === 'addsrc') {
       const add = $('#csrc').value.split(',').map(x => x.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0]).filter(x => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x));
       if (!add.length) return toast('Enter a valid domain, like seriouseats.com');
@@ -1355,6 +1415,16 @@ async function renderSettings() {
       await saveSet('staples', [...new Set([...staples, ...add])]); await loadPrefs();
       const gl2 = await db.groceryList.toArray(); await db.groceryList.bulkDelete(gl2.filter(g => add.includes(g.name.toLowerCase())).map(g => g.id)); render(); syncSoon()
     }
+  };
+  const impFile = $('#impfile');
+  if (impFile) impFile.onchange = async () => {
+    const f = impFile.files && impFile.files[0]; if (!f) return;
+    try {
+      const data = parseExport(await f.text());
+      const r = await applyImport(db, data);
+      render(); syncSoon();
+      toast(`Restored ${r.meals} meals and ${r.pantry} pantry items.`);
+    } catch { toast('Couldn’t read that file. Choose a Prepd export as text or CSV.'); }
   };
 }
 function resetSheet() {
@@ -1577,8 +1647,20 @@ function listSheet(l) {
   };
 }
 let doneOpen = false;
+async function priceSheet(items) {
+  const uniq = [...new Map(items.map(i => [priceKey(i.name), i.name])).entries()].filter(([k]) => k).sort((a, b) => a[1].localeCompare(b[1]));
+  const saved = normalizePrices((await db.appSettings.get(PRICE_KEY))?.value);
+  const sh = sheet(`<h3>Set prices</h3><div class="note">Add a rough price for each item you buy. Optional. An estimate from your own numbers, not store prices.</div>${uniq.length ? uniq.map(([k, n]) => `<div class="f" style="align-items:center;margin:.35rem 0"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(n)}</span><input data-price="${esc(k)}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${saved[k] ?? ''}" aria-label="${esc(n)} price" style="max-width:7rem;margin:0"></div>`).join('') : empty('cart', 'Nothing to buy', 'Tap + to add what you need.')}<div class="err" id="er"></div><button id="psv" style="width:100%">Save prices</button>`);
+  sh.el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.id !== 'psv') return;
+    const next = {};
+    sh.el.querySelectorAll('[data-price]').forEach(inp => { const v = +inp.value; if (inp.value.trim() !== '' && Number.isFinite(v) && v > 0) next[inp.dataset.price] = Math.min(100000, Math.round(v * 100) / 100); });
+    await db.appSettings.put({ key: PRICE_KEY, value: next });
+    sh.close(); toast('Prices saved'); render(); syncSoon();
+  };
+}
 async function renderGrocery() {
-  const gen = renderGen, all = await db.groceryList.toArray(), now = Date.now();
+  const gen = renderGen, [all, priceRow] = await Promise.all([db.groceryList.toArray(), db.appSettings.get(PRICE_KEY)]), now = Date.now();
   if (gen !== renderGen) return;
   const dn0 = all.filter(i => i.checked).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)), dead = new Set(dn0.filter((i, k) => !i.doneAt || now - i.doneAt > 12096e5 || k >= 60).map(i => i.id));
   if (dead.size) db.groceryList.bulkDelete([...dead]);
@@ -1591,7 +1673,11 @@ async function renderGrocery() {
   const drow = i => `<div class="row" data-row="${esc(i.id)}">${badge(i.name, i.food !== false ? 'plate' : 'bag')}<div class="t"><b>${esc(i.name)}</b></div><button class="g" data-undo="${esc(i.id)}" style="padding:.4rem .8rem;font-size:.85rem">Add back</button></div>`;
   const dsec = dn.length ? `<details class="fold" id="gd" style="margin-top:1rem"${doneOpen ? ' open' : ''}><summary>Checked off <span class="s" style="font-weight:500">${dn.length}</span></summary>${dn.map(drow).join('')}<button class="r" data-clr="1" style="width:100%">Clear checked items</button></details>` : '';
   const bar = `<div class="f" style="margin-bottom:.8rem"><select id="lsel" aria-label="Grocery list" style="flex:1;margin:0">${LISTS.map(l => `<option value="${esc(l.id)}"${l.id === ACTIVE ? ' selected' : ''}>${esc(l.name)} (${all.filter(i => !i.checked && lid(i) === l.id).length})</option>`).join('')}<option value="__new">＋ New list…</option></select><button class="g" id="lopt" style="flex:none" aria-label="List options">⋯</button></div>`;
-  m.innerHTML = bar + (g.length ? g.map(row).join('') : empty('cart', 'Nothing to buy', KITCHEN && ACTIVE === MAIN ? 'Meals you plan add missing ingredients here.' : 'Tap + to add what you need.')) + dsec + '<button class="fab" data-new aria-label="Add item">+</button>';
+  const prices = normalizePrices(priceRow?.value), est = estimateWeekly(g, prices);
+  const estLine = est.priced ? `<b>This week: about ${formatEstimate(est.total)}</b><div class="s">An estimate from your own numbers, not store prices.</div>${est.missing ? `<div class="s">Estimated from ${est.priced} of ${est.count} items.</div>` : ''}` : `<b>Weekly cost estimate</b><div class="s">Set prices to see a weekly estimate.</div>`;
+  const costHtml = `<div class="acct" style="display:block;background:#fff;margin-bottom:.6rem"><div class="f" style="align-items:center"><div class="t" style="flex:1">${estLine}</div><button class="g" id="prices" style="flex:none">${est.priced || Object.keys(prices).length ? 'Edit prices' : 'Set prices'}</button></div></div>`;
+  const secHtml = groupBySection(g, item => grocerySection(item)).map(gr => `<h4 class="gsec" style="margin:.9rem 0 .3rem">${esc(SECTION_LABELS[gr.section])}</h4>${gr.items.map(row).join('')}`).join('');
+  m.innerHTML = bar + (g.length ? costHtml + secHtml : empty('cart', 'Nothing to buy', KITCHEN && ACTIVE === MAIN ? 'Meals you plan add missing ingredients here.' : 'Tap + to add what you need.')) + dsec + '<button class="fab" data-new aria-label="Add item">+</button>';
   const gd = $('#gd'); if (gd) gd.ontoggle = e => { doneOpen = e.target.open };
   $('#lsel').onchange = async e => {
     const v = e.target.value;
@@ -1601,6 +1687,7 @@ async function renderGrocery() {
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (b.id === 'lopt') return listSheet(cur);
+    if (b.id === 'prices') return priceSheet(g);
     if (d.undo) { await db.groceryList.update(+d.undo, { checked: 0, doneAt: null }); render(); return }
     if (d.clr) { await db.groceryList.bulkDelete(dn.map(i => i.id)); render(); return }
     if (d.food) {
@@ -1790,6 +1877,8 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       await maybeInviteNudge(fresh, sharedPlan);
       await maybeFeedback(fresh, sharedPlan);
+      const jc = String(new URLSearchParams(location.search).get('joincode') || '').trim().toUpperCase();
+      if (/^[A-HJ-NP-Z2-9]{8}$/.test(jc) && !sheetStack.length) familySheet(jc);
       if (tab === 'settings' && !fresh) render()
     }).catch(() => { });
     if (!fresh && !sharedPlan) setTimeout(updateNotice, 900);
