@@ -1,0 +1,24 @@
+name: Apply Family code-only invite change
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply code-only family changes
+        run: node scripts/family-code-only.mjs
+      - name: Run full test suite
+        run: node --test tests/*.test.mjs
+      - name: Commit and push
+        run: |
+          git config user.name "singhameek"
+          git config user.email "ameeksinghv@proton.me"
+          git add app.js worker/index.js cloud.js sw.js lang/en.json lang/zh.json lang/hi.json lang/es.json lang/ar.json lang/fr.json tests/featureWiring.test.mjs tests/familyInvite.test.mjs
+          git rm -f scripts/family-code-only.mjs .github/workflows/family-code-only.yml
+          git commit -m "Use Family invite codes only and refuse username invites"
+          git push
