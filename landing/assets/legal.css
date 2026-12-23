@@ -1,0 +1,16 @@
+/* Legal footer, free-forever note and the Data Export / Prepd Families tiles. */
+.foot-legal{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-top:20px;border-top:1px solid rgba(255,228,220,.18)}
+.foot-free{margin:0;max-width:56ch;font-size:.88rem;line-height:1.5;color:#f3ded8}
+.foot-free strong{color:var(--milk);font-weight:700}
+footer .foot-policies{gap:8px 20px}
+footer .foot-policies a{font-size:.88rem}
+
+.t-export{background:var(--blush);color:var(--ink)}
+.t-export .ico{background:var(--ink);color:var(--butter)}
+.t-export p{color:var(--soft)}
+.t-family{background:var(--ink-3);color:var(--milk);border:1.5px solid rgba(255,228,220,.16)}
+.t-family .ico{background:rgba(255,255,255,.08);color:var(--butter)}
+.t-family p{color:#e7d0ca}
+.b-cta{grid-column:span 8}
+@media (max-width:860px){.b-cta{grid-column:span 2}}
+@media (max-width:600px){.b-cta{grid-column:auto}}

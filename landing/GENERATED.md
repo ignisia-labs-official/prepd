@@ -1,1 +1,1 @@
-Generated from singhameek/prepd-landing. Do not edit these files here. Edit the landing repo and run sync-to-app.mjs.
+Landing pages in this folder are maintained directly in `singhameek/prepd`. Edit the HTML, `assets/site.css`, and `assets/app.js` here. Do not sync them from the separate `prepd-landing` repo; that sync is retired.
