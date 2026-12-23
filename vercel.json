@@ -1,26 +1,121 @@
 {
   "cleanUrls": true,
-  "redirects": [ { "source": "/landing", "destination": "/landing/", "permanent": true } ],
-  "functions": { "api/*.js": { "maxDuration": 60 } },
-  "crons": [ { "path": "/api/remind", "schedule": "30 1 * * *" } ],
+  "redirects": [
+    {
+      "source": "/landing",
+      "destination": "/landing/",
+      "permanent": true
+    }
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/remind",
+      "schedule": "30 1 * * *"
+    }
+  ],
   "rewrites": [
-    { "source": "/cloud/:path*", "destination": "https://prepd.ameeksinghv.workers.dev/:path*" },
-    { "source": "/((?!landing(?:/|$)).*)", "destination": "/index" }
+    {
+      "source": "/cloud/:path*",
+      "destination": "https://prepd.ameeksinghv.workers.dev/:path*"
+    },
+    {
+      "source": "/((?!landing(?:/|$)).*)",
+      "destination": "/index"
+    }
   ],
   "headers": [
-    { "source": "/(.*)", "headers": [
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-      { "key": "Strict-Transport-Security", "value": "max-age=63072000" },
-      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://www.themealdb.com https://api.allorigins.win https://api.codetabs.com https://corsproxy.io https://api.cors.lol https://tessdata.projectnaptha.com; img-src 'self' data: blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" },
-      { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(self), payment=(), usb=()" }
-    ] },
-    { "source": "/sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] },
-    { "source": "/landing", "headers": [ { "key": "Cache-Control", "value": "no-cache, must-revalidate" } ] },
-    { "source": "/landing/", "headers": [ { "key": "Cache-Control", "value": "no-cache, must-revalidate" } ] },
-    { "source": "/landing/(.*)\\.html", "headers": [ { "key": "Cache-Control", "value": "no-cache, must-revalidate" } ] },
-    { "source": "/landing/assets/(.*)", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600" } ] },
-    { "source": "/landing/brand/(.*)", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600" } ] },
-    { "source": "/landing/og-image.jpg", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600" } ] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://www.themealdb.com https://api.allorigins.win https://api.codetabs.com https://corsproxy.io https://api.cors.lol https://tessdata.projectnaptha.com; img-src 'self' data: blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "geolocation=(), microphone=(self), payment=(), usb=()"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/landing",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/landing/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/landing/(.*)\\.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/landing/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/landing/brand/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/landing/og-image.jpg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
   ]
 }
