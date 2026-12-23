@@ -372,13 +372,39 @@ async function syncNow() {
     if (!cloud.signedIn()) return 'anon';
     const r = await cloud.sync();
     if (r === 'pulled') await loadPrefs();
-    lastPull = Date.now(); return r;
+    if (r !== 'err') lastPull = Date.now();
+    return r;
   } catch { return 'err' } finally { pulling = false }
 }
 async function autoSync() {
   if (sheetStack.length || document.visibilityState !== 'visible' || !cloud.signedIn() || Date.now() - lastPull < 15000) return;
   const r = await syncNow();
   if (r === 'pulled' && !sheetStack.length) render();
+}
+const ago = t => { const s = Math.max(0, Math.round((Date.now() - (t || 0)) / 1000)); return s < 45 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString() };
+const syncStateLine = () => { const t = cloud.getStatus().lastSync; return t ? `Last synced ${ago(t)}` : 'Not synced yet' };
+const conflictText = c => c.del ? `“${c.name}” was deleted on another device. The newer delete was kept.` : `“${c.name}” was changed on another device. The newer change was kept.`;
+const bigText = st => st.big.length === 1 ? `“${st.big[0]}” is too large to back up. It stays on this device only.` : `${st.big.length} items are too large to back up. They stay on this device only.`;
+const syncNotes = () => {
+  const st = cloud.getStatus(), out = [];
+  if (st.conflicts.length) out.push(conflictText(st.conflicts[0]) + (st.conflicts.length > 1 ? ` And ${st.conflicts.length - 1} more.` : ''));
+  if (st.big.length) out.push(bigText(st));
+  return out.join(' ');
+};
+function syncToast(r) {
+  const base = r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date'
+    : r === 'anon' ? (cloud.getError() ? `Couldn’t sync: ${cloud.getError()}` : 'Sign in to sync between devices')
+      : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? `Couldn’t sync: ${cloud.getError() || 'check your connection'}` : 'Already syncing';
+  const extra = r === 'err' || r === 'busy' ? '' : syncNotes();
+  return extra ? `${base}. ${extra}` : base;
+}
+function syncNoticeHtml() {
+  if (!cloud.signedIn()) return '';
+  const st = cloud.getStatus(); let h = '';
+  if (cloud.getError()) h += '<button class="g" id="syncnow" style="width:100%;margin:.2rem 0 .6rem">Retry sync</button>';
+  else if (st.conflicts.length) h += `<div class="note" style="color:var(--warn);margin:.3rem 0 .5rem">${st.conflicts.map(c => esc(conflictText(c))).join(' ')}</div><button class="g" id="ackconf" style="width:100%;margin-bottom:.6rem">OK</button>`;
+  if (st.big.length) h += `<div class="note" style="color:var(--warn);margin:.3rem 0 .5rem">${esc(bigText(st))}</div>`;
+  return h;
 }
 function installSheet() {
   const mac = /Macintosh/.test(UA) && !IOS, ff = /firefox/i.test(UA), saf = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(UA);
@@ -1289,8 +1315,8 @@ async function renderSettings() {
   const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
   const gold = referral.isOn() && referral.hasGold();
   const acctTop = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
-    : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : '#2f8f6b'}">${leafBadge(17)}</span>` : ''}</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Backed up automatically'}</div></div></div><div id="pkrow"></div><button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
-      : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<button class="g" id="retry" style="width:100%;margin-top:.5rem">Retry connection</button>' : ''}`;
+    : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : '#2f8f6b'}">${leafBadge(17)}</span>` : ''}</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : esc(syncStateLine())}</div></div></div><div id="pkrow"></div>${syncNoticeHtml()}<button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
+      : `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>You’re not signed in</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : 'Make an account to back up your data and use it on other devices.'}</div></div></div><div class="f"><button id="su">Create account</button><button class="g" id="si">Sign in</button></div>${cloud.getError() ? '<div class="note" style="color:var(--warn);margin-top:.5rem">Sign in again to keep syncing your data.</div>' : ''}`;
   const acctActions = cloud.signedIn() ? '<h4>Account actions</h4><div class="f"><button class="g" id="so">Sign out</button><button class="r" id="da">Delete account</button></div>' : '';
   const dataHtml = `<h4>Your data</h4>${note('Your data is yours. Download a copy of your meal plan and pantry, or restore a Prepd export.')}<div class="f" style="margin-bottom:.6rem"><button class="g" id="exptxt" style="flex:1">Export text</button><button class="g" id="expcsv" style="flex:1">Export CSV</button></div><div class="f" style="margin-bottom:.6rem"><button class="g" id="expics" style="flex:1">Export calendar</button><button class="g" id="impbtn" style="flex:1">Import</button></div><input id="impfile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden>`;
   const featCard = `<div class="feat"><span class="fem">${ic('basket', 26)}</span><div class="t"><b>Pantry &amp; recipes</b><div class="s" id="fsub">${KITCHEN ? 'Pantry, recipe search and a grocery list built from your meals.' : 'A plain meal plan and shopping list. Your pantry and recipes are kept.'}</div></div><input type="checkbox" class="sw" id="kitchen" ${KITCHEN ? 'checked' : ''} aria-label="Pantry and recipes"></div>`;
@@ -1400,7 +1426,8 @@ async function renderSettings() {
     if (b.id === 'ckn') checkinSheet();
     if (b.id === 'pkadd') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey added') } catch (x) { toast(x.message) } await pkRefresh() }
     if (d.pkid && await confirmDel(b)) { busy(b, 1, 'Removing…'); try { await pk.remove(d.pkid); toast('Passkey removed') } catch (x) { toast(x.message) } await pkRefresh() }
-    if (b.id === 'retry') { busy(b, 1, 'Connecting…'); await cloud.init(); render() }
+    if (b.id === 'syncnow') { busy(b, 1, 'Syncing…'); const r = await syncNow(); render(); toast(syncToast(r)); return }
+    if (b.id === 'ackconf') { cloud.clearConflicts(); render(); return }
     if (b.id === 'su') authSheet('signup', { done: () => render() });
     if (b.id === 'si') authSheet('signin');
     if (b.id === 'so') { const ok = await cloud.signOut(); referral.reset(); toast(ok ? 'Signed out. Local data was removed from this device.' : 'Signed out on this device and local data was removed. The server could not be reached, so the old session was not revoked and will end on its own.'); render() }
@@ -1453,14 +1480,15 @@ function authSheet(mode = 'signup', opts = {}) {
       let refSrc = 'direct';
       try { refSrc = String(localStorage.getItem('prepd_ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'direct'; localStorage.removeItem('prepd_ref') } catch { }
       try { window.va?.('event', { name: 'signup', data: { source: refSrc } }) } catch { }
-      await cloud.sync();
+      const r = await cloud.sync();
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
-      toast(`Welcome, ${cloud.username()}`);
+      toast(r === 'err' ? `Account created, but the first backup failed: ${cloud.getError() || 'check your connection'}` : `Welcome, ${cloud.username()}`);
     } else {
-      restored = (await cloud.sync()) === 'pulled';
+      const res = await cloud.sync();
+      restored = res === 'pulled';
       if (restored) await loadPrefs();
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
-      toast(restored ? 'Welcome back. Data restored' : 'Welcome back');
+      toast(res === 'err' ? `Signed in, but sync failed: ${cloud.getError() || 'check your connection'}` : restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
     await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
     let finished = false;
@@ -1828,7 +1856,7 @@ $('#rf').onclick = async e => {
   const r = await syncNow(); await render();
   const w = 700 - (Date.now() - t0); if (w > 0) await sleep(w);
   b.classList.remove('spin');
-  toast(r === 'pulled' ? 'Updated from your other device' : r === 'dirty' ? 'Changes synced' : r === 'same' ? 'Already up to date' : r === 'anon' ? 'Sign in to sync between devices' : r === 'off' ? 'Cloud backup isn’t available' : r === 'err' ? `Couldn’t sync: ${cloud.getError() || 'check your connection'}` : 'Already syncing');
+  toast(syncToast(r));
 };
 offline();
 let trc = null;
@@ -1856,7 +1884,8 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
       if (!cloud.isReady()) return;
       const r = await cloud.sync();
       if (r === 'pulled') { await loadPrefs(); if (!sheetStack.length) render() }
-      else if (r === 'err' && cloud.getError()) toast(`Couldn’t sync: ${cloud.getError()}`);
+      if (r === 'err') toast(`Couldn’t sync: ${cloud.getError() || 'check your connection'}`);
+      else if (r === 'pulled' || r === 'dirty' || r === 'same') { const n = syncNotes(); if (n) toast(n) }
     });
     await safeRender();
     window.__ok = 1; const bt = document.getElementById('boot'); if (bt) bt.style.display = 'none';
@@ -1868,7 +1897,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !sheetStack.length) { cloud.touchOpen(); if (!db.isOpen()) db.open().catch(() => { }); safeRender(); autoSync() } });
     cloud.init().then(async ok => {
       if (!ok || !cloud.signedIn()) return; cloud.touchOpen();
-      const r = await cloud.sync(); lastPull = Date.now();
+      const r = await cloud.sync(); if (r !== 'err') lastPull = Date.now();
       if (r === 'pulled') { await loadPrefs(); render() }
       await refReady;
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }

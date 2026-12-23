@@ -5,6 +5,8 @@ import {clearAll as clearTimers} from './timers.js';
 import {forgetDynamic} from './i18n.js';
 export const enabled=!!cfg.API_URL;
 const OV=5e6,GZ_MIN=16384;
+// These match the Worker /sync limits: 128 KiB of JSON per stored item, 500 rows per request.
+export const ROW_LIMIT=131072,CHUNK_ROWS=500,CHUNK_CHARS=4e5;
 let user=null,lastError='',busy=null,again=false,touched=0,invalidated=false;
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null};
 const lsClear=p=>{try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(p))localStorage.removeItem(k)}}catch{}};
@@ -43,7 +45,11 @@ async function api(path,body){
   }
   catch{throw new Error('Can’t reach the server. Check your connection.')}
   let j={};try{j=await r.json()}catch{}
-  if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin'&&path!=='/auth/recover'&&path!=='/auth/recovery-new')drop();
+  if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin'&&path!=='/auth/recover'&&path!=='/auth/recovery-new'){
+    const ended=path!=='/auth/signout';
+    drop();
+    const e=new Error(j.error||'Sign in first.');e.sessionEnded=ended;throw e;
+  }
   if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
   return j;
 }
@@ -51,6 +57,17 @@ const sk=()=>'prepd_sync_'+String(user?.username||ls('prepd_owner')||'').toLower
 // pullFix: one-time full re-pull for devices whose saved cursor passed rows the old id check dropped.
 const st=()=>{try{const s=JSON.parse(ls(sk()));if(s&&s.dev){if(!s.pullFix){s.pull=0;s.pullFix=1}return s}}catch{}return {dev:crypto.randomUUID(),pull:0,push:0,pullFix:1}};
 export const resetSync=()=>ls(sk(),null);
+const readState=()=>{try{const s=JSON.parse(ls(sk()));return s&&typeof s==='object'?s:null}catch{return null}};
+const cleanConf=v=>Array.isArray(v)?v.filter(c=>c&&typeof c.name==='string'&&c.name).map(c=>({name:c.name.slice(0,60),del:c.del?1:0})).slice(-10):[];
+const cleanBig=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x).map(x=>x.slice(0,60)).slice(0,10):[];
+// What the Settings screen shows: last good sync, error text, unseen conflicts and items too big to back up.
+export function getStatus(){
+  const s=readState()||{};
+  return {signedIn:!!user,error:lastError,lastSync:Number(s.lastOk)||0,conflicts:cleanConf(s.conf),big:cleanBig(s.big)};
+}
+export function clearConflicts(){
+  try{const s=readState();if(s&&s.dev&&s.conf){delete s.conf;ls(sk(),JSON.stringify(s))}}catch{}
+}
 // Last user known to own the local data; kept across 401 drops so a new account never inherits it.
 const syncOwner=()=>{try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('prepd_sync_')&&k.length>11)return k.slice(11)}}catch{}return ''};
 async function pushSubscription(){
@@ -171,27 +188,101 @@ export async function deleteAccount(password){
   await api('/auth/delete',{p:String(password)});
   await clearAccountData();
 }
+const TBL_LABEL={recipes:'Recipe',pantryItems:'Pantry item',mealPlans:'Meal plan',nutritionLogs:'Nutrition log',groceryList:'Grocery item'};
+const pushName=r=>{if(r.t==='settings')return String(r.id);const n=r.v&&typeof r.v.name==='string'?r.v.name.trim().slice(0,60):'';return n||TBL_LABEL[r.t]||'Item'};
+// Splits rows for upload. Rows over the Worker's 128 KiB item cap are left out: the Worker answers a whole
+// request with 413 when one item is too large, which used to stop every later sync for that device.
+// Rows go out oldest first so the saved push cursor moves forward and a rate limit can resume later.
+export function planPush(rows){
+  const send=[],big=[];
+  for(const r of rows||[]){
+    if(!r)continue;
+    if(r.d||JSON.stringify(r.v??null).length<=ROW_LIMIT)send.push(r);
+    else big.push({t:r.t,id:String(r.id),name:pushName(r)});
+  }
+  send.sort((a,b)=>(a.u||0)-(b.u||0)||(a.t<b.t?-1:a.t>b.t?1:0)||(a.id<b.id?-1:a.id>b.id?1:0));
+  const chunks=[];let cur=[],sz=0;
+  for(const r of send){const n=JSON.stringify(r).length;if(cur.length&&(cur.length>=CHUNK_ROWS||sz+n>CHUNK_CHARS)){chunks.push(cur);cur=[];sz=0}cur.push(r);sz+=n}
+  if(cur.length)chunks.push(cur);
+  return {chunks,big};
+}
+// True when the server kept a remote copy instead of the row this device just pushed: a newer edit
+// timestamp, the same timestamp with different data, or a delete that beat this device's edit.
+export function losesTo(p,raw){
+  if(!p||!raw)return false;
+  const pu=+p.u||0,ru=+raw.u||0;
+  if(raw.d||p.d)return pu<=ru;
+  if(ru!==pu)return ru>pu;
+  const mine=JSON.stringify(p.v??null),theirs=typeof raw.v==='string'?raw.v:JSON.stringify(raw.v??null);
+  if(mine===theirs)return false;
+  try{return JSON.stringify(JSON.parse(theirs))!==mine}catch{return true}
+}
+const conflictName=(raw,p)=>{
+  if(raw.t==='settings')return String(raw.id);
+  if(raw.d){const n=p&&p.v&&typeof p.v.name==='string'?p.v.name.trim().slice(0,60):'';return n||TBL_LABEL[raw.t]||'Item'}
+  try{const v=typeof raw.v==='string'?JSON.parse(raw.v):raw.v;const n=v&&typeof v.name==='string'?v.name.trim().slice(0,60):'';if(n)return n}catch{}
+  return TBL_LABEL[raw.t]||'Item';
+};
+const dedupeConf=list=>{const seen=new Set(),out=[];for(const c of list){const k=c.del+'|'+c.name;if(seen.has(k))continue;seen.add(k);out.push(c)}return out};
+// Per-run notes. Conflicts stay until the user acknowledges them; the too-big list reflects the last run.
+export function applyNotes(s,big,conflicts){
+  if(Array.isArray(big)&&big.length)s.big=cleanBig(big);else delete s.big;
+  if(Array.isArray(conflicts)&&conflicts.length)s.conf=cleanConf([...(Array.isArray(s.conf)?s.conf:[]),...conflicts]);
+}
+// One sync pass: push chunks, pull pages, save state after each chunk and page. A 429 or a dropped
+// connection then resumes at the next unsent chunk instead of starting again from the first row.
+export async function syncLoop({state,chunks,commit,send,apply,save,check,stamp}){
+  const s=state,start=Number.isFinite(stamp)?stamp:Date.now();
+  let since=Math.max(0,(+s.pull||0)-OV),top=+s.pull||0,pulled=0,pushed=0;
+  const mine=new Map(),conflicts=[];
+  try{
+    for(let i=0;;i++){
+      if(check&&!check())throw new Error('Your account changed in another tab. Sign in again.');
+      const chunk=chunks[i]||[];
+      const r=await send({dev:s.dev,since,rows:chunk})||{};
+      const rows=Array.isArray(r.rows)?r.rows:[];
+      if(chunk.length){
+        for(const b of chunk)mine.set(b.t+'|'+b.id,b);
+        commit(chunk);
+        pushed+=chunk.length;
+        // Save the exact position (edit time, then table|id) of the last row delivered. Rows sharing the same
+        // millisecond are not skipped, and a device clock that is ahead cannot hide later edits.
+        const tail=chunk[chunk.length-1],lastU=+tail.u||0,lastKey=tail.t+'|'+tail.id;
+        if(lastU<=start&&(lastU>(+s.push||0)||(lastU===(+s.push||0)&&lastKey>String(s.pushAt||'')))){s.push=lastU;s.pushAt=lastKey}
+        if(save)save(s);
+      }
+      if(rows.length){
+        for(const raw of rows){const p=raw&&mine.get(raw.t+'|'+raw.id);if(p&&losesTo(p,raw))conflicts.push({name:conflictName(raw,p),del:raw.d?1:0})}
+        pulled+=await apply(rows);
+        const cur=+r.cursor;
+        if(Number.isFinite(cur)&&cur>=since){since=cur;top=Math.max(top,cur);if(top>(+s.pull||0)){s.pull=top;if(save)save(s)}}
+      }
+      if(i>=chunks.length-1&&!r.more)break;
+    }
+  }catch(e){e.conflicts=dedupeConf(conflicts);throw e}
+  return {pushed,pulled,top,conflicts:dedupeConf(conflicts)};
+}
 async function run(){
   if(!user||!storedAccountMatches())return 'off';
-  const s=st(),t0=Date.now(),{rows,commit}=await collectDelta(s.push),q=[];
-  let cur=[],sz=0;
-  for(const r of rows){const n=JSON.stringify(r).length;if(cur.length&&(cur.length>=300||sz+n>4e5)){q.push(cur);cur=[];sz=0}cur.push(r);sz+=n}
-  if(cur.length)q.push(cur);
-  let since=Math.max(0,s.pull-OV),top=s.pull,pulled=0;
-  for(let i=0;;i++){
-    if(!storedAccountMatches())throw new Error('Your account changed in another tab. Sign in again.');
-    const r=await api('/sync',{dev:s.dev,since,rows:q[i]||[]});
-    if(r.rows.length){pulled+=await applyRemote(r.rows);since=r.cursor;top=Math.max(top,r.cursor)}
-    if(i>=q.length-1&&!r.more)break;
+  const s=st(),t0=Date.now(),{rows,commit}=await collectDelta(s.push,s.pushAt);
+  const {chunks,big}=planPush(rows),bigNames=big.map(b=>b.name).filter(Boolean).slice(0,10);
+  let res;
+  try{
+    res=await syncLoop({state:s,chunks,commit,stamp:t0,check:storedAccountMatches,save:v=>ls(sk(),JSON.stringify(v)),send:body=>api('/sync',body),apply:rows=>applyRemote(rows)});
+  }catch(e){
+    applyNotes(s,bigNames,e&&e.conflicts&&e.conflicts.length?e.conflicts:null);ls(sk(),JSON.stringify(s));
+    throw e;
   }
-  commit();s.pull=top;s.push=t0-1;ls(sk(),JSON.stringify(s));
-  lastError='';return pulled?'pulled':rows.length?'dirty':'same';
+  commit(undefined,new Set(big.map(b=>b.t+'|'+b.id)));
+  s.pull=res.top;s.push=Math.max(+s.push||0,t0-1);delete s.pushAt;s.lastOk=Date.now();
+  applyNotes(s,bigNames,res.conflicts.length?res.conflicts:null);ls(sk(),JSON.stringify(s));
+  lastError='';return res.pulled?'pulled':res.pushed?'dirty':'same';
 }
 export function sync(){
   if(!user)return Promise.resolve('off');
   if(!storedAccountMatches())return Promise.resolve('off');
   if(busy){again=true;return busy}
-  busy=run().catch(e=>{lastError=String(e&&e.message||e);return 'err'}).finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
+  busy=run().catch(e=>{lastError=e&&e.sessionEnded?'Your session ended. Sign in again to keep syncing.':String(e&&e.message||e);return 'err'}).finally(()=>{busy=null;if(again){again=false;setTimeout(sync,0)}});
   return busy;
 }
 export async function contributeCorrection(line,result){if(user)try{await api('/corrections/put',{line,result})}catch{}}

@@ -142,7 +142,7 @@ function cleanTombstones(t){
   }
   return out;
 }
-function cleanRow(r){
+export function cleanRow(r){
   if(!isObj(r))return null;
   const t=r.t;if(t!=='settings'&&!TABLES.includes(t))return null;
   const rawU=typeof r.u==='number'?r.u:(typeof r.u==='string'&&r.u.trim()!==''?+r.u:NaN);
@@ -168,6 +168,9 @@ const readDeleteIntent=()=>{try{return Math.max(deleteIntent,Number(localStorage
 const markDeleteIntent=()=>{deleteIntent=Date.now();try{localStorage.setItem(DELETE_KEY,String(deleteIntent))}catch{}};
 const clearDeleteIntent=()=>{deleteIntent=0;try{localStorage.removeItem(DELETE_KEY)}catch{}};
 const dirty=new Map(),now=Date.now,nid=()=>lastId=Math.max(now()*1000+Math.floor(Math.random()*1000),lastId+1);
+// An edit gets a timestamp newer than the copy this device last saw, even when this device's clock is
+// behind another device's clock. A plain Date.now() here would make the server drop the edit as older.
+export const nextStamp=prev=>Math.max(now(),(Number(prev)||0)+1);
 export const quietly=async f=>{quiet++;try{return await f()}finally{quiet--}};
 export const setOnChange=f=>{onChange=f};
 export async function loadTombstones(){
@@ -186,24 +189,28 @@ export async function loadTombstones(){
 }
 const saveTomb=()=>{clearTimeout(tombTimer);tombTimer=setTimeout(async()=>{try{await loadTombstones();await db.appSettings.put({key:TOMB_KEY,value:tomb})}catch{}},300)};
 const mark=(t,id)=>dirty.set(t+'|'+id,now());
-const markGone=(t,id)=>{(tomb[t]||(tomb[t]={}))[String(id)]=now();mark(t,id);saveTomb()};
+const markGone=(t,id,u)=>{(tomb[t]||(tomb[t]={}))[String(id)]=(+u||0)>0?u:now();mark(t,id);saveTomb()};
 for(const t of TABLES){
   db[t].hook('creating',(pk,o)=>{if(quiet)return;clearDeleteIntent();if(o)o._u=now();const k=pk===undefined?nid():pk;mark(t,k);scheduleAutoBackup();if(pk===undefined)return k});
-  db[t].hook('updating',(m,pk)=>{if(quiet)return;mark(t,pk);scheduleAutoBackup();return {_u:now()}});
-  db[t].hook('deleting',pk=>{if(quiet)return;markGone(t,pk);markDeleteIntent();scheduleAutoBackup()});
+  db[t].hook('updating',(m,pk,o)=>{if(quiet)return;mark(t,pk);scheduleAutoBackup();return {_u:nextStamp(o&&o._u)}});
+  db[t].hook('deleting',(pk,o)=>{if(quiet)return;markGone(t,pk,nextStamp(o&&o._u));markDeleteIntent();scheduleAutoBackup()});
 }
 const bk=k=>/^(backup_|backupCursor|sync_tomb$)/.test(String(k||''));
-db.appSettings.hook('creating',(pk,o)=>{if(quiet||!o)return;if(!bk(o.key))clearDeleteIntent();o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}});
-db.appSettings.hook('updating',(m,pk)=>{if(quiet)return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:now()}});
+db.appSettings.hook('creating',(pk,o)=>{if(quiet||!o)return;if(!bk(o.key))clearDeleteIntent();o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}
+});
+db.appSettings.hook('updating',(m,pk,o)=>{if(quiet)return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:nextStamp(o&&o._u)}});
 db.appSettings.hook('deleting',pk=>{if(quiet)return;if(!bk(pk)&&!LOCAL_SETTING.test(pk))markDeleteIntent()});
-export async function collectDelta(since){
+export async function collectDelta(since,at){
   await loadTombstones();
-  const t0=now(),full=fullScan||!since,out=[],keys=[...dirty.keys()];
+  const t0=now(),full=fullScan||(!since&&!at),out=[],keys=[...dirty.keys()];
   if(full){
-    const [rows,st]=await Promise.all([Promise.all(TABLES.map(t=>db[t].toArray())),db.appSettings.toArray()]),all=!since;
-    TABLES.forEach((t,i)=>{for(const r of rows[i]){const u=r._u||0;if(all||u>since)out.push({t,id:String(r.id),u,d:0,v:r})}});
-    for(const s of st){if(LOCAL_SETTING.test(s.key))continue;const u=s._u||0;if(all||u>since)out.push({t:'settings',id:s.key,u,d:0,v:s})}
-    for(const t of TABLES)for(const [id,ts] of Object.entries(tomb[t]||{}))if(all||ts>since)out.push({t,id,u:ts,d:1,v:null});
+    const [rows,st]=await Promise.all([Promise.all(TABLES.map(t=>db[t].toArray())),db.appSettings.toArray()]),all=!since&&!at;
+    // New for this device: edited after the saved push cursor (edit time, then table|id), or still dirty.
+    // A dirty row is always sent, so a row with an older timestamp can never be dropped by a moved cursor.
+    const after=(u,key)=>all||u>since||(u===since&&!!at&&key>at);
+    TABLES.forEach((t,i)=>{for(const r of rows[i]){const u=r._u||0,key=t+'|'+r.id;if(after(u,key)||dirty.has(key))out.push({t,id:String(r.id),u,d:0,v:r})}});
+    for(const s of st){if(LOCAL_SETTING.test(s.key))continue;const u=s._u||0,key='settings|'+s.key;if(after(u,key)||dirty.has(key))out.push({t:'settings',id:s.key,u,d:0,v:s})}
+    for(const t of TABLES)for(const [id,ts] of Object.entries(tomb[t]||{})){const key=t+'|'+id;if(after(ts,key)||dirty.has(key))out.push({t,id,u:ts,d:1,v:null})}
   }else{
     const by={};
     for(const k of keys){const i=k.indexOf('|');(by[k.slice(0,i)]||(by[k.slice(0,i)]=[])).push(k.slice(i+1))}
@@ -216,7 +223,17 @@ export async function collectDelta(since){
       });
     }
   }
-  return {rows:out,commit:()=>{for(const k of keys)if(dirty.get(k)<=t0)dirty.delete(k);if(full)fullScan=false}};
+  // commit() ends a whole run; commit(sentRows) only clears the rows one upload chunk delivered, so a
+  // run that stops at a rate limit keeps the unsent rows dirty and the next run resumes from there.
+  // Keys in `keep` (items too large to upload) stay dirty, so they are retried and still reported.
+  return {rows:out,commit:(sent,keep)=>{
+    if(Array.isArray(sent)){
+      for(const r of sent){const k=r.t+'|'+r.id,d=dirty.get(k);if(d!==undefined&&d<=t0)dirty.delete(k)}
+    }else{
+      for(const k of keys)if(dirty.get(k)<=t0&&!(keep&&keep.has(k)))dirty.delete(k);
+      if(full)fullScan=false;
+    }
+  }};
 }
 export async function applyRemote(rows){
   if(!Array.isArray(rows)||!rows.length)return 0;
