@@ -24,7 +24,7 @@ function maybePrune(now){
   if(hits.size>MAX||(hits.size>SOFT&&now-lastPrune>1e4)){lastPrune=now;prune(now)}
 }
 const fail=(res,s,m)=>res.status(s).setHeader('Cache-Control','no-store').json({error:m});
-module.exports=async(req,res)=>{
+export default async function handler(req,res){
   const ip=clientIp(req),now=Date.now();
   maybePrune(now);
   const h=(hits.get(ip)||[]).filter(t=>now-t<WINDOW);
@@ -37,16 +37,21 @@ module.exports=async(req,res)=>{
   if(!key){console.error('USDA_API_KEY is not configured.');return fail(res,503,'Unit lookup is not configured.')}
   const apiKey=encodeURIComponent(key),sig=()=>AbortSignal.timeout(7000);
   try{
-    const s=await (await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(q)}&dataType=Foundation,SR%20Legacy&pageSize=5&api_key=${apiKey}`,{signal:sig()})).json();
+    const r1=await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(q)}&dataType=Foundation,SR%20Legacy&pageSize=5&api_key=${apiKey}`,{signal:sig()});
+    if(!r1.ok)throw new Error('usda '+r1.status);
+    const s=await r1.json();
     const word=q.split(' ').pop();
     const f=(s.foods||[]).find(x=>String(x.description).toLowerCase().includes(word));
+    // A valid reply with no match is a definitive miss; failures fall through to the 502 catch below.
     if(!f){res.setHeader('Cache-Control','no-store');return res.status(200).json({found:false})}
-    const d=await (await fetch(`https://api.nal.usda.gov/fdc/v1/food/${f.fdcId}?api_key=${apiKey}`,{signal:sig()})).json();
+    const r2=await fetch(`https://api.nal.usda.gov/fdc/v1/food/${f.fdcId}?api_key=${apiKey}`,{signal:sig()});
+    if(!r2.ok)throw new Error('usda '+r2.status);
+    const d=await r2.json();
     let pc=null,dens=null;
     const ports=(d.foodPortions||[]).map(p=>({g:p.gramWeight/(p.amount||1),t:`${p.modifier||''} ${p.portionDescription||''} ${p.measureUnit?.name||''}`.toLowerCase()})).filter(p=>p.g>0);
     for(const [re,div] of [[/\bcup\b/,240],[/\btbsp\b|tablespoon/,15],[/\btsp\b|teaspoon/,5]]){const p=ports.find(x=>re.test(x.t));if(p){dens=p.g/div;break}}
     for(const re of [/medium/,/\beach\b|\bwhole\b/,/large/,/small/]){const p=ports.find(x=>re.test(x.t)&&!/slice|cup|tbsp|tsp|chunk|oz\b|strip/.test(x.t));if(p){pc=p.g;break}}
     res.setHeader('Cache-Control','s-maxage=86400');
     res.status(200).json({found:!!(pc||dens),pc:pc?Math.round(pc*10)/10:null,d:dens?Math.round(dens*1000)/1000:null,desc:f.description});
-  }catch{res.setHeader('Cache-Control','no-store');res.status(200).json({found:false})}
-};
+  }catch{res.setHeader('Cache-Control','no-store');res.status(502).json({error:'Unit lookup failed.'})}
+}

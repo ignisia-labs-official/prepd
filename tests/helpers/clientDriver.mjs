@@ -2,7 +2,7 @@
 // cloud.js, the real row validation from db.js, and the real Worker handler (through Browser).
 // Only the IndexedDB storage layer is replaced by Maps; dirty tracking and merge rules mirror db.js.
 import { encodeSyncBody, syncLoop, planPush, applyNotes } from '../../cloud.js';
-import { nextStamp, cleanRow, TABLES } from '../../db.js';
+import { nextStamp, cleanRow, remoteBeats, TABLES } from '../../db.js';
 
 const now = Date.now;
 
@@ -11,6 +11,7 @@ export class Device {
     this.b = browser;
     this.state = { dev: String(dev || ('dev-' + Math.random().toString(36).slice(2) + now().toString(36))).slice(0, 40), pull: 0, push: 0, pullFix: 1 };
     this.rows = {}; for (const t of TABLES) this.rows[t] = new Map();
+    this.settings = new Map();
     this.tomb = {};
     this.dirty = new Map();
     this.fullScan = true;
@@ -39,10 +40,11 @@ export class Device {
       const all = !since && !at;
       const after = (u, key) => all || u > since || (u === since && !!at && key > at);
       for (const t of TABLES) for (const r of this.rows[t].values()) { const u = r._u || 0, key = t + '|' + r.id; if (after(u, key) || this.dirty.has(key)) out.push({ t, id: String(r.id), u, d: 0, v: r }); }
+      for (const r of this.settings.values()) { const u = r._u || 0, key = 'settings|' + r.key; if (after(u, key) || this.dirty.has(key)) out.push({ t: 'settings', id: r.key, u, d: 0, v: r }); }
       for (const t of Object.keys(this.tomb)) for (const [id, ts] of Object.entries(this.tomb[t])) { const key = t + '|' + id; if (after(ts, key) || this.dirty.has(key)) out.push({ t, id, u: ts, d: 1, v: null }); }
     } else {
       for (const k of keys) {
-        const i = k.indexOf('|'), t = k.slice(0, i), id = k.slice(i + 1), r = this.rows[t]?.get(id);
+        const i = k.indexOf('|'), t = k.slice(0, i), id = k.slice(i + 1), r = t === 'settings' ? this.settings.get(id) : this.rows[t]?.get(id);
         if (r) out.push({ t, id, u: r._u || 0, d: 0, v: r });
         else { const ts = this.tomb[t]?.[id]; if (ts) out.push({ t, id, u: ts, d: 1, v: null }); }
       }
@@ -60,19 +62,21 @@ export class Device {
     };
   }
 
-  // Mirrors applyRemote() in db.js: validate, then last-writer-wins by _u with tombstones.
+  // Mirrors applyRemote() in db.js: validate, then the Worker's winner rule (higher stamp wins,
+  // equal-stamp delete wins, equal-stamp puts compare data).
   apply(list) {
     let n = 0;
     for (const raw of list) {
       const r = cleanRow(raw); if (!r) continue;
-      const tb = this.rows[r.t]; if (!tb) continue;
-      const c = tb.get(r.id), cu = c ? c._u || 0 : 0, tm = this.tomb[r.t]?.[r.id] || 0;
+      const map = r.t === 'settings' ? this.settings : this.rows[r.t]; if (!map) continue;
+      const c = map.get(r.id), tm = this.tomb[r.t]?.[r.id] || 0;
       if (r.d) {
         if (r.u > tm) (this.tomb[r.t] || (this.tomb[r.t] = {}))[r.id] = r.u;
-        if (c && cu <= r.u) { tb.delete(r.id); n++; }
+        if (c && remoteBeats(r, c, tm)) { map.delete(r.id); n++; }
       } else {
-        if (tm >= r.u) continue;
-        if (!c || cu < r.u) { tb.set(r.id, { ...r.v }); n++; }
+        if (!remoteBeats(r, c, tm)) continue;
+        map.set(r.id, { ...r.v }); n++;
+        if (tm) delete this.tomb[r.t][r.id];
       }
     }
     return n;

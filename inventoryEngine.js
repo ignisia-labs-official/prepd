@@ -15,18 +15,26 @@ const known=n=>{
   let g=null;try{g=E.getIngredient(k)}catch{}
   kc.set(k,g);return g;
 };
+// A failed lookup is retried after a day, not marked as permanently missing.
+const RETRY_MS=864e5;
+const lookupBlocked=p=>!!p?.tried||(Number.isFinite(p?.triedAt)&&Date.now()-p.triedAt<RETRY_MS);
 const gp=(u,n)=>{
   if(MASS[u])return MASS[u];
   const k=nk(n),p=prof[k];
-  if(u==='pcs'){const w=p?.pc??known(n)?.piece;if(w>0)return w;if(engine()&&!p?.tried)unresolved.add(k);return 100}
+  if(u==='pcs'){const w=p?.pc??known(n)?.piece;if(w>0)return w;if(engine()&&!lookupBlocked(p))unresolved.add(k);return 100}
   const d=p?.d??known(n)?.density;
-  if(!(d>0)){if(engine()&&!p?.tried)unresolved.add(k);return VOLU[u]||1}
+  if(!(d>0)){if(engine()&&!lookupBlocked(p))unresolved.add(k);return VOLU[u]||1}
   return (VOLU[u]||1)*d;
 };
 const baseUnit=u=>u==='pcs'?'pcs':MASS[u]?'g':'ml';
 export const toGrams=(q,u,n)=>q*gp(u,n);
 export const convertAmount=(q,from,to,n)=>from===to?q:q*gp(from,n)/gp(to,n);
-const SYN=[[/^(whole )?wheat flour$|^atta$|^chapati flour$/,'atta'],[/^(curd|dahi|yogh?urt|plain yogh?urt)$/,'curd'],[/^(coriander leaves?|cilantro|dhania)$/,'cilantro'],
+const SYN=[[/^(whole )?wheat flour$|^atta$|^chapati flour$/,'atta'],
+ [/^(whole )?milk$/,'milk'],[/^(?:all[- ]purpose|plain)?\s*flour$|^maida$/,'flour'],[/^cheddar(?: cheese)?$|^cheese$/,'cheese'],
+ [/^(?:heavy )?cream$/,'cream'],[/^(?:besan|gram flour)$/,'besan'],[/^(?:semolina|sooji|suji|rava)$/,'semolina'],
+ [/^(?:kidney beans?|rajma)$/,'rajma'],[/^(?:black pepper|peppercorns?)$/,'black pepper'],[/^(?:coriander powder|ground coriander)$/,'coriander powder'],
+ [/^(?:tamarind|tamarind paste)$/,'tamarind'],[/^(?:ketchup|tomato ketchup)$/,'ketchup'],
+ [/^(curd|dahi|yogh?urt|plain yogh?urt)$/,'curd'],[/^(coriander leaves?|cilantro|dhania)$/,'cilantro'],
  [/^(capsicum|bell peppers?)$/,'bell pepper'],[/^(green )?chil+(i|ies|y|is|es)?$|^green chil+(i|ies|y|is|es)?$/,'green chili'],[/^(jeera|cumin|cumin seeds?)$/,'cumin'],
  [/^(haldi|turmeric( powder)?)$/,'turmeric'],[/^(vegetable oil|cooking oil|oil)$/,'oil'],[/^(brinjal|eggplants?|aubergines?)$/,'eggplant'],[/^(spring onions?|scallions?)$/,'scallion']];
 const sing=w=>w.length>3&&/ies$/.test(w)?w.slice(0,-3)+'y':/(ss|us|is)$/.test(w)?w:/oes$/.test(w)?w.slice(0,-2):w.length>3&&/s$/.test(w)?w.slice(0,-1):w;
@@ -40,7 +48,7 @@ const nk0=n=>{
   return s;
 };
 const PK=[
-[/coconut milk/,'can',400,'ml'],[/besan|gram flour/,'pack',500,'g'],[/atta|whole wheat flour|wheat flour/,'bag',5000,'g'],[/rice flour/,'pack',500,'g'],
+[/coconut milk/,'can',400,'ml'],[/ice[- ]?cream/,'tub',500,'ml'],[/noodles?|pasta|spaghetti|macaroni|vermicelli/,'pack',250,'g'],[/besan|gram flour/,'pack',500,'g'],[/atta|whole wheat flour|wheat flour/,'bag',5000,'g'],[/rice flour/,'pack',500,'g'],
 [/maida|all[- ]purpose flour|flour/,'bag',1000,'g'],[/semolina|rava|suji|sooji|poha|oats/,'pack',500,'g'],[/rice/,'bag',5000,'g'],[/sugar/,'bag',1000,'g'],
 [/jaggery/,'pack',500,'g'],[/\bsalt\b/,'pack',1000,'g'],[/dal\b|lentil|moong|toor|chana|masoor|urad|rajma|chickpea/,'pack',1000,'g'],
 [/milk/,'carton',1000,'ml'],[/curd|yogh?urt|dahi/,'tub',500,'g'],[/paneer/,'pack',200,'g'],[/butter/,'pack',200,'g'],[/cheese/,'pack',200,'g'],
@@ -63,9 +71,10 @@ export function pkgFor(i){
 }
 const plural=(w,n)=>n===1?w:w==='loaf'?'loaves':/(x|ch|sh|s)$/.test(w)?w+'es':w+'s';
 export const sizeText=(v,u)=>sz(v,u);
-const sz=(v,u)=>(v=u==='pcs'?+(+v).toFixed(1):Math.round(v),u==='g')?(v>=1000?+(v/1000).toFixed(2)+' kg':v+' g'):u==='ml'?(v>=1000?+(v/1000).toFixed(2)+' L':v+' ml'):v+' pcs';
+const fmtQty=(v,u)=>{const n=Number(v);if(!Number.isFinite(n)||n<=0)return 0;if(n<0.01)return +n.toFixed(4);if(n<0.1)return +n.toFixed(2);if(n<1)return +n.toFixed(2);return u==='pcs'?+n.toFixed(1):Math.round(n)};
+const sz=(v,u)=>{v=+v;u=String(u||'pcs');if(u==='g')return v>=1000?+(v/1000).toFixed(2)+' kg':fmtQty(v,'g')+' g';if(u==='ml')return v>=1000?+(v/1000).toFixed(2)+' L':fmtQty(v,'ml')+' ml';return fmtQty(v,'pcs')+' '+u};
 export function groceryText(g){
-  const need=`${+(+g.qty).toFixed(1)} ${g.unit}`;
+  const need=`${fmtQty(g.qty,'qty')} ${g.unit}`;
   if(!g.pkg||!g.packs)return {title:g.name,sub:need};
   return {title:`${g.packs} ${plural(g.pkg.n,g.packs)} of ${g.name}`,sub:`${sz(g.pkg.size*g.packs,g.pkg.unit||baseUnit(g.unit))} · recipe needs ${need}`};
 }
@@ -73,29 +82,39 @@ export const isStaple=i=>{const n=(i.name||i.canonical_name||'').trim();return !
 const notifOK=()=>typeof Notification!=='undefined'&&Notification.permission==='granted';
 const skip=i=>isStaple(i)||i.taste;
 export const planScale=(p,r)=>p.portions!=null?p.portions/(r.servings||1):(p.scale||1);
-const sumMacros=(ings,scale)=>ings.reduce((a,i)=>{const m=i.macros||{};
-  for(const k of['calories','protein','carbs','fat'])a[k]+=(m[k]||0)*scale;return a},{calories:0,protein:0,carbs:0,fat:0});
+const safeNum=(v,def=0)=>{const n=Number(v);return Number.isFinite(n)?n:def};
+const sumMacros=(ings,scale)=>ings.reduce((a,i)=>{const m=i&&typeof i==='object'?i.macros:null;if(!m||typeof m!=='object')return a;
+  for(const k of['calories','protein','carbs','fat'])a[k]+=Math.max(0,safeNum(m[k]))*scale;return a},{calories:0,protein:0,carbs:0,fat:0});
 
-export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMeal=true}={}){
-  const r=await db.recipes.get(recipeId);if(!r)throw new Error('Recipe not found');
+export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMeal=true,store=db}={}){
+  const d=store||db;
+  const r=await d.recipes.get(recipeId);if(!r)throw new Error('Recipe not found');
+  const rawScale=safeNum(portionScale,1),scale=rawScale>0?Math.min(rawScale,1000):1;
+  const ings=Array.isArray(r.ingredients)?r.ingredients:[];
   const missing=[];
-  await db.transaction('rw',db.pantryItems,db.nutritionLogs,async()=>{
-    const pantry=await db.pantryItems.toArray(),by=new Map(),puts=new Map(),dels=new Set();
-    for(const p of pantry){const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
-    for(const ing of r.ingredients){
-      if(skip(ing))continue;
-      let need=ing.qty*portionScale*gp(ing.unit,ing.name);
+  await d.transaction('rw',d.pantryItems,d.nutritionLogs,async()=>{
+    const pantry=await d.pantryItems.toArray(),by=new Map(),puts=new Map(),dels=new Set();
+    for(const p of Array.isArray(pantry)?pantry:[]){if(!p||typeof p!=='object')continue;const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
+    for(const ing of ings){
+      if(!ing||typeof ing!=='object'||skip(ing))continue;
+      const qty=Number(ing.qty);if(!Number.isFinite(qty)||qty<=0)continue;
+      const unit=String(ing.unit||'g'),per=gp(unit,ing.name);
+      if(!Number.isFinite(per)||per<=0)continue;
+      let need=qty*scale*per;if(!Number.isFinite(need)||need<=0)continue;
       const stock=(by.get(nk(ing.name))||[]).slice().sort((a,b)=>(a.expiry||'9')<(b.expiry||'9')?-1:1);
       for(const p of stock){
         if(need<=0)break;
-        const w=gp(p.unit,ing.name),take=Math.min(p.qty*w,need);p.qty-=take/w;need-=take;
-        if(p.qty<=0.001){dels.add(p.id);puts.delete(p.id)}else puts.set(p.id,p);
+        const have=safeNum(p.qty,NaN);if(!Number.isFinite(have)||have<=0)continue;
+        const w=gp(p.unit,ing.name);if(!Number.isFinite(w)||w<=0)continue;
+        const take=Math.min(have*w,need),left=have-take/w;if(!Number.isFinite(left))continue;
+        p.qty=left;need-=take;
+        if(p.qty<=0.001){if(p.id!=null)dels.add(p.id);puts.delete(p.id)}else if(p.id!=null)puts.set(p.id,p);
       }
-      if(need>0.5)missing.push({name:ing.name,qty:need/gp(ing.unit,ing.name),unit:ing.unit});
+      if(need>0.5){const mq=need/per;missing.push({name:String(ing.name??''),qty:Number.isFinite(mq)&&mq>0?mq:0,unit})}
     }
-    if(dels.size)await db.pantryItems.bulkDelete([...dels]);
-    if(puts.size)await db.pantryItems.bulkPut([...puts.values()]);
-    if(logMeal)await db.nutritionLogs.add({date:today(),recipeId,name:r.name,...sumMacros(r.ingredients,portionScale)});
+    if(dels.size)await d.pantryItems.bulkDelete([...dels]);
+    if(puts.size)await d.pantryItems.bulkPut([...puts.values()]);
+    if(logMeal)await d.nutritionLogs.add({date:today(),recipeId,name:r.name,...sumMacros(ings,scale)});
   });
   return {missing};
 }

@@ -1,7 +1,13 @@
 // Cooking timers: several can run at once, survive a reload, and ring (sound, vibration, notification) when done.
 const KEY='prepd_timers';
-let list=[],tick=null,ctx=null;const subs=new Set();
-try{list=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
+let tick=null,ctx=null;const subs=new Set();
+// Only keep well-formed timer entries. Saved data can be missing, null, or corrupted.
+const load=()=>{
+  let v;try{v=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}
+  if(!Array.isArray(v))return [];
+  return v.filter(t=>t&&typeof t==='object'&&((typeof t.id==='string'&&t.id)||typeof t.id==='number')&&typeof t.label==='string'&&Number.isFinite(t.secs)&&t.secs>0&&Number.isFinite(t.end)).map(t=>({id:t.id,label:t.label,secs:t.secs,end:t.end}));
+};
+let list=load();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch{}};
 export const all=()=>list;
 export const left=t=>Math.max(0,Math.ceil((t.end-Date.now())/1000));

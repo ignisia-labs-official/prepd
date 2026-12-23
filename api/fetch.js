@@ -2,7 +2,7 @@ const ALLOW=['9jafoodie.com','africanbites.com','amiraspantry.com','aromaticesse
 // Exact allowlisted hosts only (plus their www. variant); arbitrary subdomains are rejected.
 const ALLOWED=new Set(ALLOW.flatMap(d=>[d,'www.'+d]));
 const ok=u=>u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&ALLOWED.has(u.hostname.toLowerCase());
-const hits=new Map(),WINDOW=6e4,LIMIT=1000,SOFT=1000,MAX=5000,IP_RE=/^[0-9A-Za-z:.-]{3,64}$/;
+const hits=new Map(),WINDOW=6e4,LIMIT=1000,SOFT=1000,MAX=5000,IP_RE=/^[0-9A-Za-z:.-]{3,64}$/,MAX_BODY=2000000;
 let lastPrune=0;
 // Trusted-proxy order: Vercel's own headers first, then the right-most X-Forwarded-For entry
 // (added by the nearest proxy), then the socket address. Never trust the left-most
@@ -26,7 +26,7 @@ function maybePrune(now){
   if(hits.size>MAX||(hits.size>SOFT&&now-lastPrune>1e4)){lastPrune=now;prune(now)}
 }
 const fail=(res,s,m)=>res.status(s).setHeader('Cache-Control','no-store').json({error:m});
-module.exports=async(req,res)=>{
+export default async function handler(req,res){
   const ip=clientIp(req),now=Date.now();
   maybePrune(now);
   const h=(hits.get(ip)||[]).filter(t=>now-t<WINDOW);
@@ -46,9 +46,17 @@ module.exports=async(req,res)=>{
       cur=n;
     }
     if(r.status>=300&&r.status<400)return fail(res,502,'Fetch failed');
-    const chunks=[];let n=0;
-    for await(const c of r.body){n+=c.length;if(n>2e6)break;chunks.push(c)}
-    const t=Buffer.concat(chunks).toString('utf8').slice(0,2e6),json=/json/i.test(r.headers.get('content-type')||'');
-    res.status(r.status).setHeader('Content-Type',json?'application/json; charset=utf-8':'text/plain; charset=utf-8').setHeader('X-Content-Type-Options','nosniff').setHeader('Content-Security-Policy',"default-src 'none'; sandbox").setHeader('Cache-Control','s-maxage=3600').send(t);
+    // Read at most MAX_BODY bytes: keep the chunk that crosses the cap, cut the joined buffer
+    // to exactly MAX_BODY bytes, and skip the body entirely when the response has none.
+    const chunks=[];let n=0,truncated=false;
+    if(r.body)for await(const c of r.body){
+      const b=Buffer.isBuffer(c)?c:Buffer.from(c);
+      if(!b.length)continue;
+      if(n+b.length>MAX_BODY){chunks.push(b.subarray(0,MAX_BODY-n));truncated=true;break}
+      chunks.push(b);n+=b.length;
+    }
+    const data=Buffer.concat(chunks).subarray(0,MAX_BODY);
+    const t=data.toString('utf8'),json=/json/i.test(r.headers.get('content-type')||'');
+    res.status(r.status).setHeader('Content-Type',json?'application/json; charset=utf-8':'text/plain; charset=utf-8').setHeader('X-Content-Type-Options','nosniff').setHeader('Content-Security-Policy',"default-src 'none'; sandbox").setHeader('Cache-Control',truncated?'no-store':'s-maxage=3600').send(t);
   }catch{fail(res,502,'Fetch failed')}
-};
+}

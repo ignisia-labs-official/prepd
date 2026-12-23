@@ -7,8 +7,6 @@ window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
 window.__bootReady=()=>{window.__appBooted=1;const e=document.getElementById('boot');if(e)e.style.display='none'};
 import('./turnstile-ui.js').catch(()=>{});
 
-addEventListener('contextmenu',e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()});
-addEventListener('keydown',e=>{const c=e.ctrlKey||e.metaKey;if(e.key==='F12'||(c&&(e.shiftKey||e.altKey)&&['KeyI','KeyJ','KeyC'].includes(e.code))||(c&&e.code==='KeyU')){e.preventDefault();e.stopPropagation()}},true);
 (()=>{const v=window.visualViewport,r=document.documentElement.style;if(!v)return;
 const f=()=>{const k=Math.max(0,innerHeight-v.height-v.offsetTop);if(k>80){r.setProperty('--kb',k+'px');r.setProperty('--sh',(v.height-16)+'px')}else{r.removeProperty('--kb');r.removeProperty('--sh')}};
 v.addEventListener('resize',f);v.addEventListener('scroll',f);

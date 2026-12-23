@@ -22,18 +22,39 @@ const purgeUserCodes = (env, userId) => corePurgeUser(env, Q, userId);
 const T = 1_800_000_000_000;
 const DAY = 86_400_000;
 
-const d1 = db => ({
-  prepare(sql) {
-    let args = [];
-    const stmt = {
-      bind(...p) { args = p; return stmt; },
-      async first() { return db.prepare(sql).get(...args); },
-      async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; },
-      async all() { return { results: db.prepare(sql).all(...args) }; }
-    };
-    return stmt;
-  }
-});
+const d1 = db => {
+  const exec = (sql, args, mode) => {
+    const st = db.prepare(sql);
+    if (mode === 'first') return st.get(...args);
+    if (mode === 'all') return { results: st.all(...args) };
+    const r = st.run(...args);
+    return { results: [], meta: { changes: Number(r.changes) } };
+  };
+  return {
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...p) { args = p; return stmt; },
+        async first() { return exec(sql, args, 'first'); },
+        async run() { return exec(sql, args, 'run'); },
+        async all() { return exec(sql, args, 'all'); },
+        _run() { return exec(sql, args, 'run'); }
+      };
+      return stmt;
+    },
+    async batch(list) {
+      db.exec('BEGIN');
+      try {
+        const out = list.map(s => s._run());
+        db.exec('COMMIT');
+        return out;
+      } catch (e) {
+        try { db.exec('ROLLBACK'); } catch { }
+        throw e;
+      }
+    }
+  };
+};
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -64,6 +85,7 @@ test('handoff SQL defines the table and every runtime block the core requires', 
   assert.match(sqlText, /CREATE TABLE IF NOT EXISTS family_join_codes/);
   assert.match(sqlText, /idx_family_join_codes_family/);
   assert.match(sqlText, /idx_family_join_codes_created/);
+  assert.match(sqlText, /CREATE UNIQUE INDEX IF NOT EXISTS idx_family_members_user\s+ON family_members\(user_id\)/);
   for (const name of ['member_by_user', 'owner_family', 'join_code_insert', 'join_codes_active', 'join_codes_count_active',
     'join_code_revoke', 'join_codes_purge_family', 'join_code_lookup', 'join_code_consume', 'member_insert',
     'family_by_id', 'join_codes_delete_family', 'join_codes_delete_user']) {
@@ -135,6 +157,43 @@ test('joins with a code once; the same code cannot be reused', async () => {
   assert.deepEqual({ ...used }, { used: 1, used_by: 'u2', used_at: T + 1000 });
   await assert.rejects(() => joinWithCode(env, { id: 'u3' }, r.code, { now: T + 2000 }), e => e.s === 404 && /invalid or expired/.test(e.message));
   assert.equal(db.prepare('SELECT COUNT(*) n FROM family_members WHERE family_id=?').get('f1').n, 2);
+});
+
+test('concurrent joins with one code let exactly one account in', async () => {
+  const { env, db } = setup();
+  const r = await createJoinCode(env, { id: 'u1' }, { now: T });
+  const results = await Promise.allSettled([
+    joinWithCode(env, { id: 'u2' }, r.code, { now: T + 1 }),
+    joinWithCode(env, { id: 'u3' }, r.code, { now: T + 2 })
+  ]);
+  const ok = results.filter(x => x.status === 'fulfilled');
+  const bad = results.filter(x => x.status === 'rejected');
+  assert.equal(ok.length, 1);
+  assert.equal(bad.length, 1);
+  assert.equal(bad[0].reason.s, 404);
+  const used = db.prepare('SELECT used, used_by FROM family_join_codes WHERE code=?').get(r.code);
+  assert.equal(used.used, 1);
+  const joined = db.prepare('SELECT user_id FROM family_members WHERE family_id=? AND role=?').all('f1', 'member');
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].user_id, used.used_by);
+});
+
+test('a member conflict rolls back code consumption in the same batch', async () => {
+  const { env, db } = setup();
+  const r = await createJoinCode(env, { id: 'u1' }, { now: T });
+  const real = env.DB;
+  const raced = {
+    prepare: sql => real.prepare(sql),
+    async batch(list) {
+      // Another request adds u2 to family f2 after joinWithCode checked membership but before the batch runs.
+      db.prepare('INSERT INTO family_members(family_id, user_id, role, joined) VALUES (?, ?, ?, ?)').run('f2', 'u2', 'member', T);
+      return real.batch(list);
+    }
+  };
+  await assert.rejects(() => joinWithCode({ DB: raced }, { id: 'u2' }, r.code, { now: T + 1 }), e => e.s === 400 && /Leave your current family/.test(e.message));
+  assert.equal(db.prepare('SELECT used FROM family_join_codes WHERE code=?').get(r.code).used, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM family_members WHERE family_id=?').get('f1').n, 1);
+  assert.equal(db.prepare('SELECT family_id FROM family_members WHERE user_id=?').get('u2').family_id, 'f2');
 });
 
 test('normalization accepts lower case, spaces and hyphens', async () => {

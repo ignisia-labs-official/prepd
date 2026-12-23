@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS family_join_codes (
 CREATE INDEX IF NOT EXISTS idx_family_join_codes_family
   ON family_join_codes(family_id, used, expires);
 
+-- One family per user. Join and leave run in single batches so this cannot be raced.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_family_members_user
+  ON family_members(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_family_join_codes_created
   ON family_join_codes(created_by, created);
 
@@ -78,8 +82,9 @@ WHERE code = ? AND used = 0 AND expires > ?
 */
 
 /*@q member_insert
-INSERT OR IGNORE INTO family_members(family_id, user_id, role, joined)
-VALUES (?, ?, ?, ?)
+INSERT INTO family_members(family_id, user_id, role, joined)
+SELECT ?1, ?2, ?3, ?4
+WHERE EXISTS (SELECT 1 FROM family_join_codes WHERE code = ?5 AND used = 1 AND used_by = ?2)
 */
 
 /*@q family_by_id

@@ -1,4 +1,5 @@
-const webpush=require('web-push'),crypto=require('crypto');
+import webpush from 'web-push';
+import crypto from 'node:crypto';
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 // Defense in depth: only known Web Push services may be contacted (the Worker applies the same allowlist).
 const PUSH_EXACT=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com']);
@@ -11,7 +12,7 @@ const pushOk=s=>{
     return PUSH_EXACT.has(h)||PUSH_SUFFIX.some(x=>h.endsWith(x));
   }catch{return false}
 };
-module.exports=async(req,res)=>{
+export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   const secret=process.env.CRON_SECRET,A=process.env.CF_ACCOUNT_ID,D=process.env.CF_D1_ID,T=process.env.CF_API_TOKEN;
   if(!secret||!eq(req.headers.authorization||'',`Bearer ${secret}`))return res.status(401).json({error:'Unauthorized'});
@@ -19,7 +20,7 @@ module.exports=async(req,res)=>{
   if(missing.length){console.error('Reminders configuration missing:',missing.join(', '));return res.status(500).json({error:'Reminders are not configured yet.'});}
   const dry=req.query&&req.query.dry==='1';
   const q=async(sql,params=[])=>{
-    const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`,{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({sql,params})});
+    const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`,{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({sql,params}),signal:AbortSignal.timeout(10000)});
     const j=await r.json();if(!r.ok||!j.success)throw new Error('d1 '+r.status);
     return j.result?.[0]?.results||[];
   };
@@ -109,4 +110,4 @@ module.exports=async(req,res)=>{
     await Promise.all(Array.from({length:Math.min(5,queue.length)},worker));
     return res.status(200).json({users:byUser.size,sent,dry,results:out});
   }catch(e){console.error('Reminder run failed:',e);return res.status(500).json({error:'Reminder run failed.'})}
-};
+}

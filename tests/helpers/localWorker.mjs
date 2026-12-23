@@ -50,6 +50,7 @@ CREATE TABLE corr_votes(line_key TEXT NOT NULL, rh TEXT NOT NULL, user_id TEXT N
 CREATE TABLE unit_profiles(name_key TEXT PRIMARY KEY, pc INTEGER, d INTEGER);
 CREATE TABLE families(id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT, created INTEGER);
 CREATE TABLE family_members(family_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, PRIMARY KEY(family_id, user_id));
+CREATE UNIQUE INDEX idx_family_members_user ON family_members(user_id);
 CREATE TABLE family_invites(id TEXT PRIMARY KEY, family_id TEXT, family_name TEXT, from_user TEXT, to_user TEXT, created INTEGER, invited_by TEXT);
 CREATE TABLE user_feedback(user_id TEXT PRIMARY KEY, asked_at INTEGER, action TEXT, rating INTEGER, comment TEXT);
 CREATE TABLE recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id));

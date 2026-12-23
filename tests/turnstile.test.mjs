@@ -5,13 +5,24 @@ import { verifyTurnstile } from '../worker/turnstile.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
-test('verifyTurnstile skips verification when TURNSTILE_SECRET is not configured', async () => {
+test('verifyTurnstile fails closed when TURNSTILE_SECRET is not configured', async () => {
   const oldFetch = globalThis.fetch;
   let called = 0;
   globalThis.fetch = async () => { called++; return new Response('{}'); };
   try {
-    await verifyTurnstile({}, '', '1.2.3.4');
-    await verifyTurnstile({ TURNSTILE_SECRET: '   ' }, '', '1.2.3.4');
+    await assert.rejects(() => verifyTurnstile({}, 'tok', '1.2.3.4'), e => e.s === 503);
+    await assert.rejects(() => verifyTurnstile({ TURNSTILE_SECRET: '   ' }, '', '1.2.3.4'), e => e.s === 503);
+    assert.equal(called, 0);
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('verifyTurnstile skips verification only with the explicit dev opt-in', async () => {
+  const oldFetch = globalThis.fetch;
+  let called = 0;
+  globalThis.fetch = async () => { called++; return new Response('{}'); };
+  try {
+    await verifyTurnstile({ TURNSTILE_OPTIONAL: '1' }, '', '1.2.3.4');
+    await verifyTurnstile({ TURNSTILE_SECRET: '   ', TURNSTILE_OPTIONAL: '1' }, '', '1.2.3.4');
     assert.equal(called, 0);
   } finally { globalThis.fetch = oldFetch; }
 });

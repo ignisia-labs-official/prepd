@@ -41,7 +41,7 @@ const clean=s=>dom(String(s??'')).documentElement.textContent.replace(/\s+/g,' '
 const tidy=async s=>{try{const E=await loadEngine();return E.stripPreface?E.stripPreface(s):s}catch{return s}};
 const shuf=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
 const STOP=new Set(['recipe','recipes','with','and','the','style','easy','how','to','make','in']);
-export const words=t=>String(t).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));
+export const words=t=>String(t??'').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(w=>w&&!STOP.has(w));
 export const fold=w=>w.toLowerCase().replace(/([bdgkjp])h/g,'$1').replace(/([aeiou])h(?=[^aeiou]|$)/g,'$1').replace(/oo/g,'u').replace(/ee/g,'i').replace(/aa/g,'a').replace(/(.)\1+/g,'$1').replace(/[aeiouy]+$/,'');
 function lev(a,b){
   if(a===b)return 0;const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 3;
@@ -51,8 +51,10 @@ function lev(a,b){
 }
 export const same=(a,b)=>{const x=fold(a),y=fold(b);if(x===y)return true;const l=Math.min(x.length,y.length);return l>=4&&lev(x,y)<=(l>=8?2:1)};
 export const rel=(q,text)=>{
-  const w=words(q),t=String(text).toLowerCase(),tk=words(t);if(!w.length)return true;
-  return w.filter(x=>t.includes(x)||tk.some(y=>same(x,y))).length/w.length>=(w.length<=2?1:.66);
+  const w=words(q),tk=words(text);if(!w.length)return false;
+  // Short tokens must match a whole word; substring hits ("an" inside "banana") are not relevance.
+  const hit=x=>tk.includes(x)||(x.length>=3&&tk.some(y=>same(x,y)));
+  return w.filter(hit).length/w.length>=(w.length<=2?1:.66);
 };
 const variants=q=>{const a=[String(q).trim(),String(q).trim().toLowerCase().replace(/([bdgkjp])h(?=[aeiou])/g,'$1'),words(q).join(' ')],seen=new Set(),o=[];for(const s of a){const k=s.toLowerCase();if(s&&!seen.has(k)){seen.add(k);o.push(s)}}return o.slice(0,3)};
 async function viaRest(d,q){

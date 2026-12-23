@@ -24,7 +24,7 @@ import { ic, ib, badge } from './icons.js';
 import * as pk from './passkey.js';
 import * as diet from './diet.js';
 import { clean, cleanText } from './sanitize.js';
-import { collectExportData, toText as exportText, toCSV as exportCSV, toICS as exportICS, parseExport, applyImport, suggestedName, downloadFile } from './dataPort.js';
+import { collectExportData, toText as exportText, toCSV as exportCSV, toICS as exportICS, parseExport, readImportFile, applyImport, suggestedName, downloadFile } from './dataPort.js';
 import { findMakeable } from './cookNow.js';
 import { grocerySection, groupBySection, SECTION_LABELS } from './grocerySections.js';
 import { PRICE_KEY, priceKey, normalizePrices, estimateWeekly, formatEstimate } from './costEstimate.js';
@@ -423,7 +423,7 @@ function installSheet() {
   };
 }
 const delRecipe = async id => { await db.mealPlans.where('recipeId').equals(id).delete(); await db.recipes.delete(id) };
-const confirmDel = async b => { if (b.dataset.armed) return true; const t = b.textContent; b.dataset.armed = 1; b.textContent = 'Tap again to delete'; setTimeout(() => { delete b.dataset.armed; b.textContent = t }, 3000); return false };
+const confirmDel = async (b, armedLabel = 'Tap again to delete') => { if (b.dataset.armed) return true; const t = b.textContent; b.dataset.armed = 1; b.textContent = armedLabel; setTimeout(() => { delete b.dataset.armed; b.textContent = t }, 3000); return false };
 const vt = a => `<div class="seg">${[['day', 'Day'], ['week', 'Week']].map(([k, l]) => `<button data-v="${k}"${k === a ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
 function setView(v) { if (v === VIEW) return; VIEW = v; try { localStorage.setItem('prepd_view', v) } catch { } render() }
 const NDAYS = 15, CEN = 7;
@@ -895,14 +895,15 @@ addEventListener('prepd-timer-done', async e => {
   const t = e.detail; toast(`${t.label} is done`); drawTimers();
   if (notifState() === 'granted') {
     try {
-      const reg = await navigator.serviceWorker?.ready, o = { body: t.label, tag: 'timer-' + t.id, icon: 'icon-192.png', vibrate: [300, 150, 300] };
+      const reg = await navigator.serviceWorker?.ready, o = { body: t.label, tag: 'timer-' + t.id, icon: '/icon-192.png', vibrate: [300, 150, 300] };
       reg ? reg.showNotification('Timer done', o) : new Notification('Timer done', o)
     } catch { }
   }
 });
 async function mealSheet(id) {
   if (!KITCHEN) return basicMealSheet(id);
-  const p = await db.mealPlans.get(id), r = await db.recipes.get(p.recipeId);
+  const p = await db.mealPlans.get(id), r = p && await db.recipes.get(p.recipeId);
+  if (!p || !r) { toast('That meal is no longer in your plan.'); return render(); }
   const steps0 = r.steps?.length ? r.steps : (r.instructions || []), srv = Math.max(1, Math.min(1000, +r.servings || 1)), por = Number.isFinite(+p.portions) ? Math.max(0, Math.min(10000, +p.portions)) : Math.max(0, Math.min(10000, (+p.scale || 1) * srv)), srcU = safeUrl(r.sourceUrl || r.source_url);
   const src = srcU ? `<div style="color:var(--mute);font-size:.88rem;margin-bottom:.8rem">Source: <a href="${esc(srcU)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">${esc(r.source_title || hostOf(srcU))}</a></div>` : '';
   const view = `<h3>${esc(r.name)}</h3><div class="rm"><div><b>${q1(por)}</b><span>Portions</span></div><div><b>${srv}</b><span>Serves</span></div>${r.ingredients.length ? `<div><b>${Math.round(kcal(r) / srv)}</b><span>kcal each</span></div>` : ''}</div>${src}${steps0.length || r.ingredients.length ? '<button id="cook" style="width:100%;margin-bottom:.5rem">Open recipe</button>' : ''}<div class="f">${p.logged ? '' : '<button class="g" id="eat">I ate this</button>'}<button class="g" id="ed">Edit</button></div><button class="r" id="rm" style="width:100%;margin-top:.4rem">Remove from plan</button>`;
@@ -1291,7 +1292,7 @@ function inviteSheet() {
     }
     if (b.id === 'invcopy') { const ok = await copy(referral.inviteLink(s.code)); if (ok) markInviteShared(); return; }
     if (b.id === 'invrot') {
-      if (!await confirmDel(b)) return;
+      if (!await confirmDel(b, 'Tap again for a new code')) return;
       busy(b, 1, 'Making a new code…');
       try { s = await referral.rotateCode(); draw(); toast('New code ready. The old link no longer works.') }
       catch (x) { toast(x.message || 'Couldn’t change the code.'); busy(b, 0, 'New code') }
@@ -1424,7 +1425,19 @@ async function renderSettings() {
     if (d.dx !== undefined) { const cur = diet.get(); diet.setDiet({ ...cur, c: cur.c.filter((_, i) => i !== +d.dx) }); await saveSet('diet', diet.get()); drawDx(); return }
     if ('p' in d) packSheet(d.p);
     if (b.id === 'ckn') checkinSheet();
-    if (b.id === 'pkadd') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey added') } catch (x) { toast(x.message) } await pkRefresh() }
+    if (b.id === 'pkadd') {
+      const pksh = sheet(`<h3>Add a passkey</h3><div class="note">Enter your password to confirm it’s you.</div><input id="pkpw" type="password" placeholder="Current password" aria-label="Current password" autocomplete="current-password"><div class="err" id="er"></div><button id="pkgo" style="width:100%">Continue</button>`);
+      pksh.el.onclick = async ev => {
+        const x = ev.target.closest('button'); if (!x || x.id !== 'pkgo') return;
+        const pw = pksh.q('#pkpw').value, er = pksh.q('#er'); er.textContent = '';
+        if (!pw) return er.textContent = 'Enter your password.';
+        busy(x, 1, 'Waiting…'); pksh.lock(true);
+        try { await pk.register(undefined, pw); pksh.lock(false); pksh.close(); toast('Passkey added') }
+        catch (err) { pksh.lock(false); er.textContent = err.message || 'Couldn’t add the passkey.'; busy(x, 0, 'Continue') }
+        await pkRefresh();
+      };
+      return;
+    }
     if (d.pkid && await confirmDel(b)) { busy(b, 1, 'Removing…'); try { await pk.remove(d.pkid); toast('Passkey removed') } catch (x) { toast(x.message) } await pkRefresh() }
     if (b.id === 'syncnow') { busy(b, 1, 'Syncing…'); const r = await syncNow(); render(); toast(syncToast(r)); return }
     if (b.id === 'ackconf') { cloud.clearConflicts(); render(); return }
@@ -1444,7 +1457,7 @@ async function renderSettings() {
   if (impFile) impFile.onchange = async () => {
     const f = impFile.files && impFile.files[0]; if (!f) return;
     try {
-      const data = parseExport(await f.text());
+      const data = parseExport(await readImportFile(f));
       const r = await applyImport(db, data);
       render(); syncSoon();
       toast(`Restored ${r.meals} meals and ${r.pantry} pantry items.`);
@@ -1470,7 +1483,7 @@ function authSheet(mode = 'signup', opts = {}) {
   const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
   const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
   const sh = sheet(html(), () => { gone = true; const f = pending; pending = null; f && f() }); let t;
-  const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
+  const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><input id="pkpw" type="password" placeholder="Your password" aria-label="Your password" autocomplete="current-password"><div class="err" id="pker"></div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
   const complete = async (as = md) => {
     sh.lock(true);
@@ -1490,7 +1503,7 @@ function authSheet(mode = 'signup', opts = {}) {
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       toast(res === 'err' ? `Signed in, but sync failed: ${cloud.getError() || 'check your connection'}` : restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
-    await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1'); markNotice();
+    await db.appSettings.put({ key: 'onboarded', value: true }); try { localStorage.setItem('prepd_onboarded', '1') } catch { } markNotice();
     let finished = false;
     const fin = () => {
       if (finished) return; finished = true;
@@ -1527,7 +1540,11 @@ function authSheet(mode = 'signup', opts = {}) {
     const lg = e.target.closest('[data-lg]'); if (lg) { e.preventDefault(); legalSheet(lg.dataset.lg); return }
     const b = e.target.closest('button'); if (!b || working) return;
     if (b.id === 'pkn') return after();
-    if (b.id === 'pks') { busy(b, 1, 'Waiting…'); try { await pk.register(); toast('Passkey set up') } catch (x) { toast(x.message) } return after() }
+    if (b.id === 'pks') {
+      const pw = (sh.q('#pkpw')?.value || ''), er = sh.q('#pker'); if (er) er.textContent = '';
+      if (!pw) { if (er) er.textContent = 'Enter your password.'; return }
+      busy(b, 1, 'Waiting…'); try { await pk.register(undefined, pw); toast('Passkey set up') } catch (x) { if (er) er.textContent = x.message || 'Couldn’t set up the passkey.'; busy(b, 0, 'Set up passkey'); return } return after()
+    }
     if (b.id === 'fg') { sh.close(); setTimeout(forgotSheet, 380); return }
     if (b.id === 'sw') { md = md === 'signup' ? 'signin' : 'signup'; sh.q('.sb').innerHTML = html(); return }
     if (b.id === 'pkl') {
@@ -1613,7 +1630,7 @@ function welcome() {
       $('#wlg', el).style.display = last ? 'block' : 'none';
     };
     const finish = async () => {
-      await db.appSettings.put({ key: 'onboarded', value: true }); localStorage.setItem('prepd_onboarded', '1');
+      await db.appSettings.put({ key: 'onboarded', value: true }); try { localStorage.setItem('prepd_onboarded', '1') } catch { }
       await setKitchen(full);
       el.classList.add('out'); setTimeout(() => { el.remove(); res() }, 300);
     };
@@ -1722,13 +1739,19 @@ async function renderGrocery() {
     if (d.buy || d.x) {
       const rowEl = $(`[data-row="${d.buy || d.x}"]`);
       if (d.buy) {
-        const it0 = await db.groceryList.get(+d.buy); b.classList.add('on'); b.textContent = '✓'; burst(b); await new Promise(r => setTimeout(r, 220));
-        const r = await restockFromGrocery(+d.buy, { skipPantry: !KITCHEN }); habits.record('grocery').catch(() => { });
-        if (it0) { const { id, ...rest } = it0; await db.groceryList.add({ ...rest, checked: 1, doneAt: Date.now() }); if (!it0.auto) ghAdd(it0.name, it0.qty, it0.unit, it0.note) }
-        toast(r && r.pantry === false ? 'Checked off' : 'Moved to pantry')
+        if (b.dataset.busy) return;
+        b.dataset.busy = '1'; b.disabled = true;
+        try {
+          const it0 = await db.groceryList.get(+d.buy); b.classList.add('on'); b.textContent = '✓'; burst(b); await new Promise(r => setTimeout(r, 220));
+          const r = await restockFromGrocery(+d.buy, { skipPantry: !KITCHEN }); habits.record('grocery').catch(() => { });
+          if (it0) { const { id, ...rest } = it0; await db.groceryList.add({ ...rest, checked: 1, doneAt: Date.now() }); if (!it0.auto) ghAdd(it0.name, it0.qty, it0.unit, it0.note) }
+          toast(r && r.pantry === false ? 'Checked off' : 'Moved to pantry');
+          if (rowEl) rowEl.classList.add('gone'); setTimeout(render, 200);
+        } catch (err) { delete b.dataset.busy; b.disabled = false; b.classList.remove('on'); toast(err.message || 'Couldn’t check that off. Try again.'); render() }
+        return;
       }
-      else await db.groceryList.delete(+d.x);
-      rowEl.classList.add('gone'); setTimeout(render, 200)
+      await db.groceryList.delete(+d.x);
+      if (rowEl) rowEl.classList.add('gone'); setTimeout(render, 200)
     }
     if ('new' in d) {
       if (!KITCHEN) return basicGrocerySheet();
@@ -1912,7 +1935,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     if ('serviceWorker' in navigator) {
       const hadController = !!navigator.serviceWorker.controller; let reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload() } });
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async r => { try { await r.periodicSync?.register('shortage-check', { minInterval: 36e5 }) } catch { } }).catch(() => { });
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(async r => { try { await r.periodicSync?.register('shortage-check', { minInterval: 36e5 }) } catch { } }).catch(() => { });
       navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'check-shortages') return checkUpcomingMenuShortages(48).catch(() => { }); if (e.data && typeof e.data.go === 'string') { try { const u = new URL(e.data.go, location.href); if (u.origin === location.origin) goHash(u.hash || '') } catch { } } })
     }
     setInterval(() => checkUpcomingMenuShortages(48).catch(() => { }), 36e5);

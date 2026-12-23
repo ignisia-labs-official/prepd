@@ -12,6 +12,13 @@ export function suspect(line,name){
   if(!lw.length||!nw.length)return false;
   if(nw.some(w=>lw.some(l=>near(l,w))))return false;
   const first=nm.split(' ')[0];
-  const known=l=>{try{const g=engine()?.getIngredient(l);return !!g&&String(g.name||'').toLowerCase().includes(first)}catch{return false}};
-  return !lw.some(known);
+  const known=l=>{try{
+    const g=engine()?.getIngredient(l);if(!g)return false;
+    const gn=String(g.name||'').toLowerCase();
+    return gn.includes(first)||gn.split(/[^a-z]+/).some(w=>w&&near(w,first));
+  }catch{return false}};
+  if(lw.some(known))return false;
+  // Multi-word aliases can map to a different word ("gram flour" -> "Besan"): check word pairs/triples too.
+  for(let i=0;i<lw.length;i++)for(let n=2;n<=3&&i+n<=lw.length;n++)if(known(lw.slice(i,i+n).join(' ')))return false;
+  return true;
 }

@@ -109,6 +109,7 @@ const CONTAINERS = Object.freeze({
   loaf: { name: "loaf", size: 800, unit: "g" },
   glass: { name: "glass", size: 240, unit: "ml" },
   bar: { name: "bar", size: 100, unit: "g" },
+  tube: { name: "tube", size: 50, unit: "g" },
 });
 const CATEGORY_PROFILES = Object.freeze({
   liquid: Object.freeze({ label: "Liquids", density: 1, nutrition: [40, 1, 4, 1], container: "bottle" }),
@@ -314,7 +315,7 @@ const CORE_INGREDIENTS = [
   I("leek", "Leek", "produce", ["leek", "leeks"], 0.5, [61, 1.5, 14, 0.3], { piece: 150 }),
   I("pumpkin", "Pumpkin", "produce", ["pumpkin", "squash", "butternut squash"], 0.6, [26, 1, 6.5, 0.1], { piece: 1000, counts: { slice: 100 } }),
   I("bean_sprouts", "Bean Sprouts", "produce", ["bean sprouts", "beansprouts", "mung bean sprouts"], 0.3, [30, 1.7, 5.9, 0.2], { container: "bag", containerSize: 200 }),
-  I("callaloo", "Callaloo", "leafy", ["callaloo", "amaranth leaves"], 0.1, [23, 2.1, 3.7, 0.5], { container: "bunch", containerSize: 200 }),
+  I("callaloo", "Callaloo", "leafy", ["callaloo"], 0.1, [23, 2.1, 3.7, 0.5], { container: "bunch", containerSize: 200 }),
   I("puff_pastry", "Puff Pastry", "dense", ["puff pastry", "pastry", "filo pastry", "pie crust"], 0.4, [400, 5.7, 38, 26], { counts: { sheet: 25 }, container: "pack", containerSize: 320 }),
   I("beer", "Beer", "liquid", ["beer", "ale", "lager", "stout", "guinness", "pale ale"], 1.01, [43, 0.5, 3.6, 0], { container: "bottle", containerSize: 330 }),
   I("sherry", "Sherry", "liquid", ["sherry", "dry sherry"], 0.99, [135, 0.2, 3.2, 0], { container: "bottle", containerSize: 750 }),
@@ -371,7 +372,7 @@ const CORE_INGREDIENTS = [
   I("kielbasa", "Kielbasa", "protein", ["kielbasa", "polish sausage", "smoked sausage"], 1, [301, 13, 2, 27], { piece: 80 }),
   I("buckwheat", "Buckwheat", "granular", ["buckwheat", "kasha"], 0.6, [343, 13.2, 71.5, 3.4], { container: "bag", containerSize: 500 }),
   I("barramundi", "Barramundi", "protein", ["barramundi", "sea bass", "bass fillet"], 1, [97, 20, 0, 2], { piece: 150, counts: { fillet: 150 } }),
-  I("scotch_bonnet", "Scotch Bonnet", "produce", ["scotch bonnet", "scotch bonnet pepper", "habanero", "habanero pepper", "birds eye chilli"], 0.7, [40, 1.9, 8.8, 0.4], { piece: 12 }),
+  I("scotch_bonnet", "Scotch Bonnet", "produce", ["scotch bonnet", "scotch bonnet pepper", "habanero", "habanero pepper"], 0.7, [40, 1.9, 8.8, 0.4], { piece: 12 }),
   I("barbecue_sauce", "Barbecue Sauce", "liquid", ["barbecue sauce", "barbeque sauce", "bbq sauce"], 1.2, [130, 0.8, 32, 0.6], { container: "bottle", containerSize: 400 }),
   I("bouquet_garni", "Bouquet Garni", "herb", ["bouquet garni"], 0.1, [30, 3, 4, 0.6], { container: "pack", containerSize: 20 }),
   I("food_colouring", "Food Colouring", "liquid", ["food colouring", "food coloring", "gel colouring"], 1, [0, 0, 0, 0], { container: "bottle", containerSize: 30 }),
@@ -739,7 +740,7 @@ const EXTRA_INGREDIENTS = [
   ["longaniza", "Longaniza", "protein", ["longaniza", "mexican sausage"], 1, [300, 14, 3, 25], { piece: 60 }],
   ["pinto_beans", "Pinto Beans", "dense", ["pinto beans", "pinto bean"], 0.75, [143, 9, 26, 0.7], { container: "can", containerSize: 400 }],
   ["mayocoba", "Mayocoba Beans", "dense", ["mayocoba beans", "peruvian beans"], 0.75, [140, 9, 25, 0.6], { container: "bag", containerSize: 500 }],
-  ["plantain", "Plantain", "produce", ["platanos", "cooking banana", "plantain"], 0.7, [122, 1.3, 32, 0.4], { piece: 180 }],
+  ["plantain", "Plantain", "produce", ["platanos", "platano", "cooking banana", "plantain"], 0.7, [122, 1.3, 32, 0.4], { piece: 180 }],
   ["malanga", "Malanga", "produce", ["malanga", "taro malanga", "yautia"], 0.7, [112, 1.5, 26, 0.2], { piece: 300 }],
   ["chayote", "Chayote", "produce", ["chayote", "mirliton", "choko"], 0.6, [19, 0.8, 4.5, 0.1], { piece: 200 }],
   ["nopales", "Nopales", "produce", ["nopales", "cactus pads", "nopal"], 0.6, [16, 1.3, 3.3, 0.1], { piece: 80 }],
@@ -918,7 +919,7 @@ const EXTRA_ALIASES = Object.freeze({
   chicken_breast: ["murgh", "pollo", "manok"],
   lamb: ["gosht", "cordero"],
   avocado: ["palta", "aguacate"],
-  banana: ["kela", "platano"],
+  banana: ["kela"],
   coconut_milk: ["santan", "gata", "nariyal doodh"],
   lemongrass: ["sereh", "takrai"],
   shallots: ["bawang merah"],
@@ -939,6 +940,20 @@ const INGREDIENTS = Object.freeze([
   if (!extra || !extra.length) return ingredient;
   return { ...ingredient, aliases: Object.freeze(ingredient.aliases.concat(extra)) };
 }));
+function deepFreeze(value, seen = new WeakSet()) {
+  if (!value || typeof value !== "object" || seen.has(value)) return value;
+  seen.add(value);
+  for (const key of Reflect.ownKeys(value)) {
+    const child = value[key];
+    if (child && typeof child === "object") deepFreeze(child, seen);
+  }
+  return Object.freeze(value);
+}
+deepFreeze(UNITS);
+deepFreeze(MEASURES);
+deepFreeze(CONTAINERS);
+deepFreeze(CATEGORY_PROFILES);
+deepFreeze(INGREDIENTS);
 const VAGUE_DIRECTIVES = /\b(?:to taste|as needed|to serve|for garnish|for serving|for dusting|optional)\b/g;
 const PREP_SEGMENT_RE = /^(?:peel(?:ed)?|chop(?:ped|s)?|dice(?:d)?|minc(?:ed)?|slice(?:d)?|grat(?:ed)?|shred(?:ded)?|crush(?:ed)?|crumbl(?:ed)?|mash(?:ed)?|pound(?:ed)?|break|broken|beat(?:en)?|whisk(?:ed)?|melt(?:ed)?|soften(?:ed)?|squeez(?:ed)?|drain(?:ed)?|rins(?:ed)?|wash(?:ed)?|trim(?:med)?|halv(?:ed)?|quarter(?:ed)?|cub(?:ed)?|julienned|slit|slivered|torn|deseeded|seeded|cored|zested|juiced|thawed|warmed|warm|chilled|cooled|heated|sprinkling|brushing|finely|roughly|thinly|coarsely|freshly|optional|divided|plus|for|to taste|as needed|room temperature|at room temperature|packed|heaped|level|sifted|cut|about|with|inch|inches|heaping|ribs|ear)\b/;
 const PREP_WORDS = Object.freeze([
@@ -996,7 +1011,7 @@ function pluralize(word) {
     celery: "celery", spinach: "spinach", broccoli: "broccoli", corn: "corn",
     asparagus: "asparagus", salmon: "salmon",
   };
-  if (irregular[word]) return irregular[word];
+  if (Object.prototype.hasOwnProperty.call(irregular, word)) return irregular[word];
   if (/(?:s|x|z|ch|sh)$/.test(word)) return word + "es";
   if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + "ies";
   return word + "s";
@@ -1021,9 +1036,14 @@ function registerAlias(alias, ingredient) {
   if (!alias) return;
   const key = alias.toLowerCase().trim();
   if (!key) return;
-  if (!ALIAS_TO_INGREDIENT.has(key)) ALIAS_TO_INGREDIENT.set(key, ingredient);
-  const plural = pluralize(key);
-  if (!ALIAS_TO_INGREDIENT.has(plural)) ALIAS_TO_INGREDIENT.set(plural, ingredient);
+  const variants = new Set([key]);
+  const plain = key.replace(/['\u2018\u2019]/g, "");
+  if (plain && plain !== key) variants.add(plain);
+  for (const variant of variants) {
+    if (!ALIAS_TO_INGREDIENT.has(variant)) ALIAS_TO_INGREDIENT.set(variant, ingredient);
+    const plural = pluralize(variant);
+    if (!ALIAS_TO_INGREDIENT.has(plural)) ALIAS_TO_INGREDIENT.set(plural, ingredient);
+  }
 }
 const FUZZY_CACHE = new Map();
 let FUZZY_BUCKETS = null;
@@ -1164,6 +1184,7 @@ function sanitizeItem(item) {
   if (item.grams != null) { const g = Number(item.grams); item.grams = Number.isFinite(g) ? Math.max(0, Math.min(MAX_QTY * 1000, g)) : 0; }
   if (item.displayQty != null) { const d = Number(item.displayQty); item.displayQty = Number.isFinite(d) ? Math.max(0, Math.min(MAX_QTY, d)) : 0; }
   if (item.range && typeof item.range === "object") { const a = Number(item.range.min), b = Number(item.range.max); if (Number.isFinite(a) && Number.isFinite(b)) item.range = { ...item.range, min: Math.max(0, Math.min(MAX_QTY, Math.min(a, b))), max: Math.max(0, Math.min(MAX_QTY, Math.max(a, b))) }; }
+  if (item.displayAmount != null) item.displayAmount = coerceText(item.displayAmount).replace(CONTROL_RE, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   if (item.nutrition && typeof item.nutrition === "object") { for (const k of ["kcal","protein","carbs","fat"]) { if (item.nutrition[k] != null) { const v = Number(item.nutrition[k]); item.nutrition[k] = Number.isFinite(v) ? Math.max(0, Math.min(1e7, v)) : 0; } } }
   let name = typeof item.name === "string" ? item.name.replace(CONTROL_RE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LEN) : "";
   if (!name || PROTO_KEYS.has(name.toLowerCase())) name = "Ingredient";
@@ -1494,7 +1515,9 @@ const CONTENT_CACHE = new Map();
 function contentWords(text) {
   const cached = CONTENT_CACHE.get(text);
   if (cached !== undefined) return cached;
-  const words = tokenize(text)
+  // Treat "bird's" and "birds" the same during matching so apostrophes do not break aliases.
+  const cleaned = String(text).replace(/([a-z])['\u2018\u2019](?=[a-z])/gi, "$1");
+  const words = tokenize(cleaned)
     .filter((token) => token.type === "word" || token.type === "number")
     .map((token) => String(token.value).toLowerCase())
     .filter(Boolean);
@@ -1521,6 +1544,11 @@ function scoreTerm(term, tokens, rawTokens) {
 }
 const FUZZY_CONTEXT = new Set(["sauce", "powder", "paste", "puree", "leaves", "leaf", "seeds", "seed", "oil", "flour", "mix", "spice", "extract", "jam", "stock", "syrup", ...MEASURES.map((measure) => measure.id)]);
 const STOP_FOR_PREP = new Set(["of", "the", "a", "an", "and", "or", "with", "for", "to", "in", "on", "at", "plus", "more", "about"]);
+function isConnectorJoined(tokens, start) {
+  if (!(start > 0)) return false;
+  const previous = tokens[start - 1];
+  return previous === "in" || previous === "with";
+}
 function matchIngredient(text) {
   const cached = MATCH_CACHE.get(text);
   if (cached !== undefined) return cached;
@@ -1602,6 +1630,11 @@ function matchIngredientUncached(text) {
   const ranked = [...candidates.entries()].map(([ingredient, entry]) => ({ ingredient, ...entry }));
   ranked.sort((a, b) => {
     if (Math.abs(a.score - b.score) > 1e-9) return b.score - a.score;
+    // On an equal score, penalise a match joined by "in" or "with" and prefer the earliest match.
+    const aJoin = isConnectorJoined(tokens, a.start) ? 1 : 0;
+    const bJoin = isConnectorJoined(tokens, b.start) ? 1 : 0;
+    if (aJoin !== bJoin) return aJoin - bJoin;
+    if (a.start !== b.start) return a.start - b.start;
     const aHead = a.end === lastContent ? 1 : 0;
     const bHead = b.end === lastContent ? 1 : 0;
     if (aHead !== bHead) return bHead - aHead;
@@ -1817,7 +1850,7 @@ function resolveMeasure(measure, ingredient, category) {
   if (byCategory) return { amount: byCategory[0], unit: byCategory[1], source: "category" };
   return { amount: measure.fallback[0], unit: measure.fallback[1], source: "default" };
 }
-const SINGLE_ITEM_CONTAINERS = new Set(["head", "bulb", "block", "stick", "loaf", "bar", "can", "glass"]);
+const SINGLE_ITEM_CONTAINERS = new Set(["head", "bulb", "block", "stick", "loaf", "bar", "can", "glass", "tube"]);
 function pieceWeight(ingredient) {
   if (!ingredient) return null;
   if (ingredient.piece) return ingredient.piece;
@@ -1857,7 +1890,23 @@ function resolveAmount(ctx) {
       source,
     };
   };
-  if (explicit) return finalize(explicit.value * explicit.unit.factor, explicit.unit.base, "paren:metric");
+  if (explicit) {
+    const explicitBase = explicit.value * explicit.unit.factor;
+    if (unit) {
+      const bonus = extraAmount && extraAmount.base === unit.base ? extraAmount.amount : 0;
+      const unitBase = n * unit.factor + bonus;
+      if (unit.base === explicit.unit.base) {
+        // "400 g (14 oz)" restates the whole amount; "2 cups (240 ml)" gives the value of one cup.
+        const closeToUnit = Math.abs(explicitBase - unitBase) <= Math.max(unitBase * 0.15, 5);
+        const closeToSingle = Math.abs(explicitBase - unit.factor) <= Math.max(unit.factor * 0.15, 5);
+        if (closeToUnit || closeToSingle) return finalize(unitBase, unit.base, "paren:metric");
+        return finalize(n * explicitBase, explicit.unit.base, "paren:metric");
+      }
+      return finalize(explicitBase, explicit.unit.base, "paren:metric");
+    }
+    // A count in front of a parenthesised weight or volume ("2 (400 g) cans") multiplies the amount.
+    return finalize(n * explicitBase, explicit.unit.base, "paren:metric");
+  }
   if (unit) {
     const bonus = extraAmount && extraAmount.base === unit.base ? extraAmount.amount : 0;
     return finalize(n * unit.factor + bonus, unit.base, `unit:${unit.id}`);
@@ -2100,7 +2149,7 @@ const UNIT_WORDS = Object.freeze({
   gallon: ["gallon", "gallons"], shot: ["shot", "shots"],
 });
 function unitWord(unit, quantity) {
-  const words = UNIT_WORDS[unit.id] || [unit.id, unit.id];
+  const words = Object.prototype.hasOwnProperty.call(UNIT_WORDS, unit.id) ? UNIT_WORDS[unit.id] : [unit.id, unit.id];
   return quantity != null && quantity > 1 ? words[1] : words[0];
 }
 function displayUnits(ctx) {
@@ -2354,7 +2403,9 @@ export function analyze(input, options = {}) {
   if (sizePrefix && (MEASURE_REGEX.test(text.slice(sizePrefix[0].length)) || UNIT_REGEX.test(text.slice(sizePrefix[0].length)))) {
     text = text.slice(sizePrefix[0].length);
   }
-  const hit = parseUnitPrefix(text);
+  // Try a full ingredient match first so names like "bottle gourd" are not split into a measure plus a noun.
+  const wholeIngredient = !node && !multiplier ? fullMatch(text) : null;
+  const hit = wholeIngredient ? null : parseUnitPrefix(text);
   let unit = null;
   let measure = null;
   if (hit && hit.type === "unit") {
@@ -2504,9 +2555,16 @@ export function getTaxonomy() {
 export function getIngredient(name) {
   const key = coerceText(name).toLowerCase().trim().slice(0, MAX_NAME_LEN);
   if (!key || PROTO_KEYS.has(key)) return null;
-  let single = key;
-  try { single = singularize(key); } catch (_e) { single = key; }
-  return ALIAS_TO_INGREDIENT.get(key) || (single !== key ? ALIAS_TO_INGREDIENT.get(single) : undefined) || INGREDIENT_BY_ID.get(key) || null;
+  const lookups = [key];
+  const plain = key.replace(/['\u2018\u2019]/g, "");
+  if (plain && plain !== key) lookups.push(plain);
+  for (const candidate of lookups) {
+    let single = candidate;
+    try { single = singularize(candidate); } catch (_e) { single = candidate; }
+    const hit = ALIAS_TO_INGREDIENT.get(candidate) || (single !== candidate ? ALIAS_TO_INGREDIENT.get(single) : undefined) || INGREDIENT_BY_ID.get(candidate);
+    if (hit) return hit;
+  }
+  return null;
 }
 const IngredientEngine = Object.freeze({
   VERSION,
@@ -3012,13 +3070,15 @@ function correctionKey(line) {
     .trim();
 }
 function correctionItem(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const name = String(entry.name == null ? "" : entry.name).trim();
-  if (!name) return null;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  if (typeof entry.name !== "string" && typeof entry.name !== "number") return null;
+  const name = String(entry.name).trim().slice(0, MAX_NAME_LEN);
+  if (!name || PROTO_KEYS.has(name.toLowerCase())) return null;
   const rawQty = entry.qty != null ? entry.qty : entry.quantity;
   const qty = Number(rawQty);
-  const unit = String(entry.unit == null ? "g" : entry.unit).trim().toLowerCase() || "g";
-  return { name, qty: Number.isFinite(qty) ? qty : 0, unit };
+  const rawUnit = typeof entry.unit === "string" ? entry.unit.trim().toLowerCase().slice(0, 20) : "";
+  const unit = rawUnit || "g";
+  return { name, qty: Number.isFinite(qty) ? Math.max(0, Math.min(1e9, qty)) : 0, unit };
 }
 function correctionSignature(items) {
   if (!Array.isArray(items)) return [];
@@ -3104,10 +3164,27 @@ function lineOverlapsItem(line, item) {
     .some((token) => owned.has(token));
 }
 export function createCorrectionStore(initial = null, options = {}) {
-  const limits = { ...CORRECTION_LIMITS, ...(options.limits || {}) };
+  const opts = options && typeof options === "object" && !Array.isArray(options) ? options : {};
+  const rawLimits = opts.limits && typeof opts.limits === "object" && !Array.isArray(opts.limits) ? opts.limits : {};
+  const limitOf = (value, fallback) => {
+    const n = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : NaN;
+    if (!Number.isFinite(n) || n <= 0) return fallback;
+    return Math.min(100000, Math.max(1, Math.floor(n)));
+  };
+  const limits = {
+    lines: limitOf(rawLimits.lines, CORRECTION_LIMITS.lines),
+    aliases: limitOf(rawLimits.aliases, CORRECTION_LIMITS.aliases),
+    data: limitOf(rawLimits.data, CORRECTION_LIMITS.data),
+    items: limitOf(rawLimits.items, CORRECTION_LIMITS.items),
+  };
+  const normaliseUser = (value) => {
+    if (value == null || (typeof value !== "string" && typeof value !== "number")) return null;
+    const text = String(value).trim().slice(0, 120);
+    return text || null;
+  };
   const state = {
     schemaVersion: CORRECTION_SCHEMA_VERSION,
-    userId: options.userId != null ? String(options.userId) : null,
+    userId: normaliseUser(opts.userId),
     seq: 0,
     corrections: 0,
     lines: new Map(),
@@ -3115,7 +3192,6 @@ export function createCorrectionStore(initial = null, options = {}) {
     data: new Map(),
   };
   const nextSeq = () => (state.seq += 1);
-  const normaliseUser = (value) => (value == null ? null : String(value));
   function evict(collection, cap) {
     if (collection.size <= cap) return;
     const ordered = [...collection.entries()].sort((a, b) => a[1].lastSeq - b[1].lastSeq);
@@ -3222,7 +3298,7 @@ export function createCorrectionStore(initial = null, options = {}) {
     if (entry.gramsPerPiece && dataEligible(entry.gramsPerPiece) && (displayUnit === "pcs" || COUNT_UNITS.has(displayUnit))) {
       grams = displayQty * entry.gramsPerPiece.value;
       source = "piece";
-    } else if (entry.gramsPerMl && dataEligible(entry.gramsPerMl) && VOLUME_FACTORS[displayUnit] != null) {
+    } else if (entry.gramsPerMl && dataEligible(entry.gramsPerMl) && Object.prototype.hasOwnProperty.call(VOLUME_FACTORS, displayUnit)) {
       grams = displayQty * VOLUME_FACTORS[displayUnit] * entry.gramsPerMl.value;
       source = "density";
     }
@@ -3274,7 +3350,7 @@ export function createCorrectionStore(initial = null, options = {}) {
         const toUnit = String(to.unit || "").toLowerCase();
         if (toUnit === "g" && COUNT_UNITS.has(fromUnit)) {
           learnData(to.name, "gramsPerPiece", to.qty / from.qty, key, source);
-        } else if (toUnit === "g" && VOLUME_FACTORS[fromUnit] != null) {
+        } else if (toUnit === "g" && Object.prototype.hasOwnProperty.call(VOLUME_FACTORS, fromUnit)) {
           learnData(to.name, "gramsPerMl", to.qty / (from.qty * VOLUME_FACTORS[fromUnit]), key, source);
         } else if (toUnit === "g" && fromUnit === "ml") {
           learnData(to.name, "gramsPerMl", to.qty / from.qty, key, source);
@@ -3435,58 +3511,89 @@ export function createCorrectionStore(initial = null, options = {}) {
       return snapshot;
     },
     import(payload) {
-      if (!payload || typeof payload !== "object") return api;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) return api;
       state.lines.clear();
       state.aliases.clear();
       state.data.clear();
-      const version = Number(payload.schemaVersion || 0);
+      const version = Number(payload.schemaVersion) || 0;
       state.schemaVersion = CORRECTION_SCHEMA_VERSION;
-      if (payload.userId != null) state.userId = String(payload.userId);
-      state.seq = Number(payload.seq) || 0;
-      state.corrections = Number(payload.corrections) || 0;
-      const lines = Array.isArray(payload.lines) ? payload.lines : Object.entries(payload.lines || {}).map(([key, items]) => ({ key, items }));
-      for (const entry of lines) {
-        if (!entry || !entry.key) continue;
-        const items = correctionSignature(Array.isArray(entry.items) ? entry.items : []);
-        const source = entry.source === "self" ? "self" : "shared";
-        state.lines.set(correctionKey(entry.key), {
-          items,
-          votes: Number(entry.votes) || (version >= 1 ? 1 : 2),
-          source,
-          selfUsers: Array.isArray(entry.selfUsers) ? entry.selfUsers.map(String) : [],
-          lastSeq: Number(entry.lastSeq) || nextSeq(),
-        });
+      const payloadUser = normaliseUser(payload.userId);
+      if (payloadUser) state.userId = payloadUser;
+      const seq = Number(payload.seq);
+      state.seq = Number.isFinite(seq) && seq > 0 ? Math.floor(seq) : 0;
+      const corrections = Number(payload.corrections);
+      state.corrections = Number.isFinite(corrections) && corrections > 0 ? Math.floor(corrections) : 0;
+      const safeSeq = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : nextSeq();
+      };
+      const safeText = (value, max = MAX_NAME_LEN) => (typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, max) : "");
+      const safeVotes = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.min(1e6, Math.floor(n)) : (version >= 1 ? 1 : 2);
+      };
+      const safeLines = (value, max = 200) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" || typeof v === "number").map(correctionKey).filter(Boolean).slice(0, max) : []);
+      // Keep only the newest records before inserting so huge imports never grow the maps past their caps.
+      const keepNewest = (map, cap) => {
+        const entries = [...map.entries()];
+        if (entries.length <= cap) return entries;
+        entries.sort((a, b) => b[1].lastSeq - a[1].lastSeq);
+        return entries.slice(0, cap);
+      };
+      const rawLines = Array.isArray(payload.lines) ? payload.lines : (payload.lines && typeof payload.lines === "object" ? Object.entries(payload.lines).map(([key, items]) => ({ key, items })) : []);
+      const lineMap = new Map();
+      for (const entry of rawLines) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        const key = correctionKey(safeText(entry.key, 400));
+        if (!key) continue;
+        const items = correctionSignature(Array.isArray(entry.items) ? entry.items : (Array.isArray(entry.value) ? entry.value : []));
+        const selfUsers = Array.isArray(entry.selfUsers) ? entry.selfUsers.filter((v) => typeof v === "string" || typeof v === "number").map((v) => String(v).slice(0, 120)).slice(0, 50) : [];
+        lineMap.set(key, { items, votes: safeVotes(entry.votes), source: entry.source === "self" ? "self" : "shared", selfUsers, lastSeq: safeSeq(entry.lastSeq) });
       }
-      const aliases = Array.isArray(payload.aliases) ? payload.aliases : Object.entries(payload.aliases || {}).map(([from, to]) => ({ from, to }));
-      for (const entry of aliases) {
-        if (!entry || !entry.from || !entry.to) continue;
-        const evidence = Array.isArray(entry.lines) ? entry.lines.map(correctionKey).filter(Boolean) : [];
-        state.aliases.set(String(entry.from).toLowerCase(), {
-          to: String(entry.to),
-          source: entry.source === "self" ? "self" : "shared",
-          lines: new Set(evidence),
-          lastSeq: Number(entry.lastSeq) || nextSeq(),
-        });
+      for (const [key, record] of keepNewest(lineMap, limits.lines)) state.lines.set(key, record);
+      const rawAliases = Array.isArray(payload.aliases) ? payload.aliases : (payload.aliases && typeof payload.aliases === "object" ? Object.entries(payload.aliases).map(([from, to]) => ({ from, to })) : []);
+      const aliasMap = new Map();
+      for (const entry of rawAliases) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        const from = safeText(entry.from).toLowerCase();
+        const to = safeText(entry.to);
+        if (!from || !to || PROTO_KEYS.has(from) || PROTO_KEYS.has(to.toLowerCase())) continue;
+        aliasMap.set(from, { to, source: entry.source === "self" ? "self" : "shared", lines: new Set(safeLines(entry.lines)), lastSeq: safeSeq(entry.lastSeq) });
       }
-      const data = Array.isArray(payload.data) ? payload.data : [];
-      for (const entry of data) {
-        if (!entry || !entry.name) continue;
-        const record = { name: String(entry.name), lastSeq: Number(entry.lastSeq) || nextSeq() };
+      for (const [from, record] of keepNewest(aliasMap, limits.aliases)) state.aliases.set(from, { ...record, source: record.source === "self" ? "self" : "shared" });
+      const rawData = Array.isArray(payload.data) ? payload.data : [];
+      const dataMap = new Map();
+      for (const entry of rawData) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        const name = safeText(entry.name);
+        const key = name.toLowerCase();
+        if (!name || PROTO_KEYS.has(key)) continue;
+        const record = { name, lastSeq: safeSeq(entry.lastSeq) };
         for (const field of ["gramsPerPiece", "gramsPerMl"]) {
           const value = entry[field];
-          const numeric = typeof value === "number" ? value : value && value.value;
-          if (numeric > 0) {
-            record[field] = {
-              value: Number(numeric),
-              votes: (value && Number(value.votes)) || (version >= 1 ? 1 : 2),
-              source: value && value.source === "self" ? "self" : "shared",
-              lines: new Set(value && Array.isArray(value.lines) ? value.lines.map(correctionKey) : []),
-              lastSeq: (value && Number(value.lastSeq)) || nextSeq(),
-            };
-          }
+          const numeric = typeof value === "number" ? value : (value && typeof value === "object" ? value.value : null);
+          const amount = Number(numeric);
+          if (!Number.isFinite(amount) || amount <= 0) continue;
+          record[field] = {
+            value: Math.min(1e6, amount),
+            votes: safeVotes(value && typeof value === "object" ? value.votes : undefined),
+            source: value && typeof value === "object" && value.source === "self" ? "self" : "shared",
+            lines: new Set(safeLines(value && typeof value === "object" ? value.lines : null)),
+            lastSeq: safeSeq(value && typeof value === "object" ? value.lastSeq : undefined),
+          };
+          record.lastSeq = Math.max(record.lastSeq, record[field].lastSeq);
         }
-        state.data.set(record.name.toLowerCase(), record);
+        dataMap.set(key, record);
       }
+      for (const [key, record] of keepNewest(dataMap, limits.data)) state.data.set(key, record);
+      let maxSeq = state.seq;
+      for (const entry of state.lines.values()) maxSeq = Math.max(maxSeq, entry.lastSeq || 0);
+      for (const entry of state.aliases.values()) maxSeq = Math.max(maxSeq, entry.lastSeq || 0);
+      for (const entry of state.data.values()) {
+        maxSeq = Math.max(maxSeq, entry.lastSeq || 0);
+        for (const field of ["gramsPerPiece", "gramsPerMl"]) if (entry[field]) maxSeq = Math.max(maxSeq, entry[field].lastSeq || 0);
+      }
+      state.seq = maxSeq;
       evictAll();
       return api;
     },

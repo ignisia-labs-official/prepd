@@ -2,20 +2,25 @@
 import {engine} from './engine.js';
 const clean=s=>String(s).replace(/\s+/g,' ').trim();
 const strip=p=>p.replace(/^(?:step\s*)?\d{1,2}\s*[.):\-–]\s*/i,'').replace(/^[•\-*]\s*/,'');
+// Split inline step markers on one line: "Step 1. Chop. Step 2. Fry.", "Step 1: Chop Step 2: Fry", "1. Chop 2. Fry".
+const splitInline=line=>clean(line)
+  .replace(/\s+(?=step\s*\d{1,2}\s*[.):\-–]\s+)/gi,'\n')
+  .replace(/(?<![Ss][Tt][Ee][Pp])\s+(?=\d{1,2}\s*[.)]\s+[A-Z])/g,'\n');
 function localSplit(text){
   const t=String(text||'').replace(/\r/g,'').trim();if(!t)return [];
-  let parts=t.split(/\n+/).map(clean).filter(Boolean);
-  if(parts.length===1)parts=t.split(/\s*(?=\b\d{1,2}[.)]\s+[A-Z])/).map(clean).filter(Boolean);
+  const parts=t.split(/\n+/).flatMap(line=>splitInline(line).split('\n')).map(clean).filter(Boolean);
   return parts.map(strip).filter(p=>p.length>2);
 }
-const normParts=a=>a.join(' ').replace(/\s+/g,' ').trim();
-// "1. Chop… 2. Fry…" or one step per line → array of step strings
+const wordsOf=a=>a.join(' ').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+const sameWords=(a,b)=>{const x=wordsOf(a),y=wordsOf(b);return x.length===y.length&&x.every((w,i)=>w===y[i])};
+const timerSig=a=>{const m=new Map();for(const s of a)for(const t of detectTimers(s)){const k=t.seconds+':'+t.label;m.set(k,(m.get(k)||0)+1)}return [...m].sort().map(([k,n])=>k+'*'+n).join('|')};
+// "1. Chop… 2. Fry…", "Step 1: … Step 2: …" or one step per line → array of step strings
 export function splitSteps(text){
   const local=localSplit(text);
   try{const E=engine();if(E){
     const s=(E.splitStepsText(String(text||''))||[]).map(x=>strip(clean(x))).filter(p=>p.length>2);
-    // Keep every step the user typed: the engine trims pasted prose prefaces, so only accept its split when no text is lost.
-    if(s.length&&(!local.length||normParts(s)===normParts(local)))return s;
+    // Keep every step the user typed: accept the engine split when its words and timers match the local split.
+    if(s.length&&(!local.length||(sameWords(s,local)&&timerSig(s)===timerSig(local))))return s;
   }}catch{}
   return local;
 }

@@ -10,7 +10,7 @@ test('app wires export, cook now, grocery sections, cost estimate and family cod
   assert.match(app, /exportText\(data\)/);
   assert.match(app, /exportCSV\(data\)/);
   assert.match(app, /exportICS\(data\)/);
-  assert.match(app, /parseExport\(await f\.text\(\)\)/);
+  assert.match(app, /parseExport\(await readImportFile\(f\)\)/);
   assert.match(app, /applyImport\(db, data\)/);
   assert.match(app, /Your data is yours\./);
   assert.match(app, /id="exptxt"/);
@@ -61,8 +61,8 @@ test('worker keeps existing family routes and adds code routes without inline SQ
   for (const r of ['/family/code/create', '/family/code/list', '/family/code/revoke', '/family/code/join']) {
     assert.ok(idx.includes(`H['${r}']`), `new route ${r} present`);
   }
-  assert.match(idx, /purgeFamilyCodes\(env,m\.family_id\)/);
-  assert.match(idx, /purgeUserCodes\(env,id\)/);
+  assert.match(idx, /purgeFamilyCodes\(env,fid\)/);
+  assert.match(idx, /purgeUserCodes\(env,u\.id\)/);
   const start = idx.indexOf("H['/family/code/create']");
   const end = idx.indexOf("H['/corrections/put']", start);
   assert.ok(start > 0 && end > start);

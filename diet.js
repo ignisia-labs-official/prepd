@@ -2,7 +2,7 @@ import {clean} from './sanitize.js';
 export const PRESETS=[['vegetarian','Vegetarian'],['vegan','Vegan'],['pescatarian','Pescatarian'],['eggless','Eggless'],['dairy_free','Dairy-free'],['gluten_free','Gluten-free'],['nut_free','Nut-free'],['soy_free','Soy-free'],['shellfish_free','Shellfish-free'],['no_pork','No pork'],['no_beef','No beef'],['halal','Halal'],['jain','Jain']];
 export const ALIAS={vegetarian:'veg veggie no meat',vegan:'plant based',pescatarian:'pescetarian fish',eggless:'egg free',dairy_free:'lactose milk',gluten_free:'celiac coeliac wheat',nut_free:'nuts allergy peanut',soy_free:'soya',shellfish_free:'seafood prawn shrimp',no_pork:'pig ham bacon',no_beef:'cow',halal:'muslim',jain:'jainism'};
 const WHY={vegetarian:'vegetarian',vegan:'vegan',pescatarian:'pescatarian',eggless:'eggless',dairy_free:'dairy-free',gluten_free:'gluten-free',nut_free:'nut-free',soy_free:'soy-free',shellfish_free:'shellfish-free',no_pork:'pork-free',no_beef:'beef-free',halal:'halal',jain:'Jain'};
-const RULES={vegetarian:['meat','fish','shellfish','gelatin'],vegan:['meat','fish','shellfish','gelatin','egg','dairy','honey','insect'],pescatarian:['meat','gelatin'],eggless:['egg'],dairy_free:['dairy'],gluten_free:['gluten'],nut_free:['nuts'],soy_free:['soy'],shellfish_free:['shellfish'],no_pork:['pork'],no_beef:['beef'],halal:['pork','alcohol','gelatin'],jain:['meat','fish','shellfish','gelatin','egg','honey','rootveg','insect']};
+const RULES={vegetarian:['meat','fish','shellfish','gelatin','insect'],vegan:['meat','fish','shellfish','gelatin','egg','dairy','honey','insect'],pescatarian:['meat','gelatin'],eggless:['egg'],dairy_free:['dairy'],gluten_free:['gluten'],nut_free:['nuts'],soy_free:['soy'],shellfish_free:['shellfish'],no_pork:['pork'],no_beef:['beef'],halal:['pork','alcohol','gelatin'],jain:['meat','fish','shellfish','gelatin','egg','honey','rootveg','insect']};
 const re=s=>new RegExp(`\\b(?:${s})\\b`);
 const PORK_S='pork|bacon|ham|gammon|lard|lardons?|prosciutto|pancetta|chorizo|salami|sausages?|pepperoni|hot dogs?|carnitas|pulled pork|spare ribs?|pork belly|char siu|guanciale|mortadella|nduja|coppa|serrano|jamon|speck|bratwurst|kielbasa|trotters?|crackling|pork rinds?|bologna|pastrami|ham hock';
 const R={
@@ -30,11 +30,11 @@ const MAY={
   nuts:re('granola|muesli|baklava|brownies?|cookies?|biscotti|pad thai|mole|romesco|curry paste|korma|energy bars?|chocolate|cereal|ice cream|pastry|cakes?|bread|dukkah|macarons?|chocolate spread|ice cream cones?'),
   soy:re('margarine|chocolate|bouillon|stock cubes?|seasoning|vegetable oil|mayo|mayonnaise|bread|dressing|protein powder|protein bars?|worcestershire|biscuits?|cookies?|crackers?|cereal|granola|canned tuna|sausages?|burgers?|veggie burgers?|ice cream|chocolate bars?'),
   pork:re('gelatin|stock cubes?|bouillon|baked beans|refried beans|pate|burgers?|meatballs?|dumplings?|wontons?|gyoza|dim sum|spring rolls?|pizza|stuffing|gravy|ramen|shortening|marshmallows?|gummies|jello'),
-  beef:re('gelatin|stock cubes?|bouillon|beef flavou?r|gravy|burgers?|meatballs?|meatloaf|mince|minced|ground meat|keema|worcestershire|lasagn?e|bolognese|chili con carne|shortening|dumplings?|rennet|marshmallows?'),
+  beef:re('gelatin|stock cubes?|bouillon|beef flavou?r|gravy|burgers?|meatballs?|meatloaf|mince|minced|ground meat|keema|worcestershire|lasagn[ae]|bolognese|chili con carne|shortening|dumplings?|rennet|marshmallows?'),
   alcohol:re('vanilla extract|vanilla essence|extracts?|essence|kombucha|tiramisu|trifle|bitters|rum cake|penne alla vodka|vodka sauce|beer batter|drunken noodles|coq au vin|beef bourguignon|boeuf bourguignon|eggnog|rum balls?|whipped cream? no'),
   rootveg:re('stock cubes?|bouillon|seasoning|curry paste|pesto|chutney|pickles?|spice|curry powder|papad|papadum')
 };
-const FOODWORDS='stock|broth|bouillon|cubes?|gravy|margarine|butter|cheese|sauce|sausages?|burgers?|mayo|mayonnaise|chocolate|bread|cake|cookies?|milk|yogurt|yoghurt|curd|cream|paneer|tofu|tempeh|noodles?|pasta|flour|breadcrumbs?|marshmallows?|gummies|gummy|jello|honey|eggs?|bacon|ham|meat|chicken|beef|pork|lamb|fish|tuna|salmon|shrimp|prawns|hot dogs?|whip|ice cream|dressing|ranch|pesto|oats?|oatmeal|spread|spreads|snack|snacks|bars?|candy|beer|wine|cider|lager|ale|tortillas?|gelatin';
+const FOODWORDS='stock|broth|bouillon|cubes?|gravy|margarine|butter|cheese|sauce|sausages?|burgers?|mayo|mayonnaise|chocolate|bread|cake|cookies?|milk|yogurt|yoghurt|curd|cream|paneer|tofu|tempeh|noodles?|pasta|flour|breadcrumbs?|marshmallows?|gummies|gummy|jello|honey|eggs?|bacon|ham|meat|chicken|beef|pork|lamb|fish|tuna|salmon|shrimp|prawns|hot dogs?|whip|ice cream|dressing|ranch|pesto|oats?|oatmeal|spread|spreads|snack|snacks|bars?|candy|beer|wine|cider|lager|ale|tortillas?|gelatin|ghee|omelet+e?s?|frittata|quiche|lecithin|custard|mousse|panna cotta|tiramisu|kheer|basundi|shrikhand|latte|cappuccino';
 // Safe labels are matched per diet and per category. A claim such as "vegetarian"
 // must not hide dairy, egg, or fish, and "lactose free" must not hide dairy from vegans.
 const SAFE_LABELS={
@@ -67,26 +67,29 @@ function safeRe(k,cat){
 }
 const stripSafe=(src,k,cat)=>{const r=safeRe(k,cat);return r?src.replace(r,' ').replace(/\s+/g,' ').trim():src};
 const GOAT=/\bgoats? (?:cheese|milk|yogh?urt)\b/g,FAKE=/\b(?:butter beans?|butter lettuce|cream of (?:tartar|coconut)|cream soda|butternut|milk thistle)\b/g;
-const DAIRY_SRC='milk|butter|butterfat|butterscotch|ghee|cheese|cream|yogh?urt|curds?|dahi|paneer|whey|casein|caseinate|lactose|milk solids|milk powder|buttermilk|kefir|lassi|raita|mozzarella|parmesan|parmigiano|pecorino|cheddar|feta|ricotta|mascarpone|halloumi|labneh|ice cream|gelato|buttercream|bechamel|alfredo|gouda|brie|camembert|gruyere|provolone|gorgonzola|burrata|creme fraiche|half and half|condensed milk|evaporated milk|malai|rabri|rasmalai|chhena|chenna|kulfi|tzatziki|skyr|quark|dulce de leche|milk chocolate|cheesecake';
+const DAIRY_SRC='milk|butter|butterfat|butterscotch|ghee|cheese|cream|yogh?urt|curds?|dahi|paneer|whey|casein|caseinate|lactose|milk solids|milk powder|buttermilk|kefir|lassi|raita|mozzarella|parmesan|parmigiano|pecorino|cheddar|feta|ricotta|mascarpone|halloumi|labneh|ice cream|gelato|buttercream|bechamel|alfredo|gouda|brie|camembert|gruyere|provolone|gorgonzola|burrata|creme fraiche|half and half|condensed milk|evaporated milk|malai|rabri|rasmalai|chhena|chenna|kulfi|tzatziki|skyr|quark|dulce de leche|milk chocolate|cheesecake|latte|cappuccino|custard|mousse|panna cotta|tiramisu|kheer|basundi|shrikhand';
 const PLANT=new Set(['peanut','almond','cashew','cocoa','cacao','shea','nut','apple','sunflower','coconut','soy','soya','oat','rice','hazelnut','pistachio','walnut','hemp','flax','pea','sesame','olive','avocado','pumpkin','macadamia','brazil','tiger','quinoa','potato','banana','mango']);
 function dairy(t){
   t=t.replace(FAKE,' ');let m;const g=new RegExp(DAIRY_SRC,'g');
   while((m=g.exec(t))){
-    const pre=t.slice(0,m.index).trimEnd().split(/\s+/).pop();
-    if(PLANT.has(pre))continue;
+    const pre=t.slice(0,m.index).trimEnd().split(/\s+/);
+    const w1=pre[pre.length-1],w2=pre[pre.length-2];
+    // Plant milks stay plant-based in drinks and cheeses: "oat latte", "coconut milk latte", "oat milk cheddar".
+    if(PLANT.has(w1))continue;
+    if(w1&&/^(?:milk|cream|yogh?urt)$/.test(w1)&&PLANT.has(w2))continue;
     return true;
   }
   return false;
 }
-const GFSAFE=/\b(?:(?:rice|gram|chickpea|besan|almond|coconut|corn|tapioca|potato|oat|buckwheat|sorghum|millet|ragi|jowar|bajra|cassava|arrowroot|mung|moong|lentil|quinoa|amaranth|teff|hemp|pea|lupin|chestnut)\s+(?:flour|noodles|pasta|crumbs|tortillas?|wrappers?|paper)|glass noodles|rice vermicelli|rice sticks)\b/g;
-const GL=re('flour|atta|maida|wheat|wheat berries|wheat germ|wheat bran|bread|breadcrumbs?|panko|pasta|spaghetti|penne|macaroni|fusilli|lasagn?e|linguine|fettuccine|tagliatelle|ravioli|tortellini|gnocchi|noodles|ramen|udon|soba|semolina|rava|sooji|suji|couscous|barley|rye|seitan|vital wheat gluten|soy sauce|tortillas?|pita|naan|roti|chapati|paratha|puri|poori|biscuits?|crackers?|bulgur|bulghur|farro|spelt|freekeh|kamut|triticale|durum|malt|malted|malt extract|malt vinegar|pastry|dough|filo|phyllo|croutons?|beer|lager|stout|orzo|dumplings?|wontons?|gyoza|tempura|pizza|bagels?|pretzels?|cereal|matzo|matzah|graham|breaded|batter|cake flour|self raising flour|self rising flour|wholemeal|whole wheat|wheat flour|all purpose flour|plain flour');
+const GFSAFE=/\b(?:(?:rice|gram|chickpea|besan|almond|coconut|corn|tapioca|potato|oat|buckwheat|sorghum|millet|ragi|jowar|bajra|cassava|arrowroot|mung|moong|lentil|quinoa|amaranth|teff|hemp|pea|lupin|chestnut)\s+(?:flour|noodles|pasta|crumbs|tortillas?|wrappers?|paper)|glass noodles|rice vermicelli|rice sticks|ginger ale)\b/g;
+const GL=re('flour|atta|maida|wheat|wheat berries|wheat germ|wheat bran|bread|breadcrumbs?|panko|pasta|spaghetti|penne|macaroni|fusilli|lasagn[ae]|linguine|fettuccine|tagliatelle|ravioli|tortellini|gnocchi|noodles|ramen|udon|soba|semolina|rava|sooji|suji|couscous|barley|rye|seitan|vital wheat gluten|soy sauce|tortillas?|pita|naan|roti|chapati|paratha|puri|poori|biscuits?|crackers?|bulgur|bulghur|farro|spelt|freekeh|kamut|triticale|durum|malt|malted|malt extract|malt vinegar|pastry|dough|filo|phyllo|croutons?|beer|lager|stout|ale|croissants?|brioche|challah|orzo|dumplings?|wontons?|gyoza|tempura|pizza|bagels?|pretzels?|cereal|matzo|matzah|graham|breaded|batter|cake flour|self raising flour|self rising flour|wholemeal|whole wheat|wheat flour|all purpose flour|plain flour');
 const gluten=t=>GL.test(t.replace(GFSAFE,' '));
 const NUTS=re('almonds?|cashews?|walnuts?|pecans?|pistachios?|hazelnuts?|macadamias?|pine nuts?|brazil nuts?|peanuts?|groundnuts?|nuts?|marzipan|praline|nutella|pesto|satay|amaretto|frangipane|nougat|gianduja|nut butter|peanut butter|almond butter|cashew butter|almond flour|almond milk|cashew cream|cashew milk|nut milk|trail mix|mixed nuts|dukkah|baklava|chikki|peanut chikki|groundnut chikki|reese|snickers|ferrero|persipan|mandel');
 const ROOT=re('onions?|garlic|potato(?:es)?|carrots?|radish(?:es)?|mooli|beetroots?|beets?|turnips?|ginger|sweet potato(?:es)?|yams?|shallots?|leeks?|scallions?|spring onions?|mushrooms?|kimchi|celeriac|parsnips?|swedes?|rutabaga|taro|arbi|colocasia|suran|horseradish|daikon');
 const rootveg=t=>ROOT.test(t.replace(/\b(?:dry|dried|ground)\s+ginger|ginger\s+powder|saunth\b/g,' '));
 const ALCOOL=/\b(?:wine|cider|rice|malt|sherry|champagne|apple cider)\s+vinegar\b|\b(?:ginger ale|root beer|apple cider|sparkling cider|non alcoholic|non-alcoholic|alcohol free|alcohol-free|dealcoholized|virgin)\b/g;
 const alcohol=t=>R.alcohol.test(t.replace(ALCOOL,' '));
-const SOY_SAFE=/\b(?:sunflower|safflower|egg|soy-free)\s+lecithin\b/g;
+const SOY_SAFE=/\b(?:(?:sunflower|safflower|egg)\s+lecithin|soy[-\s]?free\s+lecithin)\b/g;
 const soy=t=>{t=t.replace(SOY_SAFE,' ');return R.soy.test(t)};
 const NONPORK=/^(?:chicken|turkey|beef|lamb|mutton|veggie|vegetarian|vegan|plant|soy|tofu|fish|veal)$/;
 function pork(t){
@@ -136,8 +139,11 @@ export function setDiet(v){
 }
 export const active=()=>st.p.length>0||st.c.length>0;
 export const strict=()=>!!st.s&&active();
+// Plant-based swaps use animal words for shape or flavour: "cauliflower wings", "coconut bacon", "banana blossom fish".
+const PLANT_SUB=/\b(?:cauliflower|mushroom|eggplant|aubergine|banana blossom|banana heart|jackfruit|tempeh|tofu|seitan|coconut|veggie|beyond|impossible)\s+(?:wings?|steaks?|meatballs?|burgers?|bacon|fish|chicken|beef|pork|lamb|mutton|mince|sausages?|nuggets?|drumsticks?|ribs?|jerky|patty|patties|hot dogs?|meat)\b/g;
 function hit(t,opts){
   for(const c of cus)if(c.re.test(t))return {cat:'custom',why:'on your avoid list',c};
+  t=String(t).replace(PLANT_SUB,' ').replace(/\s+/g,' ').trim();
   const eggSafe=t=>t.replace(/\beggless(?:\s+\w+)?\b/g,' ').replace(/\b(?:rice|glass|mung bean|sweet potato|soba|whole wheat)\s+noodles\b/g,' ').replace(/\b(?:rice|glass)\s+pasta\b/g,' ');
   const catText=(cat,src)=>cat==='egg'?eggSafe(src):cat==='dairy'?src.replace(/\bcocoa butter\b/g,' '):src;
   for(const k of st.p)for(const cat of RULES[k])if(CAT[cat](catText(cat,stripSafe(t,k,cat))))return {cat,why:'not '+WHY[k]};

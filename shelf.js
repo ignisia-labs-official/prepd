@@ -30,18 +30,19 @@ function base(name){
   const f=F[c];return f?{days:f[0],loc:f[1]}:{days:30,loc:'pantry'};
 }
 // What this account has taught Prepd: per ingredient, learned shelf life and usual storage place.
-let LRN={};
-export async function loadShelf(){LRN=(await db.appSettings.get('shelfLearn'))?.value||{}}
+const dict=src=>{const o=Object.create(null);if(src&&typeof src==='object')for(const k of Object.keys(src))o[k]=src[k];return o};
+let LRN=dict();
+export async function loadShelf(){LRN=dict((await db.appSettings.get('shelfLearn'))?.value)}
 export function shelf(name){
-  const b=base(name),p=LRN[nk(name)];
+  const b=base(name),k=nk(name),p=Object.prototype.hasOwnProperty.call(LRN,k)?LRN[k]:null;
   return p?{days:Math.max(1,Math.round(p.days??b.days)),loc:p.loc||b.loc}:b;
 }
 export async function learnShelf(name,{days,loc,w=.5}={}){
-  const k=nk(name),b=base(name),p=LRN[k]||{n:0};
+  const k=nk(name),b=base(name),p=(Object.prototype.hasOwnProperty.call(LRN,k)?LRN[k]:null)||{n:0};
   if(days>0&&isFinite(days)){const cur=p.days??b.days;p.days=Math.min(730,Math.max(1,cur+(days-cur)*w))}
   if(loc)p.loc=loc;
   p.n=(p.n||0)+1;LRN[k]=p;
-  await db.appSettings.put({key:'shelfLearn',value:LRN});scheduleAutoBackup();
+  await db.appSettings.put({key:'shelfLearn',value:JSON.parse(JSON.stringify(LRN))});scheduleAutoBackup();
 }
 export const addD=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return d.toLocaleDateString('sv')};
 export const diffD=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);

@@ -2,11 +2,14 @@ import { E } from './errors.js';
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
-// Verify a Turnstile token when TURNSTILE_SECRET is configured.
-// Until the real secret is set, skip verification so sign in and sign up keep working.
+// Verify a Turnstile token. Fails closed when TURNSTILE_SECRET is not configured.
+// Local development and tests can set TURNSTILE_OPTIONAL=1 to skip the check.
 export async function verifyTurnstile(env, token, remoteIp) {
   const secret = String(env?.TURNSTILE_SECRET || '').trim();
-  if (!secret) return;
+  if (!secret) {
+    if (env?.TURNSTILE_OPTIONAL === '1') return;
+    throw new E('Bot check isn’t configured.', 503);
+  }
   const t = String(token || '').trim();
   if (!t || t.length > 2048) throw new E('Complete the bot check and try again.', 400);
   const body = new URLSearchParams({ secret, response: t });

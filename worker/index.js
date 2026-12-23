@@ -5,7 +5,10 @@ import {referralOn,referralStatus,referralRotate,referralLookup,referralShare,re
 import {gunzipBase64Json} from './sync-gzip.js';
 import {feedbackStatus,feedbackSave} from './feedback.js';
 import {createJoinCode,listJoinCodes,revokeJoinCode,joinWithCode,purgeFamilyCodes,purgeUserCodes} from './familyInvite.js';
+import {proxyBlocked,clientIp,readLimitedText} from './net.js';
 const SESS=90*864e5,MAXS=10,QUOTA=20000,ROW=131072,NAME=/^[A-Za-z0-9_]{3,20}$/,TBL=new Set(['pantryItems','recipes','mealPlans','nutritionLogs','groceryList','settings']),SHARED_TBL=new Set(['pantryItems','groceryList','mealPlans','recipes']);
+// Storage limits: row count, stored bytes per user (own rows plus family rows), and aux rows per user.
+const BYTE_QUOTA=16*1024*1024,AUX_CAP=500,MAX_BODY=1.5e6;
 const WEAK=new Set(['password','password1','password123','passw0rd','12345678','123456789','1234567890','12345678910','qwertyuiop','qwerty123','qwerty12','iloveyou','11111111','00000000','111111111','abcd1234','abc12345','prepd123','prepd1234','letmein1','letmein123','welcome1','admin123','changeme','football','baseball','sunshine','princess','dragon1','monkey1','login123']);
 const UNITS=new Set(['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs']);
 const BADKEY=new Set(['__proto__','constructor','prototype']);
@@ -20,11 +23,6 @@ const J=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{'Conte
 const BAD=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 const cs=(s,max=80)=>String(s??'').normalize('NFC').replace(BAD,'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const num=(v,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):null};
-// Trust only the address Cloudflare sets at the edge. Forwarding headers from the caller are spoofable.
-const ipOf=req=>{
-  const ip=(req.headers.get('CF-Connecting-IP')||'').trim();
-  return /^[0-9a-fA-F:.]{3,64}$/.test(ip)?ip:'x';
-};
 const ckOf=req=>{const m=new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)').exec(req.headers.get('Cookie')||'');return m&&/^[A-Za-z0-9_-]{20,128}$/.test(m[1])?m[1]:''};
 const originsOf=env=>String(env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
 const originOf=req=>{const o=req.headers.get('Origin');if(o)return o;const h=(req.headers.get('X-Forwarded-Host')||'').split(',')[0].trim(),p=(req.headers.get('X-Forwarded-Proto')||'https').toLowerCase();return h&&p==='https'?'https://'+h:''};
@@ -93,20 +91,40 @@ async function issueRecoveryCodes(env,userId,replace=false){
 }
 const refSrc=v=>{const s=String(v||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40);return s||''};
 async function unpack(env,t){
-  const [p,s]=String(t||'').split('.');if(!p||!s)return null;
+  const a=String(t||'').split('.');if(a.length!==2||!a[0]||!a[1])return null;
+  const [p,s]=a;
   try{
     if(!await crypto.subtle.verify('HMAC',await hk(env,['verify']),unb(s),enc.encode(p)))return null;
     const o=JSON.parse(dec.decode(unb(p)));return o.e>Date.now()?o:null;
   }catch{return null}
 }
-const once=async(env,t)=>(await run(env,'INSERT OR IGNORE INTO rl(k,n,w) VALUES(?,1,?)','ch:'+await sha(t),Math.floor(Date.now()/6e4)+10)).meta.changes===1;
-async function limit(c,kind,id=ipOf(c.req)){
-  const {env}=c,[bn,max]=LIM[kind],k=kind+':'+id,w=Math.floor(Date.now()/6e4);let ok=true;
-  if(env[bn])ok=(await env[bn].limit({key:k})).success;
-  else if(kind==='auth'){const r=await first(env,'INSERT INTO rl(k,n,w) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN w<excluded.w THEN 1 ELSE n+1 END,w=excluded.w RETURNING n',k,w);ok=r.n<=max}
+// The rl table may not exist yet on older databases: create it lazily and retry once if it vanishes.
+const RL_DDL='CREATE TABLE IF NOT EXISTS rl(k TEXT PRIMARY KEY,n INTEGER NOT NULL,w INTEGER NOT NULL)';
+const RL_READY=new WeakSet();
+async function ensureRl(env){
+  const db=env&&env.DB;if(!db)return;
+  if(RL_READY.has(db))return;
+  await run(env,RL_DDL);
+  RL_READY.add(db);
+}
+async function rlExec(env,mode,sql,...p){
+  const go=async()=>{await ensureRl(env);const st=env.DB.prepare(sql).bind(...p);return mode==='first'?st.first():st.run()};
+  try{return await go()}catch(e){
+    if(!/no such table/i.test(String(e&&e.message)))throw e;
+    RL_READY.delete(env.DB);
+    return go();
+  }
+}
+const once=async(env,t)=>(await rlExec(env,'run','INSERT OR IGNORE INTO rl(k,n,w) VALUES(?,1,?)','ch:'+await sha(t),Math.floor(Date.now()/6e4)+10)).meta.changes===1;
+// Fixed-window limiter. An optional max overrides the default for a bucket; buckets with an
+// override always use the rl table or memory so they can be stricter than the RL_* bindings.
+async function limit(c,kind,id,max){
+  const {env}=c,[bn,def]=LIM[kind],who=id==null?(c.ip||'x'):id,k=kind+':'+who,w=Math.floor(Date.now()/6e4),cap=max||def;let ok=true;
+  if(env[bn]&&!max)ok=(await env[bn].limit({key:k})).success;
+  else if(kind==='auth'){const r=await rlExec(env,'first','INSERT INTO rl(k,n,w) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN w<excluded.w THEN 1 ELSE n+1 END,w=excluded.w RETURNING n',k,w);ok=(r?.n||0)<=cap}
   else{
     let e=MEM.get(k);if(!e||e.w<w){MEM.delete(k);e={n:0,w};MEM.set(k,e)}
-    ok=(++e.n)<=max;
+    ok=(++e.n)<=cap;
     if(MEM.size>2000){for(const [kk,v] of MEM)if(v.w<w)MEM.delete(kk);while(MEM.size>2000)MEM.delete(MEM.keys().next().value)}
   }
   if(!ok)throw new E('Too many requests. Wait a minute and try again.',429);
@@ -130,28 +148,30 @@ async function who(c){
   await limit(c,'api',u.id);
   return u;
 }
-const INS="INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,json_extract(value,'$.t'),json_extract(value,'$.id'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.v'),?2+key,?3 FROM json_each(?4) WHERE true ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))";
+// Upsert rule: higher client stamp wins; on equal stamps a delete wins over a put, and two
+// different payloads at the same stamp pick the same winner on every server (data tie-break).
+const INS="INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,json_extract(value,'$.t'),json_extract(value,'$.id'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.v'),?2+key,?3 FROM json_each(?4) WHERE true ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND (excluded.del>sync_rows.del OR (excluded.del=sync_rows.del AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))))";
 const H={};
 H['/feedback/status']=async c=>{const u=await who(c);return feedbackStatus(c.env,u.id)};
 H['/feedback/save']=async c=>{const u=await who(c);await limit(c,'write',u.id);return feedbackSave(c.env,u.id,c.b)};
 H['/referral/flag']=async c=>({on:referralOn(c.env)});
 H['/referral/status']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);return referralStatus(c.env,u.id)};
 H['/referral/rotate']=async c=>{if(!referralOn(c.env))throw new E('Not found',404);const u=await who(c);await limit(c,'write',u.id);return referralRotate(c.env,u.id)};
-H['/referral/code']=async c=>referralLookup(c.env,c.b.code,c.b.device,ipOf(c.req));
-H['/referral/share']=async c=>referralShare(c.env,c.b.id);
+H['/referral/code']=async c=>referralLookup(c.env,c.b.code,c.b.device,c.ip);
+H['/referral/share']=async c=>referralShare(c.env,c.b.id,c.ip);
 H['/auth/available']=async()=>({free:null}); // no DB lookup: prevents username enumeration
 H['/auth/signup']=async c=>{
   const {env,b}=c;await limit(c,'auth');
   const u=String(b.u||'').trim(),p=String(b.p||'');
   if(!NAME.test(u))throw new E('Usernames use 3–20 letters, numbers or underscores.');
-  await limit(c,'auth','u:'+u.toLowerCase());
+  await limit(c,'auth','su:'+u.toLowerCase());
   if(pwBad(p,u))throw new E(PWMSG);
   if(!b.age13)throw new E('You must be 13 or older to create an account.');
   if(!b.agree)throw new E('Agree to the Terms, Privacy Policy and Cookie Policy to create an account.');
-  await referralSignupGate(env,b.invite,b.device,ipOf(c.req));
+  await referralSignupGate(env,b.invite,b.device,c.ip);
   const id=crypto.randomUUID(),n=Date.now();
   try{await run(env,'INSERT INTO users(id,username,uk,pw,created,last_open,consent,terms_v) VALUES(?,?,?,?,?,?,?,?)',id,u,u.toLowerCase(),await hashPw(p),n,n,n,cs(b.v,40))}
-  catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username is taken. Try another.',409);throw e}
+  catch(e){if(/UNIQUE/i.test(String(e.message)))throw new E('That username isn’t available. Try another.',409);throw e}
   let invitedCode='';
   try{invitedCode=await referralAfterSignupCode(env,{id,username:u,uk:u.toLowerCase()},b.invite)}catch(e){console.error('referral signup',e)}
   let recoveryCodes=[];
@@ -170,11 +190,11 @@ H['/auth/signin']=async c=>{
   const {env,b}=c,u=String(b.u||'').trim().toLowerCase(),p=String(b.p||'').slice(0,200);
   await limit(c,'auth');
   if(!NAME.test(u)){await hashPw(p);throw new E('Wrong username or password.',401)}
-  await limit(c,'auth','u:'+u);
+  // The per-username bucket counts failed attempts only, so a correct password is never locked out.
   const r=await first(env,'SELECT id,username,pw FROM users WHERE uk=?',u);
-  if(!r){await hashPw(p);throw new E('Wrong username or password.',401)}
+  if(!r){await limit(c,'auth','u:'+u);await hashPw(p);throw new E('Wrong username or password.',401)}
   const v=await checkPw(p,r.pw);
-  if(!v.ok)throw new E('Wrong username or password.',401);
+  if(!v.ok){await limit(c,'auth','u:'+u);throw new E('Wrong username or password.',401)}
   if(v.needUpgrade)await run(env,'UPDATE users SET pw=? WHERE id=?',await hashPw(p),r.id);
   c.setSession(await newSession(env,r.id));
   return {username:r.username};
@@ -192,7 +212,8 @@ H['/auth/recover']=async c=>{
   const {env,b}=c;await limit(c,'auth');
   const u=String(b.u||'').trim().toLowerCase(),code=normalizeRecoveryCode(b.code),p=String(b.p||'').slice(0,200);
   if(!NAME.test(u)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
-  await limit(c,'auth','r:'+u);
+  // Stricter per-username bucket (5 per minute) on top of the per-IP bucket.
+  await limit(c,'auth','r:'+u,5);
   if(!isValidRecoveryCode(code)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
   // Validate the new password before looking up the username so a weak-password 400 cannot reveal account existence.
   if(pwBad(p,u))throw new E(PWMSG);
@@ -205,7 +226,8 @@ H['/auth/recover']=async c=>{
   try{
     await env.DB.batch([
       env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(nh,r.id),
-      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r.id)]);
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r.id),
+      env.DB.prepare('DELETE FROM passkeys WHERE user_id=?').bind(r.id)]);
   }catch(e){
     try{await run(env,'UPDATE recovery_codes SET used_at=NULL WHERE user_id=? AND code_hash=? AND used_at=?',r.id,h,t)}catch{}
     throw e;
@@ -214,34 +236,36 @@ H['/auth/recover']=async c=>{
   return {ok:1};
 };
 H['/auth/recovery-new']=async c=>{
-  const {env}=c;await H['/auth/verify'](c);const u=await who(c);await limit(c,'write',u.id);
+  const {env}=c;await H['/auth/verify'](c);const u=await who(c);await limit(c,'write',u.id);await limit(c,'auth','rn:'+u.id,5);
   return {ok:1,codes:await issueRecoveryCodes(env,u.id,true)};
 };
 H['/auth/delete']=async c=>{
-  const {env,b}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
+  const {env}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
   try{await ensureRecovery(env);await ensureSignups(env)}catch{}
   const tables=new Set((await all(env,"SELECT name FROM sqlite_master WHERE type='table'")).map(r=>r.name));
+  const hasInv=tables.has('family_invites'),handled=new Set();
   // Every data delete goes into the final batch, so a failed batch leaves the account intact.
   if(tables.has('referral_events')&&tables.has('referral_attachments')&&tables.has('referral_codes'))st.push(...referralDeleteStatements(env,id));
   if(tables.has('recipe_ings')&&tables.has('recipes_public'))st.push(env.DB.prepare('DELETE FROM recipe_ings WHERE recipe_id IN (SELECT id FROM recipes_public WHERE created_by=?)').bind(id));
   if(tables.has('recipes_public'))st.push(env.DB.prepare('DELETE FROM recipes_public WHERE created_by=?').bind(id));
   if(tables.has('shared_inbox'))st.push(env.DB.prepare('DELETE FROM shared_inbox WHERE from_user=? OR to_user=?').bind(id,id));
-  // Hand over or remove the user's family, then clean rows that referenced this user.
-  const handled=new Set(),fam=await first(env,'SELECT family_id,role FROM family_members WHERE user_id=?',id);
-  if(fam){
-    handled.add(fam.family_id);
-    st.push(env.DB.prepare('DELETE FROM family_members WHERE user_id=?').bind(id));
-    const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? AND user_id!=? ORDER BY joined LIMIT 1',fam.family_id,id);
-    if(!next)st.push(env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(fam.family_id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(fam.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(fam.family_id));
-    else if(fam.role==='owner')st.push(env.DB.prepare('UPDATE family_members SET role=? WHERE family_id=? AND user_id=?').bind('owner',fam.family_id,next.user_id),env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,fam.family_id));
-  }
-  for(const f of await all(env,'SELECT id FROM families WHERE owner_id=?',id)){
-    if(handled.has(f.id))continue;
-    const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? AND user_id!=? ORDER BY joined LIMIT 1',f.id,id);
-    if(next)st.push(env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,f.id));
-    else st.push(env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(f.id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(f.id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(f.id));
-  }
-  st.push(env.DB.prepare('DELETE FROM family_invites WHERE from_user=? OR to_user=?').bind(id,id));
+  // Hand over or remove each family in guarded SQL, then clean rows that referenced this user.
+  // Ownership only moves when this user is still the owner, and a family is removed only when no member remains.
+  const hand=fid=>{
+    if(handled.has(fid))return;handled.add(fid);
+    st.push(env.DB.prepare('DELETE FROM family_members WHERE user_id=? AND family_id=?').bind(id,fid));
+    st.push(env.DB.prepare('UPDATE families SET owner_id=COALESCE((SELECT user_id FROM family_members WHERE family_id=?1 AND user_id!=?2 ORDER BY joined, user_id LIMIT 1),owner_id) WHERE id=?1 AND owner_id=?2').bind(fid,id));
+    st.push(env.DB.prepare("UPDATE family_members SET role='owner' WHERE family_id=?1 AND user_id=(SELECT owner_id FROM families WHERE id=?1) AND role!='owner'").bind(fid));
+    st.push(env.DB.prepare("UPDATE family_members SET role='member' WHERE family_id=?1 AND role='owner' AND user_id!=(SELECT owner_id FROM families WHERE id=?1)").bind(fid));
+    st.push(env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?1 AND NOT EXISTS (SELECT 1 FROM family_members WHERE family_id=?1)').bind(fid));
+    if(hasInv)st.push(env.DB.prepare('DELETE FROM family_invites WHERE family_id=?1 AND NOT EXISTS (SELECT 1 FROM family_members WHERE family_id=?1)').bind(fid));
+    st.push(env.DB.prepare('DELETE FROM families WHERE id=?1 AND NOT EXISTS (SELECT 1 FROM family_members WHERE family_id=?1)').bind(fid));
+  };
+  const fam=await first(env,'SELECT family_id FROM family_members WHERE user_id=?',id);
+  if(fam)hand(fam.family_id);
+  for(const f of await all(env,'SELECT id FROM families WHERE owner_id=?',id))hand(f.id);
+  st.push(env.DB.prepare('DELETE FROM family_members WHERE user_id=?').bind(id));
+  if(hasInv)st.push(env.DB.prepare('DELETE FROM family_invites WHERE from_user=? OR to_user=?').bind(id,id));
   st.push(env.DB.prepare("DELETE FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'").bind(id,id));
   for(const t of ['sync_rows','sessions','passkeys','push_subs','push_state','corr_votes'])st.push(env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id));
   if(!tables.has('recipe_uses'))await run(env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
@@ -250,7 +274,10 @@ H['/auth/delete']=async c=>{
   if(tables.has('signup_events'))st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id));
   if(tables.has('user_feedback'))st.push(env.DB.prepare('DELETE FROM user_feedback WHERE user_id=?').bind(id));
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
-  await env.DB.batch(st);c.clearSession();try{await purgeUserCodes(env,id)}catch{}return {ok:1};
+  await env.DB.batch(st);c.clearSession();
+  try{await purgeUserCodes(env,id)}catch{}
+  for(const fid of handled){try{await purgeFamilyCodes(env,fid)}catch{}}
+  return {ok:1};
 };
 H['/touch']=async c=>{const u=await who(c);await run(c.env,'UPDATE users SET last_open=? WHERE id=?',Date.now(),u.id);try{await referralAfterTouch(c.env,u.id)}catch(e){console.error('referral touch',e)}return {ok:1}};
 H['/sync']=async c=>{
@@ -276,7 +303,7 @@ H['/sync']=async c=>{
     const preU=[],preF=[];
     for(const r of rows)(fid&&SHARED_TBL.has(r.t)?preF:preU).push(r);
     const q=fid?await first(env,'SELECT COUNT(*) n FROM sync_rows WHERE user_id=?1 OR user_id=?2',u.id,fid):await first(env,'SELECT COUNT(*) n FROM sync_rows WHERE user_id=?',u.id);
-    // Only rows whose (table, id) is not stored yet add to the quota, so updates and deletions still work at the limit.
+    // Only rows whose (table, id) is not stored yet add to the row quota, so updates and deletions still work at the limit.
     const fresh=async(uid,list)=>{
       if(!list.length)return 0;
       const r=await first(env,"SELECT COUNT(*) n FROM json_each(?1) j WHERE NOT EXISTS (SELECT 1 FROM sync_rows s WHERE s.user_id=?2 AND s.t=json_extract(j.value,'$.t') AND s.id=json_extract(j.value,'$.id'))",JSON.stringify(list),uid);
@@ -284,6 +311,20 @@ H['/sync']=async c=>{
     };
     const add=await fresh(u.id,preU)+(fid?await fresh(fid,preF):0);
     if((q?.n||0)+add>QUOTA)throw new E('Storage limit reached. Remove some old items.',413);
+    // Byte quota covers the user's own rows plus their family's rows. The delta replaces the
+    // stored bytes of updated rows and subtracts bytes freed by deletes, so shrinking writes work at the limit.
+    const byteCap=Number(env.SYNC_BYTE_QUOTA)>0?Math.floor(Number(env.SYNC_BYTE_QUOTA)):BYTE_QUOTA;
+    const used=await first(env,fid?'SELECT COALESCE(SUM(length(CAST(data AS BLOB))),0) b FROM sync_rows WHERE user_id=?1 OR user_id=?2':'SELECT COALESCE(SUM(length(CAST(data AS BLOB))),0) b FROM sync_rows WHERE user_id=?',...(fid?[u.id,fid]:[u.id]));
+    const delta=async(uid,list)=>{
+      if(!list.length)return 0;
+      const r=await first(env,`SELECT COALESCE(SUM(CASE WHEN s.id IS NULL THEN 0 ELSE length(CAST(s.data AS BLOB)) END),0) old_b,
+        COALESCE(SUM(CASE WHEN json_extract(j.value,'$.d')=1 OR json_extract(j.value,'$.v') IS NULL THEN 0 ELSE length(CAST(json_extract(j.value,'$.v') AS BLOB)) END),0) new_b
+        FROM json_each(?1) j
+        LEFT JOIN sync_rows s ON s.user_id=?2 AND s.t=json_extract(j.value,'$.t') AND s.id=json_extract(j.value,'$.id')`,JSON.stringify(list),uid);
+      return (r?.new_b||0)-(r?.old_b||0);
+    };
+    const dBytes=(await delta(u.id,preU))+(fid?await delta(fid,preF):0);
+    if((used?.b||0)+dBytes>byteCap)throw new E('Storage limit reached. Remove some old items.',413);
   }
   const userRows=[],famRows=[];
   for(const r of rows)(fid&&SHARED_TBL.has(r.t)?famRows:userRows).push(r);
@@ -326,10 +367,44 @@ H['/family/leave']=async c=>{
   const {env}=c,u=await who(c);await limit(c,'write',u.id);
   const m=await first(env,'SELECT family_id,role FROM family_members WHERE user_id=?',u.id);
   if(!m)return {ok:1};
-  await run(env,'DELETE FROM family_members WHERE family_id=? AND user_id=?',m.family_id,u.id);
-  const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? ORDER BY joined LIMIT 1',m.family_id);
-  if(!next){await env.DB.batch([env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(m.family_id),env.DB.prepare('DELETE FROM families WHERE id=?').bind(m.family_id)]);try{await purgeFamilyCodes(env,m.family_id)}catch{}}
-  else if(m.role==='owner')await env.DB.batch([env.DB.prepare('UPDATE family_members SET role=? WHERE family_id=? AND user_id=?').bind('owner',m.family_id,next.user_id),env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,m.family_id)]);
+  const fid=m.family_id;
+  const hasInv=(await first(env,"SELECT 1 x FROM sqlite_master WHERE type='table' AND name='family_invites'"))!=null;
+  // Remove the membership and transfer ownership in one guarded batch. The owner changes only
+  // if this user is still the owner, and the next owner is the earliest remaining member at that moment.
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM family_members WHERE family_id=? AND user_id=?').bind(fid,u.id),
+    env.DB.prepare('UPDATE families SET owner_id=COALESCE((SELECT user_id FROM family_members WHERE family_id=?1 ORDER BY joined, user_id LIMIT 1),owner_id) WHERE id=?1 AND owner_id=?2').bind(fid,u.id),
+    env.DB.prepare("UPDATE family_members SET role='owner' WHERE family_id=?1 AND user_id=(SELECT owner_id FROM families WHERE id=?1) AND role!='owner'").bind(fid),
+    env.DB.prepare("UPDATE family_members SET role='member' WHERE family_id=?1 AND role='owner' AND user_id!=(SELECT owner_id FROM families WHERE id=?1)").bind(fid)
+  ]);
+  const fam=await first(env,'SELECT owner_id FROM families WHERE id=?',fid);
+  if(fam){
+    const cnt=await first(env,'SELECT COUNT(*) n FROM family_members WHERE family_id=?',fid);
+    if(!cnt?.n){
+      // Last member left: move shared rows back to the leaving account, then remove the family.
+      const dead=[
+        env.DB.prepare('DELETE FROM family_members WHERE family_id=?').bind(fid),
+        env.DB.prepare("INSERT INTO sync_rows(user_id,t,id,u,del,data,st,dev) SELECT ?1,t,id,u,del,data,st,dev FROM sync_rows WHERE user_id=?2 ON CONFLICT(user_id,t,id) DO UPDATE SET u=excluded.u,del=excluded.del,data=excluded.data,st=excluded.st,dev=excluded.dev WHERE excluded.u>sync_rows.u OR (excluded.u=sync_rows.u AND (excluded.del>sync_rows.del OR (excluded.del=sync_rows.del AND COALESCE(excluded.data,'')>COALESCE(sync_rows.data,''))))").bind(u.id,fid),
+        env.DB.prepare('DELETE FROM sync_rows WHERE user_id=?').bind(fid),
+        env.DB.prepare('DELETE FROM families WHERE id=?').bind(fid)
+      ];
+      if(hasInv)dead.splice(3,0,env.DB.prepare('DELETE FROM family_invites WHERE family_id=?').bind(fid));
+      await env.DB.batch(dead);
+      try{await purgeFamilyCodes(env,fid)}catch{}
+    }else{
+      // Repair an ownership pointer that a concurrent leave left on a non-member.
+      const ok=await first(env,'SELECT 1 x FROM family_members WHERE family_id=? AND user_id=?',fid,fam.owner_id);
+      if(!ok){
+        const next=await first(env,'SELECT user_id FROM family_members WHERE family_id=? ORDER BY joined, user_id LIMIT 1',fid);
+        if(next)await env.DB.batch([
+          env.DB.prepare('UPDATE families SET owner_id=? WHERE id=?').bind(next.user_id,fid),
+          env.DB.prepare("UPDATE family_members SET role='owner' WHERE family_id=? AND user_id=?").bind(fid,next.user_id),
+          env.DB.prepare("UPDATE family_members SET role='member' WHERE family_id=? AND role='owner' AND user_id!=?").bind(fid,next.user_id)
+        ]);
+      }
+    }
+  }
+  try{await purgeUserCodes(env,u.id)}catch{}
   return {ok:1};
 };
 H['/family/code/create']=async c=>{const {env}=c,u=await who(c);await limit(c,'write',u.id);return createJoinCode(env,u)};
@@ -340,8 +415,10 @@ H['/corrections/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
   const line=cs(c.b.line,200).toLowerCase(),r=cleanCorr(c.b.result);
   if(!line||!r)return {ok:0};
-  const res=JSON.stringify(r);
-  await run(c.env,'INSERT OR IGNORE INTO corr_votes(line_key,rh,user_id,result) VALUES(?,?,?,?)',line,await sha(res),u.id,res);return {ok:1};
+  const res=JSON.stringify(r),rh=await sha(res);
+  const ex=await first(c.env,'SELECT 1 x FROM corr_votes WHERE line_key=? AND rh=? AND user_id=?',line,rh,u.id);
+  if(!ex){const n=await first(c.env,'SELECT COUNT(*) n FROM corr_votes WHERE user_id=?',u.id);if((n?.n||0)>=AUX_CAP)throw new E('Too many saved corrections. Remove some first.',413)}
+  await run(c.env,'INSERT OR IGNORE INTO corr_votes(line_key,rh,user_id,result) VALUES(?,?,?,?)',line,rh,u.id,res);return {ok:1};
 };
 H['/corrections/get']=async c=>{
   const u=await who(c),k=(Array.isArray(c.b.keys)?c.b.keys:[]).slice(0,60).map(x=>String(x).slice(0,200));if(!k.length)return {map:{}};
@@ -359,7 +436,11 @@ H['/profile/get']=async c=>{
 H['/profile/put']=async c=>{
   const u=await who(c);await limit(c,'write',u.id);
   const k=cs(c.b.key,80),pk=(u.id+':'+k).slice(0,120),pc=+c.b.pc>0&&+c.b.pc<5000?+c.b.pc:null,d=+c.b.d>0&&+c.b.d<20?+c.b.d:null;
-  if(k&&(pc||d))await run(c.env,'INSERT INTO unit_profiles(name_key,pc,d) VALUES(?,?,?) ON CONFLICT(name_key) DO UPDATE SET pc=COALESCE(excluded.pc,unit_profiles.pc),d=COALESCE(excluded.d,unit_profiles.d)',pk,pc,d);
+  if(k&&(pc||d)){
+    const ex=await first(c.env,'SELECT 1 x FROM unit_profiles WHERE name_key=?',pk);
+    if(!ex){const n=await first(c.env,"SELECT COUNT(*) n FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'",u.id,u.id);if((n?.n||0)>=AUX_CAP)throw new E('Too many saved unit entries. Remove some first.',413)}
+    await run(c.env,'INSERT INTO unit_profiles(name_key,pc,d) VALUES(?,?,?) ON CONFLICT(name_key) DO UPDATE SET pc=COALESCE(excluded.pc,unit_profiles.pc),d=COALESCE(excluded.d,unit_profiles.d)',pk,pc,d);
+  }
   return {ok:1};
 };
 H['/push/save']=async c=>{
@@ -381,19 +462,35 @@ H['/passkey']=async c=>{
   if(a==='status'){const u=await who(c);return {list:(await all(env,'SELECT credential_id,label,created FROM passkeys WHERE user_id=? ORDER BY created',u.id)).map(r=>({id:r.credential_id,label:r.label||'Passkey',at:r.created}))}}
   if(a==='remove'){const u=await who(c);if(!b.id)throw new E('Bad request');await run(env,'DELETE FROM passkeys WHERE user_id=? AND credential_id=?',u.id,String(b.id));return {ok:1}}
   if(a==='reg-options'){
-    const u=await who(c);await limit(c,'write',u.id);
+    const u=await who(c);await limit(c,'write',u.id);await limit(c,'auth','pkreg:'+u.id,5);
+    // Adding a passkey requires the current account password again.
+    const pw=String(b.password||'').slice(0,200),ur=await first(env,'SELECT pw FROM users WHERE id=?',u.id);
+    const pv=ur?await checkPw(pw,ur.pw):{ok:false};
+    if(!pv.ok)throw new E('That password isn’t right.',403);
     const ex=await all(env,'SELECT credential_id,transports FROM passkeys WHERE user_id=?',u.id);
     if(ex.length>=10)throw new E('You already have 10 passkeys. Remove one first.');
     const op=await generateRegistrationOptions({rpName:'Prepd',rpID,userName:u.name,userID:enc.encode(u.id),attestationType:'none',excludeCredentials:ex.map(x=>({id:x.credential_id,transports:tj(x.transports)})),authenticatorSelection:{residentKey:'required',userVerification:'required'}});
     return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'reg',u:u.id})};
   }
   if(a==='reg-verify'){
-    const u=await who(c),t=await unpack(env,b.token);
-    if(!t||t.p!=='reg'||t.u!==u.id||!await once(env,b.token))throw new E('That took too long. Try again.');
+    const u=await who(c);await limit(c,'write',u.id);await limit(c,'auth','pkreg:'+u.id,5);
+    const pw=String(b.password||'').slice(0,200),ur=await first(env,'SELECT pw FROM users WHERE id=?',u.id);
+    const pv=ur?await checkPw(pw,ur.pw):{ok:false};
+    if(!pv.ok)throw new E('That password isn’t right.',403);
+    const t=await unpack(env,b.token);
+    if(!t||t.p!=='reg'||t.u!==u.id)throw new E('That took too long. Try again.');
+    // Re-check the cap and duplicates at verification time too, since options may be stale.
+    const cnt=await first(env,'SELECT COUNT(*) n FROM passkeys WHERE user_id=?',u.id);
+    if((cnt?.n||0)>=10)throw new E('You already have 10 passkeys. Remove one first.');
+    const cid=String(b.response?.id||'');
+    if(cid&&await first(env,'SELECT 1 x FROM passkeys WHERE credential_id=?',cid))throw new E('This passkey is already set up.',409);
+    if(!await once(env,b.token))throw new E('That took too long. Try again.');
     let v;try{v=await verifyRegistrationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true})}catch{throw new E('Couldn’t verify the passkey.')}
     if(!v.verified)throw new E('Couldn’t verify the passkey.');
     const k=v.registrationInfo.credential;
-    await run(env,'INSERT INTO passkeys(credential_id,user_id,username,label,public_key,counter,transports,created) VALUES(?,?,?,?,?,?,?,?)',k.id,u.id,u.name.toLowerCase(),cs(b.label,40)||null,b64(k.publicKey),k.counter||0,JSON.stringify(k.transports||b.response?.response?.transports||[]),Date.now());
+    try{
+      await run(env,'INSERT INTO passkeys(credential_id,user_id,username,label,public_key,counter,transports,created) VALUES(?,?,?,?,?,?,?,?)',k.id,u.id,u.name.toLowerCase(),cs(b.label,40)||null,b64(k.publicKey),k.counter||0,JSON.stringify(k.transports||b.response?.response?.transports||[]),Date.now());
+    }catch(e){if(/unique|constraint|primary key/i.test(String(e&&e.message)))throw new E('This passkey is already set up.',409);throw e}
     return {ok:1};
   }
   if(a==='login-options'){
@@ -403,9 +500,12 @@ H['/passkey']=async c=>{
     return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'login'})};
   }
   if(a==='login-verify'||a==='auth-verify'){
-    await limit(c,'auth');const t=await unpack(env,b.token),pw=String(b.password||''),n=String(b.username||'').trim().toLowerCase(),reset=a==='auth-verify';
+    await limit(c,'auth');const t=await unpack(env,b.token),pw=String(b.password||''),n=String(b.username||'').trim().toLowerCase(),reset=a==='auth-verify',id=String(b.response?.id||'');
+    // Stricter buckets for passkey sign in and password reset attempts.
+    if(reset&&NAME.test(n))await limit(c,'auth','pkr:'+n,5);
+    if(id)await limit(c,'auth','pkv:'+await sha(id),8);
     if(!t||t.p!==(reset?'auth':'login')||(reset&&(t.u!==n||t.h!==await sign(env,'pw'+pw)||pwBad(pw,n)))||!await once(env,b.token))throw new E('That took too long. Try again.');
-    const id=String(b.response?.id||''),row=await first(env,reset?'SELECT * FROM passkeys WHERE credential_id=? AND username=?':'SELECT * FROM passkeys WHERE credential_id=?',...(reset?[id,n]:[id]));
+    const row=await first(env,reset?'SELECT * FROM passkeys WHERE credential_id=? AND username=?':'SELECT * FROM passkeys WHERE credential_id=?',...(reset?[id,n]:[id]));
     if(!row)throw new E(reset?'That passkey doesn’t match this account.':'No account has that passkey.');
     let v;try{v=await verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true,credential:{id:row.credential_id,publicKey:unb(row.public_key),counter:row.counter||0,transports:tj(row.transports)}})}catch{throw new E('Passkey check failed.')}
     if(!v.verified)throw new E('Passkey check failed.');
@@ -418,7 +518,8 @@ H['/passkey']=async c=>{
   }
   if(a==='auth-options'){
     // Password-reset passkey prompt: do not return credential IDs for a username.
-    await limit(c,'auth');const n=String(b.username||'').trim().toLowerCase(),pw=String(b.password||'');
+    const n=String(b.username||'').trim().toLowerCase(),pw=String(b.password||'');
+    await limit(c,'auth');if(NAME.test(n))await limit(c,'auth','pkr:'+n,5);
     if(!NAME.test(n)||pwBad(pw,n))throw new E(PWMSG);
     const op=await generateAuthenticationOptions({rpID,userVerification:'required'});
     return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'auth',u:n,h:await sign(env,'pw'+pw)})};
@@ -441,12 +542,14 @@ export default{
     if(!ok)return J({error:'Origin not allowed'},403,cors);
     if(!/^application\/json/i.test(req.headers.get('Content-Type')||''))return J({error:'Bad request'},415,cors);
     if((env.TOKEN_SECRET||'').length<32)return J({error:'The server isn’t configured yet.'},500,cors);
+    if(await proxyBlocked(req,env))return J({error:'Forbidden'},403,cors);
     let c;
     try{
-      c={env,req,ctx,setSession:t=>{c.cookie=`${COOKIE}=${t}; ${COOKIE_ATTR}`},clearSession:()=>{c.cookie=COOKIE_CLEAR}};
+      c={env,req,ctx,ip:await clientIp(req,env),setSession:t=>{c.cookie=`${COOKIE}=${t}; ${COOKIE_ATTR}`},clearSession:()=>{c.cookie=COOKIE_CLEAR}};
       await limit(c,'api');
-      const txt=await req.text();
-      if(txt.length>1.5e6)throw new E('Too large',413);
+      // Reject oversized bodies before buffering them.
+      if(Number(req.headers.get('Content-Length'))>MAX_BODY)throw new E('Too large',413);
+      const txt=await readLimitedText(req,MAX_BODY);
       let b={};try{b=JSON.parse(txt)}catch{}
       if(path==='/sync'&&b&&typeof b==='object'&&!Array.isArray(b)&&typeof b.__sync_gz==='string'){
         try{b=await gunzipBase64Json(b.__sync_gz);}

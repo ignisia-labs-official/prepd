@@ -14,9 +14,10 @@ const NONFOOD_OIL=/\b(?:hair|baby|essential|machine|engine|motor|massage|body|be
 const nonFoodText=s=>String(s||'').replace(FOOD_EXCEPTION,' ');
 // Everyday groceries the engine doesn't list.
 const FOODISH=/\b(biscuits?|cookies?|chips|crisps|snacks?|namkeen|soda|cola|juices?|tea|coffee|maggi|chocolates?|candy|cereal|cornflakes|jam|pickles?|fruits?|vegetables?|veggies|sweets|mithai|pizza|sprouts?|filter coffee|filtered coffee|pad thai|cotton candy)\b/i;
-let over={};
-export async function loadOverrides(){over=(await db.appSettings.get('foodOverrides'))?.value||{}}
-export async function setOverride(name,food){over={...over,[nk(name)]:!!food};await db.appSettings.put({key:'foodOverrides',value:over})}
+const dict=src=>{const o=Object.create(null);if(src&&typeof src==='object')for(const k of Object.keys(src))o[k]=src[k];return o};
+let over=dict();
+export async function loadOverrides(){over=dict((await db.appSettings.get('foodOverrides'))?.value)}
+export async function setOverride(name,food){const next=dict(over);next[nk(name)]=!!food;over=next;await db.appSettings.put({key:'foodOverrides',value:JSON.parse(JSON.stringify(over))})}
 // Names of everything already known to be food on this device: ingredients of saved meals and pantry items.
 export async function loadKnown(){
   const [rs,ps]=await Promise.all([db.recipes.toArray(),db.pantryItems.toArray()]),set=new Set();
@@ -38,7 +39,7 @@ function engineKnows(name){
 // Stages 0 to 2: instant, no network. Returns {food, why}.
 export function classifyFast(name,known){
   const n=nk(name);
-  if(n in over)return {food:over[n],why:'you told us'};
+  if(Object.prototype.hasOwnProperty.call(over,n))return {food:!!over[n],why:'you told us'};
   if(NONFOOD_OIL.test(String(name||'')))return {food:false,why:'not found'};
   if(known&&known.has(n))return {food:true,why:'in your meals'};
   if(engineKnows(name))return {food:true,why:'known ingredient'};

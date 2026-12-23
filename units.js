@@ -13,25 +13,64 @@ export async function learn(items){
   }
   if(ch){setProfiles(p);await save()}
 }
-const limit=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);   // never wait long on the network
+// Retry a failed lookup after a day. A definitive "not found" stays marked as tried.
+export const RETRY_MS=24*864e5;
+const TIMEOUT=Symbol('timeout');
+const limit=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(TIMEOUT),ms))]);   // never wait long on the network
+// Returns {state:'ok',pc,d} | {state:'none'} (server confirmed no data) | {state:'error'} (network/HTTP failure).
 async function usda(k){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
   try{
-    const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
-    const r=await fetch('/api/units?name='+encodeURIComponent(k),{signal:c.signal});clearTimeout(t);
-    if(!r.ok)return null;const j=await r.json();return j.found?{pc:j.pc,d:j.d,src:'usda'}:null;
-  }catch{return null}
+    const r=await fetch('/api/units?name='+encodeURIComponent(k),{signal:c.signal});
+    if(!r.ok)return {state:'error'};
+    let j;try{j=await r.json()}catch{return {state:'error'}}
+    if(!j||typeof j!=='object')return {state:'error'};
+    const pc=Number(j.pc),d=Number(j.d);
+    if(j.found&&(pc>0||d>0))return {state:'ok',pc:pc>0?pc:null,d:d>0?d:null};
+    if(j.found===false)return {state:'none'};
+    return {state:'error'};
+  }catch{return {state:'error'}}finally{clearTimeout(t)}
 }
+const retryBlocked=(e,now)=>!!e?.tried||(Number.isFinite(e?.triedAt)&&now-e.triedAt<RETRY_MS);
 // Looks up anything the engine had to guess (e.g. a pantry item counted in pcs): community data first, then USDA.
 // Runs in the background (never while the user waits); lookups happen in parallel.
-export async function resolveUnits(){
-  const names=takeUnresolved().slice(0,8);if(!names.length)return false;
+export async function resolveUnits(opts={}){
+  const now=Number.isFinite(opts.now)?opts.now:Date.now();
+  const lookup=typeof opts.usda==='function'?opts.usda:usda;
+  const getProf=typeof opts.getProfile==='function'?opts.getProfile:getProfile;
+  const contribute=typeof opts.contribute==='function'?opts.contribute:contributeProfile;
+  const persist=typeof opts.save==='function'?opts.save:save;
+  const names=(typeof opts.take==='function'?opts.take:takeUnresolved)().slice(0,8);if(!names.length)return false;
   const p={...getProfiles()};let changed=false;
   await Promise.all(names.map(async k=>{
-    if(p[k]?.tried)return;
-    let r=await limit(getProfile(k),2500),fresh=false;
-    if(!r){r=await usda(k);fresh=!!r}
-    if(r&&(r.pc||r.d)){p[k]={...p[k],...(r.pc&&{pc:r.pc}),...(r.d&&{d:r.d}),src:r.src};changed=true;if(fresh)contributeProfile(k,r.pc,r.d)}
-    else p[k]={...p[k],tried:1};
+    if(retryBlocked(p[k],now))return;
+    // Community lookup: an object is data, null is a confirmed miss, a failure or timeout is transient.
+    let cState='error',cVal=null;
+    try{
+      const r=await limit(Promise.resolve().then(()=>getProf(k)),2500);
+      if(r===TIMEOUT||r===undefined)cState='error';
+      else if(r===null)cState='none';
+      else if(typeof r==='object'&&(Number(r.pc)>0||Number(r.d)>0)){cState='ok';cVal={pc:Number(r.pc)>0?Number(r.pc):null,d:Number(r.d)>0?Number(r.d):null,src:r.src||'cloud'}}
+      else cState='none';
+    }catch{cState='error'}
+    let data=null,fresh=false;
+    if(cState==='ok')data=cVal;
+    else{
+      let u;try{u=await lookup(k)}catch{u={state:'error'}}
+      if(!u||typeof u!=='object')u={state:'error'};
+      if(u.state==='ok'&&(Number(u.pc)>0||Number(u.d)>0)){data={pc:Number(u.pc)>0?Number(u.pc):null,d:Number(u.d)>0?Number(u.d):null,src:'usda'};fresh=true}
+      else if(u.state==='none'&&cState==='none'){p[k]={...p[k],tried:1};delete p[k].triedAt;return}
+      else{
+        // Transient failure: remember when to retry, never mark the item as permanently missing.
+        p[k]={...p[k],triedAt:now};delete p[k].tried;return;
+      }
+    }
+    if(data&&(data.pc||data.d)){
+      p[k]={...p[k],...(data.pc&&{pc:data.pc}),...(data.d&&{d:data.d}),src:data.src};
+      delete p[k].tried;delete p[k].triedAt;
+      changed=true;
+      if(fresh)contribute(k,data.pc,data.d);
+    }
   }));
-  setProfiles(p);await save();return changed;
+  setProfiles(p);await persist();return changed;
 }

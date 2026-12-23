@@ -16,6 +16,10 @@ const TEXT_HEADERS = {
 };
 
 const BAD_READ = 'Couldn’t read that file. Choose a Prepd export as text or CSV.';
+const TOO_BIG = 'That file is too large to import.';
+// Import caps keep a huge or hostile file from freezing the tab.
+const MAX_IMPORT_CHARS = 10000000;
+const MAX_IMPORT_ROWS = 50000;
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const str = (v, max = 20000) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
 const oneLine = (v, max = 200) => str(v, max).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
@@ -196,8 +200,10 @@ export function toText(data) {
 }
 
 // ---- CSV format -----------------------------------------------------------
-const csvField = v => {
-  const s = v == null ? '' : String(v);
+export const csvField = v => {
+  let s = v == null ? '' : String(v);
+  // Stop spreadsheet apps from running a text cell as a formula. Numbers such as -5 stay numbers.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 
@@ -218,7 +224,7 @@ function parseCSVRows(text) {
     if (c === ',') { row.push(field); field = ''; i++; continue; }
     if (c === '\r' || c === '\n') {
       if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(field); field = ''; rows.push(row); row = []; i++; continue;
+      row.push(field); field = ''; rows.push(row); row = []; i++; if (rows.length > MAX_IMPORT_ROWS + 1) throw new Error(TOO_BIG); continue;
     }
     field += c; i++;
   }
@@ -253,10 +259,10 @@ function parseCSV(text) {
   const header = rows[0].map(h => String(h).trim().toLowerCase());
   if (!header.includes('record') || !['meal', 'ingredients', 'qty', 'date', 'location'].some(k => header.includes(k))) throw new Error(BAD_READ);
   const idx = name => header.indexOf(name);
-  const at = (row, name) => { const i = idx(name); return i >= 0 ? row[i] : ''; };
+  // Undo the apostrophe guard that csvField adds before formula-leading text, so exports round-trip.
+  const unguard = v => { const s = String(v ?? ''); return s.length > 1 && s[0] === "'" && /^[=+\-@\t\r]/.test(s.slice(1)) ? s.slice(1) : s; };
+  const at = (row, name) => { const i = idx(name); return i >= 0 ? unguard(row[i]) : ''; };
   const data = emptyData(new Date().toISOString());
-  const exportedIdx = -1;
-  void exportedIdx;
   let recognized = false;
   for (const row of rows.slice(1)) {
     if (!row || row.every(c => !String(c).trim())) continue;
@@ -288,7 +294,7 @@ function parseText(text) {
   const raw = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = raw.split('\n');
   const data = emptyData(new Date().toISOString());
-  let section = '', recognized = false;
+  let section = '', recognized = false, dataLines = 0;
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -305,6 +311,7 @@ function parseText(text) {
       if (exp && !Number.isNaN(Date.parse(exp[1].trim()))) data.exportedAt = new Date(exp[1].trim()).toISOString();
       continue;
     }
+    if (++dataLines > MAX_IMPORT_ROWS) throw new Error(TOO_BIG);
     const cells = splitPipe(line);
     const lower = cells.map(c => c.toLowerCase());
     const header = TEXT_HEADERS[section === 'meal plan' ? 'meals' : section];
@@ -365,6 +372,7 @@ function normalizeData(data) {
 
 export function parseExport(text) {
   const s = String(text ?? '').replace(/^\uFEFF/, '');
+  if (s.length > MAX_IMPORT_CHARS) throw new Error(TOO_BIG);
   if (!s.trim()) throw new Error(BAD_READ);
   const first = s.split(/\r?\n/).find(l => l.trim()) || '';
   const firstTrim = first.trim();
@@ -373,6 +381,33 @@ export function parseExport(text) {
   if (isCSV) return parseCSV(s);
   if (isText) return parseText(s);
   throw new Error(BAD_READ);
+}
+
+// Read an import file without buffering an unbounded amount of text. Stops at max characters.
+export async function readImportFile(file, max = MAX_IMPORT_CHARS) {
+  if (typeof file?.stream === 'function' && typeof TextDecoder === 'function') {
+    const reader = file.stream().getReader();
+    const dec = new TextDecoder();
+    let out = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) out += dec.decode(value, { stream: true });
+        if (out.length > max) {
+          try { await reader.cancel(); } catch { }
+          throw new Error(TOO_BIG);
+        }
+      }
+      out += dec.decode();
+    } finally {
+      try { reader.releaseLock(); } catch { }
+    }
+    return out;
+  }
+  const text = await file.text();
+  if (text.length > max) throw new Error(TOO_BIG);
+  return text;
 }
 
 // ---- iCalendar ------------------------------------------------------------

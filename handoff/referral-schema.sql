@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS referral_device_limits (
 CREATE INDEX IF NOT EXISTS idx_referral_device_limits_window
   ON referral_device_limits(window_start);
 
+-- General fixed-window rate-limit counters used by sign-in and other Worker limits (also
+-- created lazily by the Worker when missing, and listed in handoff/d1-migrations.sql).
+CREATE TABLE IF NOT EXISTS rl (
+  k TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  w INTEGER NOT NULL
+);
+
 /*@q code_by_user
 SELECT code, share_id FROM referral_codes WHERE user_id = ?
 */
@@ -152,6 +160,11 @@ SELECT new_user_id, sender_id, created_at, confirm_at FROM referral_events WHERE
 
 /*@q hold_clear
 UPDATE referral_events SET hold = 0 WHERE new_user_id = ? AND hold = 1
+*/
+
+/*@q hold_release
+UPDATE referral_events SET hold = 0
+WHERE sender_id = ? AND hold = 1 AND created_at <= ?
 */
 
 /*@q plans_by_user

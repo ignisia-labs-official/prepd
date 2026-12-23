@@ -10,19 +10,19 @@ async function call(body){
   try{r=await fetch(cfg.API_URL+'/passkey',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
   catch{throw new Error('Can’t reach the server. Check your connection.')}
   let j={};try{j=await r.json()}catch{}
-  if(r.status===401&&cloud.signedIn()&&['status','remove','reg-options','reg-verify'].includes(body.a))cloud.sessionLost();
+  if(r.status===401&&cloud.signedIn()&&['status','remove'].includes(body.a))cloud.sessionLost();
   if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again.');
   return j;
 }
-export async function register(label=deviceLabel()){
+export async function register(label=deviceLabel(),password=''){
   if(!cloud.signedIn())throw new Error('Sign in first.');
-  const {options,token}=await call({a:'reg-options'});
+  const {options,token}=await call({a:'reg-options',password});
   const o={...options,challenge:u2b(options.challenge),user:{...options.user,id:u2b(options.user.id)},excludeCredentials:(options.excludeCredentials||[]).map(c=>({...c,id:u2b(c.id)}))};
   let c;
   try{c=await navigator.credentials.create({publicKey:o})}
   catch(e){throw new Error(e.name==='InvalidStateError'?'This device already has a passkey saved. Add one from another device.':e.name==='NotAllowedError'?'Cancelled.':'Couldn’t create the passkey.')}
   const r=c.response;
-  await call({a:'reg-verify',token,label,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),attestationObject:b2u(r.attestationObject),transports:r.getTransports?.()||[]}}});
+  await call({a:'reg-verify',token,label,password,response:{id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),attestationObject:b2u(r.attestationObject),transports:r.getTransports?.()||[]}}});
 }
 const assertion=c=>{const r=c.response;return {id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:c.getClientExtensionResults?.()||{},response:{clientDataJSON:b2u(r.clientDataJSON),authenticatorData:b2u(r.authenticatorData),signature:b2u(r.signature),userHandle:r.userHandle?b2u(r.userHandle):undefined}}};
 async function ask(options){

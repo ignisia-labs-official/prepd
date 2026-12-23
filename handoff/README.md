@@ -15,7 +15,14 @@ npx wrangler d1 execute prepd --remote --file=../handoff/referral-schema.sql
 
 The Worker now also reads the `user_joined` and `attachment_last_sender` blocks from this file. An older Worker without those blocks omits `joinedAt` and `lastInviteAt`; the invite prompt then stays hidden (it fails closed).
 
-Two newer tables are created lazily by the Worker on first use, so no manual migration is required for them:
+Also apply the general migration file to D1 `prepd` (database name `prepd`, Worker `prepd`). It adds the unique index on `family_members(user_id)` and the `rl` rate-limit table:
+
+```bash
+cd worker
+npx wrangler d1 execute prepd --remote --file=../handoff/d1-migrations.sql
+```
+
+Two newer tables are created lazily by the Worker on first use, so no manual migration is required for them (`rl` is also created lazily, but the migration file creates it up front):
 
 ```sql
 CREATE TABLE IF NOT EXISTS recovery_codes(user_id TEXT NOT NULL, code_hash TEXT NOT NULL, created INTEGER NOT NULL, used_at INTEGER, PRIMARY KEY(user_id, code_hash));
@@ -46,7 +53,9 @@ No email, phone, contacts, location, or link-open history is stored. Link opens 
    ```
 
    `REFERRAL_ON = "1"` is committed, so this deploy turns the feature on. To deploy quietly first, temporarily set it to `"0"`, deploy, verify, then set `"1"` and deploy again.
-3. Deploy the site (commit to the site repo; Vercel builds `app.js`, `inviteNudge.js`, `inviteRewards.js`, `receiptParser.js`, `cloud.js`, `referral.js`, `boot.js`, `sw.js`, `i18n.js`, `translate.js`, `translate-worker.js`, `recipeFinder.js`, `diet.js`, `saver.js`, `ingredientParser.js`, `ingredient-engine.js`, `index.html`, `legal.js`, `help.js`, and `lang/*.json`). The service-worker cache version is `sk-v67`. `vercel.json` CSP `connect-src` now also allows `api.codetabs.com`, `corsproxy.io` and `api.cors.lol`.
+
+   Set the Worker secrets before deploying: `TOKEN_SECRET` (existing), `TURNSTILE_SECRET` (required: sign-in and sign-up fail closed with 503 when it is missing; use `TURNSTILE_OPTIONAL=1` only for local development or tests), and `PROXY_SECRET` (required for real per-visitor IP limits). Set the same value as `PROXY_SECRET` on Worker `prepd` and as `PREPD_PROXY_SECRET` in Vercel. `vercel.json` routes `/cloud/*` to `https://prepd.ameeksinghv.workers.dev/*` and adds it as the `x-prepd-proxy` request header. Without the matching Vercel value, `/cloud` requests return 403. Without `PROXY_SECRET` on the Worker, forwarded visitor IP headers are ignored and all Vercel traffic shares one egress IP bucket.
+3. Deploy the site (commit to the site repo; Vercel builds `app.js`, `inviteNudge.js`, `inviteRewards.js`, `receiptParser.js`, `cloud.js`, `referral.js`, `boot.js`, `sw.js`, `i18n.js`, `translate.js`, `translate-worker.js`, `recipeFinder.js`, `diet.js`, `saver.js`, `ingredientParser.js`, `ingredient-engine.js`, `index.html`, `legal.js`, `help.js`, and `lang/*.json`). The service-worker cache version is `sk-v77`. The service worker uses network-first for navigations and app assets, with the cache only as an offline fallback; a navigation response is cached only when its content type is `text/html`. App asset links are root-absolute (`/boot.js`, `/app.js`, `/sw.js`, `/manifest.webmanifest`, icons). `vercel.json` CSP `connect-src` now also allows `api.codetabs.com`, `corsproxy.io` and `api.cors.lol`.
 
 ## Turn the flag off (rollback)
 
@@ -64,10 +73,10 @@ The prompt check runs once per app open after account sync, and only when no she
 
 ## Reward check (3 meals on 2 days)
 
-- The client sends no counts. After every `/sync`, the Worker reads the new account's live `mealPlans` rows from `sync_rows` (`t = 'mealPlans'`, `del = 0`), for the account id and, if the account is in a family, the family id too.
+- The client sends no counts. After every `/sync`, the Worker reads the new account's live `mealPlans` rows stored under the account's own user id from `sync_rows` (`t = 'mealPlans'`, `del = 0`). Family-shared rows are not counted.
 - A meal counts when its `data` JSON has a valid `YYYY-MM-DD` date and a non-empty `recipeId`.
 - The reward event is created once (`new_user_id` primary key) when at least 3 valid meals exist on at least 2 different dates.
-- The event starts `pending` with `confirm_at = created_at + 48h`. It becomes `confirmed` automatically when 48 hours have passed and `hold = 0`; this is applied on `/referral/status`, `/referral/share`, and `/touch`. A held event stays `pending` until cleared.
+- The event starts `pending` with `confirm_at = created_at + 48h`. It becomes `confirmed` automatically when 48 hours have passed and `hold = 0`; this is applied on `/referral/status`, `/referral/share`, and `/touch`. A held event is released automatically 7 days after it was created (`hold` cleared) and then confirms on the next check.
 - The shared week plan reads the sender's live recipes and meal plans, including family-shared rows when the sender is in a family.
 - Sender counts are `pending` and `confirmed` event counts. Rewards are computed from `confirmed` each time the client reads status:
   - 1 confirmed friend: leaf badge on the account card and 3 colour themes (Peach, Cream, Ember).
@@ -80,10 +89,11 @@ The prompt check runs once per app open after account sync, and only when no she
 
 - Sign-up returns 10 recovery codes once (`XXXXX-XXXXX`, 32-character alphabet without ambiguous characters, ~50 bits each). The app shows them with Copy all / Download right after account creation, before the passkey offer.
 - The Worker stores only `HMAC-SHA256(secret, "rc:" + userId + ":" + code)` in `recovery_codes`.
-- `POST /auth/recover` takes `{u, code, p}`: it looks up the user, matches an unused hash, marks it used, updates the password hash, and deletes all sessions. Rate-limited with the auth bucket.
+- `POST /auth/recover` takes `{u, code, p}`: it looks up the user, matches an unused hash, marks it used, updates the password hash, and deletes all sessions and all passkeys. Rate-limited with the auth bucket and a per-username bucket.
 - `POST /auth/recovery-new` requires the current password, replaces all existing codes, and returns new ones.
 - "Forgot password?" now offers "Use a recovery code" or "Use a passkey" (when the browser supports passkeys). Settings → Account has "Recovery codes" to view/regenerate after confirming the password.
 - Codes are deleted with the account. Treat the codes like passwords: anyone with a code can reset the password.
+- Adding a passkey in Settings or right after sign-up asks for the current account password. `/passkey` `reg-options` and `reg-verify` re-check it and return 403 when it is wrong.
 
 ## Signup tracking
 
@@ -118,8 +128,8 @@ The prompt check runs once per app open after account sync, and only when no she
 - One attachment and one reward per new account, enforced by `new_user_id` primary keys. One sender per new account.
 - Self-invite (same account id or same username) is ignored at sign-up.
 - Sender limits: 10 attachments in a trailing 24 hours and 40 in a trailing 7 days. Over the limit, the account is still created but no attachment is stored.
-- Rate limits: code lookup 30/hour per device and 60/hour per IP (separate rows); sign-up with a code 10/day per device and 30/day per IP (separate rows). The device limit allows more than one account on a shared device.
-- Burst hold: when the sender has at least 5 attachments in the last 24 hours and fewer than half of those accounts (including the new one) have reached the reward bar, the new event is created with `hold = 1`. There is no screen for the hold; it only stays pending.
+- Rate limits: code lookup 30/hour per device and 60/hour per IP; sign-up with a code 10/day per device and 30/day per IP; shared plan reads (`/referral/share`) 120/hour per IP. IP and device buckets are enforced independently and the IP bucket is charged first, so changing the device id cannot raise or reset the IP allowance. Malformed invite codes do not use sign-up-gate quota.
+- Burst hold: when the sender has at least 5 attachments in the last 24 hours and fewer than half of those accounts (including the new one) have reached the reward bar, the new event is created with `hold = 1`. There is no screen for the hold; it stays pending until cleared manually or released automatically after 7 days.
 
 ## Clear a hold
 
@@ -139,7 +149,7 @@ The exact statements are the `hold_list`, `hold_clear`, and `event_revoke` block
    npx wrangler d1 execute prepd --remote --command "<hold_clear statement with the id>"
    ```
 
-3. The event stays `pending` until it is 48 hours old and the sender next opens the app, loads invite status, or opens a share link. It then confirms automatically because `hold` is 0.
+3. The event stays `pending` until it is 48 hours old and the sender next opens the app, loads invite status, or opens a share link. It then confirms automatically because `hold` is 0. Held events also release automatically 7 days after creation.
 
 ## Revoke a confirmed reward
 

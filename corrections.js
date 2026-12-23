@@ -8,11 +8,12 @@ import * as cloud from './cloud.js';
 import {toGrams} from './inventoryEngine.js';
 import {suspect} from './quality.js';
 const KEY='parseCorrections';
-let st={lines:{},alias:{}},shared={};
+const dict=src=>{const o=Object.create(null);if(src&&typeof src==='object')for(const k of Object.keys(src))o[k]=src[k];return o};
+let st={lines:dict(),alias:dict()},shared=dict();
 const lk=l=>String(l||'').toLowerCase().replace(/\s+/g,' ').trim();
 const sk=k=>k.slice(0,200); // server stores line keys truncated to 200 characters
-export async function loadCorrections(){const v=(await db.appSettings.get(KEY))?.value;st=v&&v.lines?{lines:v.lines,alias:v.alias||{}}:{lines:{},alias:{}}}
-const save=()=>db.appSettings.put({key:KEY,value:st});
+export async function loadCorrections(){const v=(await db.appSettings.get(KEY))?.value;st=v&&v.lines&&typeof v.lines==='object'?{lines:dict(v.lines),alias:dict(v.alias)}:{lines:dict(),alias:dict()}}
+const save=()=>db.appSettings.put({key:KEY,value:JSON.parse(JSON.stringify(st))});
 export async function prefetch(lines){
   const keys=[...new Set(lines.map(lk))].filter(k=>k&&!(sk(k) in shared)&&!st.lines[k]).slice(0,60);
   if(!keys.length||!cloud.isReady())return;
@@ -31,7 +32,7 @@ export function apply(line,items){
 }
 // final: items the user kept (each has .orig = what the parser produced); removed: items the user deleted.
 export async function learn(final,removed=[]){
-  const by={},drop={};
+  const by=dict(),drop=dict();
   for(const i of final)if(i.orig&&i.display)(by[lk(i.display)]||=[]).push(i);
   for(const i of removed)if(i.orig&&i.display)(drop[lk(i.display)]||=[]).push(i.orig.name);
   let changed=false;

@@ -1,5 +1,20 @@
 {
   "cleanUrls": true,
+  "routes": [
+    {
+      "src": "/cloud/(.*)",
+      "dest": "https://prepd.ameeksinghv.workers.dev/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-prepd-proxy" },
+          "args": "$PREPD_PROXY_SECRET",
+          "env": ["PREPD_PROXY_SECRET"]
+        }
+      ]
+    }
+  ],
   "redirects": [
     {
       "source": "/landing",
@@ -19,10 +34,6 @@
     }
   ],
   "rewrites": [
-    {
-      "source": "/cloud/:path*",
-      "destination": "https://prepd.ameeksinghv.workers.dev/:path*"
-    },
     {
       "source": "/((?!landing(?:/|$)).*)",
       "destination": "/index"

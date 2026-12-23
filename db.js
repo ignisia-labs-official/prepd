@@ -162,7 +162,7 @@ export function cleanRow(r){
   return {t,id:String(id),u,d,v};
 }
 
-let quiet=0,tBk=0,tCh=0,onChange=null,tomb={},tombTimer=0,tombLoaded=false,lastId=0,fullScan=true,bkDirty=0,lastBk=0,backingUp=false,gen=0;
+let tBk=0,tCh=0,onChange=null,tomb={},tombTimer=0,tombLoaded=false,lastId=0,fullScan=true,bkDirty=0,lastBk=0,backingUp=false,gen=0;
 const DELETE_KEY='prepd_backup_deleted_at';let deleteIntent=0;
 const readDeleteIntent=()=>{try{return Math.max(deleteIntent,Number(localStorage.getItem(DELETE_KEY))||0)}catch{return deleteIntent}};
 const markDeleteIntent=()=>{deleteIntent=Date.now();try{localStorage.setItem(DELETE_KEY,String(deleteIntent))}catch{}};
@@ -171,7 +171,9 @@ const dirty=new Map(),now=Date.now,nid=()=>lastId=Math.max(now()*1000+Math.floor
 // An edit gets a timestamp newer than the copy this device last saw, even when this device's clock is
 // behind another device's clock. A plain Date.now() here would make the server drop the edit as older.
 export const nextStamp=prev=>Math.max(now(),(Number(prev)||0)+1);
-export const quietly=async f=>{quiet++;try{return await f()}finally{quiet--}};
+// Remote data is written in one transaction marked with _prepdRemote. Hooks check that transaction,
+// never a module-global flag, so a local edit made while a sync is running is still tracked.
+const isRemoteTx=tx=>!!(tx&&tx._prepdRemote);
 export const setOnChange=f=>{onChange=f};
 export async function loadTombstones(){
   if(!tombLoaded){
@@ -187,19 +189,24 @@ export async function loadTombstones(){
   }
   return tomb;
 }
-const saveTomb=()=>{clearTimeout(tombTimer);tombTimer=setTimeout(async()=>{try{await loadTombstones();await db.appSettings.put({key:TOMB_KEY,value:tomb})}catch{}},300)};
+const writeTomb=()=>tombLoaded?db.appSettings.put({key:TOMB_KEY,value:tomb}).catch(()=>{}):loadTombstones().then(()=>db.appSettings.put({key:TOMB_KEY,value:tomb})).catch(()=>{});
+// Write tombstones now. Called on pagehide and when the tab is hidden, when a 300 ms timer may not fire.
+const flushTomb=()=>{clearTimeout(tombTimer);tombTimer=0;return writeTomb()};
+const saveTomb=()=>{clearTimeout(tombTimer);tombTimer=setTimeout(writeTomb,300)};
+if(typeof addEventListener==='function')addEventListener('pagehide',flushTomb);
+if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushTomb()});
 const mark=(t,id)=>dirty.set(t+'|'+id,now());
 const markGone=(t,id,u)=>{(tomb[t]||(tomb[t]={}))[String(id)]=(+u||0)>0?u:now();mark(t,id);saveTomb()};
 for(const t of TABLES){
-  db[t].hook('creating',(pk,o)=>{if(quiet)return;clearDeleteIntent();if(o)o._u=now();const k=pk===undefined?nid():pk;mark(t,k);scheduleAutoBackup();if(pk===undefined)return k});
-  db[t].hook('updating',(m,pk,o)=>{if(quiet)return;mark(t,pk);scheduleAutoBackup();return {_u:nextStamp(o&&o._u)}});
-  db[t].hook('deleting',(pk,o)=>{if(quiet)return;markGone(t,pk,nextStamp(o&&o._u));markDeleteIntent();scheduleAutoBackup()});
+  db[t].hook('creating',(pk,o,tx)=>{if(isRemoteTx(tx))return;clearDeleteIntent();if(o)o._u=now();const k=pk===undefined?nid():pk;mark(t,k);scheduleAutoBackup();if(pk===undefined)return k});
+  db[t].hook('updating',(m,pk,o,tx)=>{if(isRemoteTx(tx))return;mark(t,pk);scheduleAutoBackup();return {_u:nextStamp(o&&o._u)}});
+  db[t].hook('deleting',(pk,o,tx)=>{if(isRemoteTx(tx))return;markGone(t,pk,nextStamp(o&&o._u));markDeleteIntent();scheduleAutoBackup()});
 }
 const bk=k=>/^(backup_|backupCursor|sync_tomb$)/.test(String(k||''));
-db.appSettings.hook('creating',(pk,o)=>{if(quiet||!o)return;if(!bk(o.key))clearDeleteIntent();o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}
+db.appSettings.hook('creating',(pk,o,tx)=>{if(isRemoteTx(tx)||!o)return;if(!bk(o.key))clearDeleteIntent();o._u=o._u||now();if(!bk(o.key)){if(!LOCAL_SETTING.test(o.key))mark('settings',o.key);scheduleAutoBackup()}
 });
-db.appSettings.hook('updating',(m,pk,o)=>{if(quiet)return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:nextStamp(o&&o._u)}});
-db.appSettings.hook('deleting',pk=>{if(quiet)return;if(!bk(pk)&&!LOCAL_SETTING.test(pk))markDeleteIntent()});
+db.appSettings.hook('updating',(m,pk,o,tx)=>{if(isRemoteTx(tx))return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:nextStamp(o&&o._u)}});
+db.appSettings.hook('deleting',(pk,o,tx)=>{if(isRemoteTx(tx)||bk(pk)||LOCAL_SETTING.test(pk))return;markGone('settings',pk,nextStamp(o&&o._u));markDeleteIntent();scheduleAutoBackup()});
 export async function collectDelta(since,at){
   await loadTombstones();
   const t0=now(),full=fullScan||(!since&&!at),out=[],keys=[...dirty.keys()];
@@ -210,7 +217,7 @@ export async function collectDelta(since,at){
     const after=(u,key)=>all||u>since||(u===since&&!!at&&key>at);
     TABLES.forEach((t,i)=>{for(const r of rows[i]){const u=r._u||0,key=t+'|'+r.id;if(after(u,key)||dirty.has(key))out.push({t,id:String(r.id),u,d:0,v:r})}});
     for(const s of st){if(LOCAL_SETTING.test(s.key))continue;const u=s._u||0,key='settings|'+s.key;if(after(u,key)||dirty.has(key))out.push({t:'settings',id:s.key,u,d:0,v:s})}
-    for(const t of TABLES)for(const [id,ts] of Object.entries(tomb[t]||{})){const key=t+'|'+id;if(after(ts,key)||dirty.has(key))out.push({t,id,u:ts,d:1,v:null})}
+    for(const t of [...TABLES,'settings'])for(const [id,ts] of Object.entries(tomb[t]||{})){const key=t+'|'+id;if(after(ts,key)||dirty.has(key))out.push({t,id,u:ts,d:1,v:null})}
   }else{
     const by={};
     for(const k of keys){const i=k.indexOf('|');(by[k.slice(0,i)]||(by[k.slice(0,i)]=[])).push(k.slice(i+1))}
@@ -235,30 +242,45 @@ export async function collectDelta(since,at){
     }
   }};
 }
+// Same winner rule as the Worker upsert: higher stamp wins; on equal stamps a delete beats a put,
+// and two different puts at the same stamp compare data so every device keeps the same copy.
+export function remoteBeats(remote,localRow,localTomb=0){
+  const ru=+remote?.u||0,rd=remote?.d?1:0,has=!!localRow,lt=has?+(localRow._u)||0:+localTomb||0,ld=has?0:1;
+  if(ru!==lt)return ru>lt;
+  if(rd!==ld)return rd>ld;
+  if(rd)return false;
+  return JSON.stringify(remote?.v??null)>JSON.stringify(localRow??null);
+}
 export async function applyRemote(rows){
   if(!Array.isArray(rows)||!rows.length)return 0;
   await loadTombstones();
   const by={};
   for(const raw of rows){const r=cleanRow(raw);if(!r)continue;(by[r.t]||(by[r.t]=[])).push(r)}
-  if(!Object.keys(by).length)return 0;
+  const tables=Object.keys(by).filter(t=>t==='settings'||TABLES.includes(t));
+  if(!tables.length)return 0;
   let n=0,tc=0;
-  await quietly(async()=>{
-    for(const [t,rs] of Object.entries(by)){
-      const s=t==='settings';if(!s&&!TABLES.includes(t))continue;
-      const tb=s?db.appSettings:db[t],ids=rs.map(r=>s?r.id:+r.id),cur=await tb.bulkGet(ids),puts=[],dels=[];
-      rs.forEach((r,i)=>{
-        const c=cur[i],cu=c?._u||0,tm=tomb[t]?.[r.id]||0;
+  await db.transaction('rw',[...TABLES.map(t=>db[t]),db.appSettings],async tx=>{
+    tx._prepdRemote=true;
+    for(const t of tables){
+      const s=t==='settings',tb=s?db.appSettings:db[t],rs=by[t],ids=rs.map(r=>s?r.id:+r.id);
+      const cur=await tb.bulkGet(ids),state=new Map();
+      rs.forEach((r,i)=>{if(!state.has(r.id))state.set(r.id,{row:cur[i],tomb:+(tomb[t]?.[r.id]||0)})});
+      const puts=new Map(),dels=new Set();
+      for(const r of rs){
+        const st=state.get(r.id);
         if(r.d){
-          if(r.u>tm){(tomb[t]||(tomb[t]={}))[r.id]=r.u;tc=1}
-          if(c&&cu<=r.u)dels.push(ids[i]);
+          if(r.u>st.tomb){st.tomb=r.u;(tomb[t]||(tomb[t]={}))[r.id]=r.u;tc=1}
+          if(st.row&&remoteBeats(r,st.row,st.tomb)){st.row=undefined;dels.add(r.id);puts.delete(r.id)}
         }else{
-          if(tm>=r.u)return;
-          if(!c||cu<r.u){puts.push(r.v);if(tm){delete tomb[t][r.id];tc=1}}
+          if(!remoteBeats(r,st.row,st.tomb))continue;
+          // An equal-stamp delete beats a put, so a winning put is always newer than the tombstone.
+          st.row=r.v;puts.set(r.id,r.v);dels.delete(r.id);
+          if(st.tomb||tomb[t]?.[r.id]){st.tomb=0;delete tomb[t][r.id];tc=1}
         }
-      });
-      if(puts.length)await tb.bulkPut(puts);
-      if(dels.length)await tb.bulkDelete(dels);
-      n+=puts.length+dels.length;
+      }
+      if(puts.size)await tb.bulkPut([...puts.values()]);
+      if(dels.size)await tb.bulkDelete([...dels]);
+      n+=puts.size+dels.size;
     }
   });
   if(tc)saveTomb();
@@ -271,7 +293,7 @@ export async function exportUserData(){
   TABLES.forEach((t,i)=>d[t]=rows[i]);
   return JSON.stringify(d);
 }
-export const importUserData=json=>quietly(async()=>{
+export const importUserData=async json=>{
   let d;try{d=typeof json==='string'?JSON.parse(json):json}catch{throw new Error('Not a SmartKitchen backup.')}
   if(!isObj(d)||d.app!=='SmartKitchen')throw new Error('Not a SmartKitchen backup.');
   const data={};
@@ -291,17 +313,23 @@ export const importUserData=json=>quietly(async()=>{
     const v=cleanSettingValue(raw,key);if(v)settings.push(v);
   }
   const tb=cleanTombstones(d.tombstones);
-  await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES){await db[t].clear();if(data[t].length)await db[t].bulkPut(data[t])}});
-  if(settings.length)await db.appSettings.bulkPut(settings);
+  await db.transaction('rw',[...TABLES.map(t=>db[t]),db.appSettings],async tx=>{
+    tx._prepdRemote=true;
+    for(const t of TABLES){await db[t].clear();if(data[t].length)await db[t].bulkPut(data[t])}
+    if(settings.length)await db.appSettings.bulkPut(settings);
+    await db.appSettings.put({key:TOMB_KEY,value:tb});
+  });
   tomb=tb;tombLoaded=true;fullScan=true;dirty.clear();clearDeleteIntent();
-  await db.appSettings.put({key:TOMB_KEY,value:tomb}).catch(()=>{});
-});
-export const clearUserData=()=>quietly(async()=>{
+};
+export const clearUserData=async()=>{
   gen++;clearTimeout(tBk);clearTimeout(tCh);clearTimeout(tombTimer);tBk=tCh=tombTimer=0;bkDirty=0;
-  await db.transaction('rw',TABLES.map(t=>db[t]),async()=>{for(const t of TABLES)await db[t].clear()});
-  await db.appSettings.clear();
+  await db.transaction('rw',[...TABLES.map(t=>db[t]),db.appSettings],async tx=>{
+    tx._prepdRemote=true;
+    for(const t of TABLES)await db[t].clear();
+    await db.appSettings.clear();
+  });
   tomb={};tombLoaded=true;fullScan=true;dirty.clear();clearDeleteIntent();
-});
+};
 async function runBackup(){
   if(backingUp||!bkDirty)return;
   backingUp=true;const g=gen;
@@ -316,7 +344,7 @@ async function runBackup(){
   }finally{backingUp=false}
 }
 export function scheduleAutoBackup(){
-  if(quiet||backingUp)return;
+  if(backingUp)return;
   bkDirty=1;
   clearTimeout(tBk);tBk=setTimeout(()=>runBackup().catch(()=>{}),Math.max(4000,lastBk+6e4-now()));
   clearTimeout(tCh);tCh=setTimeout(()=>{try{onChange?.()}catch{}},3000);

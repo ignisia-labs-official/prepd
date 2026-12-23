@@ -31,3 +31,12 @@ simple = { limit = 30, period = 60 }
 [vars]
 ALLOWED_ORIGINS = "https://go-prepd.vercel.app"
 REFERRAL_ON = "1"
+
+# Secrets for the `prepd` Worker (set with `cd worker && npx wrangler secret put NAME`):
+#   TURNSTILE_SECRET  Required for sign in and sign up. When it is empty those routes return 503.
+#   PROXY_SECRET      Required for real per-visitor IPs. Every request must carry a matching
+#                     `x-prepd-proxy` header. Set PREPD_PROXY_SECRET in Vercel to the same value
+#                     so its /cloud route adds it. Without it, forwarded IP headers are ignored
+#                     and all Vercel traffic shares the egress IP bucket.
+#   TOKEN_SECRET      Signs sessions and short-lived passkey/recovery tokens (32+ characters).
+# For local tests only, TURNSTILE_OPTIONAL = "1" skips the bot check when no secret is set.

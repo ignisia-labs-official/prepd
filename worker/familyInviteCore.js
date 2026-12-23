@@ -141,9 +141,25 @@ export async function joinWithCode(env, Q, user, rawCode, opts = {}) {
   if (!(Number(row.expires) > now)) throw badJoin();
   const fam = await first(env, Q, 'family_by_id', row.family_id);
   if (!fam || !fam.id) throw badJoin();
-  const res = await run(env, Q, 'join_code_consume', uid, now, code, now);
-  if (changesOf(res) !== 1) throw badJoin();
-  await run(env, Q, 'member_insert', fam.id, uid, 'member', now);
+  // Consume the code and add the member in one batch. member_insert only fires when the
+  // code was consumed by this user, and a unique conflict on user_id rolls the code back.
+  let res;
+  try {
+    res = await env.DB.batch([
+      stmt(env, Q, 'join_code_consume', uid, now, code, now),
+      stmt(env, Q, 'member_insert', fam.id, uid, 'member', now, code)
+    ]);
+  } catch (e) {
+    if (/unique|constraint|primary key/i.test(String(e?.message || e))) {
+      const ex = await first(env, Q, 'member_by_user', uid);
+      if (ex) throw new E('Leave your current family before joining another.', 400);
+      throw badJoin();
+    }
+    throw e;
+  }
+  const consumed = changesOf(res && res[0]);
+  const joined = changesOf(res && res[1]);
+  if (consumed !== 1 || joined !== 1) throw badJoin();
   return { ok: 1, accepted: true, familyId: fam.id, familyName: fam.name };
 }
 

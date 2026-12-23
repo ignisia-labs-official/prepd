@@ -8,7 +8,7 @@ for (const m of SQL_TEXT.matchAll(/\/\*\s*@q\s+([a-z0-9_]+)\s*\n([\s\S]*?)\*\//g
 const REQUIRED = [
   'code_by_user', 'code_insert', 'code_update', 'sender_by_code', 'sender_by_share', 'user_by_id', 'user_family',
   'attachment_get', 'attachment_insert', 'attachment_mark_rewarded', 'attachment_sender_day', 'attachment_sender_week', 'attachment_24h',
-  'events_for_attachments_24h', 'event_exists', 'event_insert', 'event_confirm_due', 'event_counts',
+  'events_for_attachments_24h', 'event_exists', 'event_insert', 'event_confirm_due', 'hold_release', 'event_counts',
   'plans_by_user', 'recipes_by_user', 'delete_events', 'event_revoke', 'delete_attachments', 'delete_codes',
   'limit_get', 'limit_upsert', 'limit_prune', 'user_joined', 'attachment_last_sender'
 ];
@@ -17,6 +17,10 @@ for (const n of REQUIRED) {
 }
 
 const HOUR = 3600000, DAY = 86400000, WEEK = 7 * DAY, PENDING_MS = 48 * HOUR;
+const HOLD_RELEASE_MS = WEEK;
+// Device buckets are per-browser; IP buckets aggregate every device behind one address and are
+// enforced independently, so a fresh device id can never raise or reset the IP allowance.
+const LOOKUP_DEVICE_MAX = 30, LOOKUP_IP_MAX = 60, SIGNUP_DEVICE_MAX = 10, SIGNUP_IP_MAX = 30, SHARE_IP_MAX = 120;
 const DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/, CODE_RE = /^[A-Z0-9]{8}$/, SHARE_RE = /^[A-Za-z0-9_-]{20,64}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, SLOTS = ['breakfast', 'lunch', 'dinner'];
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -48,7 +52,6 @@ const newShareId = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
 const notFound = () => new E('Not found', 404);
 const normCode = v => String(v || '').trim().toUpperCase();
 const codesOf = raw => (Array.isArray(raw) ? raw : [raw]).map(normCode).filter(c => CODE_RE.test(c)).slice(0, 4);
-const hasInvite = raw => Array.isArray(raw) ? raw.some(x => String(x ?? '').trim()) : !!String(raw ?? '').trim();
 const parseData = raw => {
   if (raw && typeof raw === 'object') return raw;
   if (typeof raw !== 'string') return null;
@@ -69,22 +72,26 @@ const addDays = (date, n) => {
   return d.toISOString().slice(0, 10);
 };
 
-// Saved plans and recipes live under the user id, and under the family id when the user belongs to a family.
-async function readRows(env, userId, name) {
-  const ids = [userId];
-  const fam = await first(env, 'user_family', userId);
-  if (fam && fam.family_id) ids.push(fam.family_id);
+const parsedRows = list => list.map(raw => parseData(raw?.data)).filter(Boolean);
+function mergeRows(...groups) {
   const byId = new Map();
   let anon = 0;
-  for (const uid of ids) {
-    for (const raw of await all(env, name, uid)) {
-      const row = parseData(raw?.data);
-      if (!row) continue;
-      const key = row.id != null ? 'id:' + String(row.id) : 'row:' + (anon++);
-      if (!byId.has(key)) byId.set(key, row);
-    }
+  for (const row of groups.flat()) {
+    const key = row.id != null ? 'id:' + String(row.id) : 'row:' + (anon++);
+    if (!byId.has(key)) byId.set(key, row);
   }
   return [...byId.values()];
+}
+// Rows stored under one id only (the user's own rows).
+async function ownRows(env, userId, name) {
+  return mergeRows(parsedRows(await all(env, name, userId)));
+}
+// Saved plans and recipes live under the user id, and under the family id when the user belongs to a family.
+async function readRows(env, userId, name) {
+  const groups = [parsedRows(await all(env, name, userId))];
+  const fam = await first(env, 'user_family', userId);
+  if (fam && fam.family_id) groups.push(parsedRows(await all(env, name, fam.family_id)));
+  return mergeRows(...groups);
 }
 
 async function ensureCode(env, userId) {
@@ -101,6 +108,8 @@ async function ensureCode(env, userId) {
 }
 
 async function confirmDue(env, senderId, t = Date.now()) {
+  // Held events are released after a week so they never stay pending forever.
+  await run(env, 'hold_release', senderId, t - HOLD_RELEASE_MS);
   await run(env, 'event_confirm_due', t, senderId, t);
 }
 
@@ -139,6 +148,12 @@ async function deviceKey(device, ip) {
   const dev = String(device || '');
   return DEVICE_RE.test(dev) ? 'dev:' + dev : 'dev:none:' + await ipKey(ip);
 }
+// Charge the IP bucket first and always, then the device bucket. Refused device attempts still
+// count against the IP allowance, and rotating the device id cannot bypass the IP cap.
+async function hitDeviceAndIp(env, device, ip, action, t, win, deviceMax, ipMax) {
+  await hitLimit(env, await ipKey(ip), action, t, win, ipMax);
+  await hitLimit(env, await deviceKey(device, ip), action, t, win, deviceMax);
+}
 
 export async function referralStatus(env, userId) {
   if (!referralOn(env)) throw notFound();
@@ -163,8 +178,7 @@ export async function referralRotate(env, userId) {
 export async function referralLookup(env, rawCode, device, ip) {
   if (!referralOn(env)) throw notFound();
   const t = Date.now();
-  await hitLimit(env, await deviceKey(device, ip), 'code_lookup', t, HOUR, 30);
-  await hitLimit(env, await ipKey(ip), 'code_lookup', t, HOUR, 60);
+  await hitDeviceAndIp(env, device, ip, 'code_lookup', t, HOUR, LOOKUP_DEVICE_MAX, LOOKUP_IP_MAX);
   const code = normCode(rawCode);
   if (!CODE_RE.test(code)) throw new E('This invite link is not valid.', 404);
   const r = await first(env, 'sender_by_code', code);
@@ -172,13 +186,15 @@ export async function referralLookup(env, rawCode, device, ip) {
   return { ok: 1, shareId: r.share_id };
 }
 
-export async function referralShare(env, rawId) {
+export async function referralShare(env, rawId, ip = 'x') {
   if (!referralOn(env)) throw notFound();
+  const t = Date.now();
+  await hitLimit(env, await ipKey(ip), 'share_view', t, HOUR, SHARE_IP_MAX);
   const id = String(rawId || '');
   if (!SHARE_RE.test(id)) throw new E('This shared plan is not available.', 404);
   const row = await first(env, 'sender_by_share', id);
   if (!row) throw new E('This shared plan is not available.', 404);
-  const senderId = row.user_id, t = Date.now(), day = new Date(t).toISOString().slice(0, 10);
+  const senderId = row.user_id, day = new Date(t).toISOString().slice(0, 10);
   await confirmDue(env, senderId, t);
   const counts = await first(env, 'event_counts', senderId);
 
@@ -225,10 +241,10 @@ export async function referralShare(env, rawId) {
 
 export async function referralSignupGate(env, rawCode, device, ip) {
   if (!referralOn(env)) return;
-  if (!hasInvite(rawCode)) return;
+  // Only well-formed invite codes use the quota, so typos and junk cannot burn signup attempts.
+  if (!codesOf(rawCode).length) return;
   const t = Date.now();
-  await hitLimit(env, await deviceKey(device, ip), 'signup_code', t, DAY, 10);
-  await hitLimit(env, await ipKey(ip), 'signup_code', t, DAY, 30);
+  await hitDeviceAndIp(env, device, ip, 'signup_code', t, DAY, SIGNUP_DEVICE_MAX, SIGNUP_IP_MAX);
 }
 
 // Resolves the first valid, non-self invite code and records the attachment. The day/week caps
@@ -263,9 +279,11 @@ export async function referralAfterSync(env, userId) {
     await run(env, 'attachment_mark_rewarded', Date.now(), userId);
     return;
   }
+  // Count only plans stored under the invitee's own user id. Family-shared rows are skipped:
+  // otherwise an invitee who joins the sender's family would inherit the sender's meal plans.
   const dates = new Set();
   let meals = 0;
-  for (const p of await readRows(env, userId, 'plans_by_user')) {
+  for (const p of await ownRows(env, userId, 'plans_by_user')) {
     if (!validPlan(p)) continue;
     meals++;
     dates.add(p.date);

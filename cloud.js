@@ -82,8 +82,9 @@ async function clearPush(removeServer){
   if(removeServer){try{await api('/push/delete',{endpoint:sub.endpoint})}catch{}}
   try{await sub.unsubscribe()}catch{}
 }
-async function clearAccountData(pushAlreadyCleared=false){
-  if(!pushAlreadyCleared)await clearPush(false);
+async function clearAccountData(){
+  // Local unsubscribe only. Server push rows are removed on explicit sign-out or account delete, after auth.
+  await clearPush(false);
   clearSyncKeys();clearTimers();
   forgetDynamic();drop();ls('prepd_username',null);ls('prepd_owner',null);
   await clearUserData();
@@ -97,15 +98,13 @@ function storedAccountMatches(){
   try{if(user.username)ls('prepd_sync_'+me,null)}catch{}
   detach();invalidated=true;return false;
 }
-async function prepareSwitch(target){
-  const prev=ls('prepd_owner')||user?.username||syncOwner();
-  if(prev&&prev.toLowerCase()!==String(target||'').toLowerCase())await clearPush(true);
-}
 async function adopt(r){
   const name=String(r?.username||'').trim();
   if(!NAME.test(name))throw new Error('Sign-in failed. Try again.');
   const prev=ls('prepd_owner')||syncOwner();
-  if(prev&&prev.toLowerCase()!==name.toLowerCase())await clearAccountData(true);
+  // Only clear the old account after the server accepts the new sign-in. A failed sign-in keeps the
+  // current push subscription and local data intact.
+  if(prev&&prev.toLowerCase()!==name.toLowerCase())await clearAccountData();
   ls('prepd_username',name);ls('prepd_owner',name);user={username:name};invalidated=false;
   return name;
 }
@@ -147,7 +146,6 @@ export async function signUp(name,password,c){
   if(!enabled)throw new Error('Accounts need the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
   if(String(password).length<8)throw new Error('Use a password with at least 8 characters.');
-  await prepareSwitch(u);
   const r=await api('/auth/signup',{u,p:password,age13:!!c?.age13,agree:!!c?.agree,v:c?.v||'',invite:c?.invite||null,device:c?.device||null,ref:c?.ref||refOf()});
   recoveryCodes=Array.isArray(r?.recoveryCodes)?r.recoveryCodes.filter(x=>typeof x==='string'&&x.length<=20).slice(0,20):[];
   return adopt(r);
@@ -166,19 +164,17 @@ export async function newRecoveryCodes(password){
 export async function signIn(name,password){
   if(!enabled)throw new Error('Sign-in needs the cloud backend, which isn’t set up.');
   const u=String(name).trim();checkName(u);
-  await prepareSwitch(u);
   return adopt(await api('/auth/signin',{u,p:String(password)}));
 }
 export async function signInWithToken(r){
   if(!r?.username)throw new Error('Passkey sign-in failed. Use your password.');
-  await prepareSwitch(String(r.username).trim());
   return adopt(r);
 }
 export async function signOut(){
-  let revoked=false,pushCleared=false;
+  let revoked=false;
   const had=!!(user||ls('prepd_username'));
-  try{if(had){await clearPush(true);pushCleared=true;await api('/auth/signout');revoked=true}}catch{}
-  await clearAccountData(pushCleared);
+  try{if(had){await clearPush(true);await api('/auth/signout');revoked=true}}catch{}
+  await clearAccountData();
   return revoked;
 }
 export const verifyPassword=async p=>{if(!user)throw new Error('You’re not signed in.');await api('/auth/verify',{p:String(p)})};
@@ -306,9 +302,18 @@ export async function getCorrections(keys){
     return out;
   }catch{return {}}
 }
+// Returns the stored profile, null when the server confirms none exists, or undefined when the lookup
+// failed (network, HTTP error, timeout or bad reply). Callers must not cache a failure as permanent.
 export async function getProfile(key){
-  if(!user)return null;
-  try{const {p}=await api('/profile/get',{key});if(!p||typeof p!=='object'||Array.isArray(p))return null;const pc=numOf(p.pc,0,5000,null),d=numOf(p.d,0,20,null);return pc||d?{pc:pc||null,d:d||null,src:'cloud'}:null}catch{return null}
+  if(!user)return undefined;
+  try{
+    const r=await api('/profile/get',{key});
+    if(!r||typeof r!=='object'||Array.isArray(r))return undefined;
+    const p=r.p;
+    if(p==null)return null;
+    if(typeof p!=='object'||Array.isArray(p))return undefined;
+    const pc=numOf(p.pc,0,5000,null),d=numOf(p.d,0,20,null);return pc||d?{pc:pc||null,d:d||null,src:'cloud'}:null;
+  }catch{return undefined}
 }
 export async function contributeProfile(key,pc,d){if(user)try{await api('/profile/put',{key,pc:pc||null,d:d||null})}catch{}}
 export async function savePushSub(sub,tz){if(!user)return false;await api('/push/save',{sub,tz:tz||null});return true}
