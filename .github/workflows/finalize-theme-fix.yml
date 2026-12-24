@@ -1,0 +1,58 @@
+name: finalize-theme-fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Apply changes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, pathlib, base64, gzip
+          old=subprocess.check_output(['git','show','8df889c085301b3505c1751b80b7921fb98d6276:index.html']).decode('utf-8')
+          B64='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'
+          block=gzip.decompress(base64.b64decode(B64)).decode('utf-8')
+          new,n=re.subn(r'html\[data-theme="(?:peach|cream|ember|sunset|ocean|forest)"\]\{[^}]*\}\n?','',old)
+          assert n==6, n
+          assert '</style>' in new
+          new=new.replace('</style>',block+'\n</style>',1)
+          assert 'html[data-theme="peach"]{' in new and 'Prepd themes: exact pre-update default' in new
+          pathlib.Path('index.html').write_text(new,encoding='utf-8')
+          p=pathlib.Path('app.js'); s=p.read_text(encoding='utf-8')
+          old_theme="const THEME_COL = { peach: '#b83c0b', cream: '#855600', ember: '#ff8a4c', sunset: '#6d28d9', ocean: '#0369a1', forest: '#1b6f37' };"
+          new_theme="const THEME_COL = { peach: '#a82e00', cream: '#0d5c5a', ember: '#ff8a4c', sunset: '#ff8fc7', ocean: '#4cc9f0', forest: '#7ee29b' };"
+          assert s.count(old_theme)==1, s.count(old_theme)
+          s=s.replace(old_theme,new_theme)
+          old_cols="const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, cols = ['var(--acc)'];"
+          new_cols="const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, cols = ['var(--cf1)', 'var(--cf2)', 'var(--cf3)', 'var(--cf4)', 'var(--cf5)'];"
+          assert s.count(old_cols)==1, s.count(old_cols)
+          s=s.replace(old_cols,new_cols)
+          p.write_text(s,encoding='utf-8')
+          p=pathlib.Path('boot.js'); s=p.read_text(encoding='utf-8')
+          old_boot="if(bg)m.setAttribute('content',bg)"
+          new_boot="if(/^#[0-9a-f]{3}$/i.test(bg))bg='#'+bg[1]+bg[1]+bg[2]+bg[2]+bg[3]+bg[3];if(bg)m.setAttribute('content',bg)"
+          assert s.count(old_boot)==1, s.count(old_boot)
+          p.write_text(s.replace(old_boot,new_boot),encoding='utf-8')
+          p=pathlib.Path('manifest.webmanifest'); s=p.read_text(encoding='utf-8')
+          s=re.sub(r'"background_color":"[^"]*"', '"background_color":"#ffffff"', s, count=1)
+          s=re.sub(r'"theme_color":"[^"]*"', '"theme_color":"#ff4d3d"', s, count=1)
+          assert '"background_color":"#ffffff"' in s and '"theme_color":"#ff4d3d"' in s
+          p.write_text(s,encoding='utf-8')
+          pathlib.Path('.github/workflows/finalize-theme-fix.yml').unlink()
+          PY
+      - name: Commit and push
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Restore pre-update default theme and redesign colour themes"
+          git push origin HEAD:main
