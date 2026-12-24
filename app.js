@@ -165,7 +165,7 @@ const askNotif = () => { try { if (notifState() === 'default') Notification.requ
 const pop = (el, dx = 0) => !reduce && el.animate([{ opacity: 0, transform: `translateX(${dx}px) translateY(${dx ? 0 : 10}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1)' });
 function burst(el) {
   if (reduce || !el) return;
-  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, cols = ['var(--acc)'];
+  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, cols = ['var(--cf1)', 'var(--cf2)', 'var(--cf3)', 'var(--cf4)', 'var(--cf5)'];
   for (let i = 0; i < 10; i++) {
     const s = document.createElement('span'), a = i / 10 * Math.PI * 2, d = 50 + Math.random() * 45;
     s.className = 'bp'; s.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % cols.length]};border-radius:${i % 2 ? '50%' : '.2rem'};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 30}px;--r:${(Math.random() - .5) * 180}deg`;
@@ -1255,7 +1255,7 @@ function inviteSheet() {
   }
   const sh = sheet(`<h3>Invite friends</h3><div class="note">Loading…</div>`, () => { if (tab === 'settings' && !SHARED && document.body.contains(m)) render(); });
   let s = referral.status() || null;
-  const THEME_COL = { peach: '#b83c0b', cream: '#855600', ember: '#ff8a4c', sunset: '#6d28d9', ocean: '#0369a1', forest: '#1b6f37' };
+  const THEME_COL = { peach: '#a82e00', cream: '#0d5c5a', ember: '#ff8a4c', sunset: '#ff8fc7', ocean: '#4cc9f0', forest: '#7ee29b' };
   const copy = async text => {
     try { await navigator.clipboard.writeText(text); toast('Link copied'); return true } catch { }
     try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) toast('Link copied'); return ok } catch { return false }
