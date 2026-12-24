@@ -1,0 +1,50 @@
+name: Finish trailing slash canonical and sitemap
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  fix:
+    if: contains(github.event.head_commit.message, 'canonical sitemap trailing slash')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update canonical, og:url, JSON-LD and sitemap URLs
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          files = sorted(pathlib.Path('landing/alternatives').glob('*.html'))
+          files += sorted(pathlib.Path('landing/guides').glob('*.html'))
+          urlpat = re.compile(rb'https://go-prepd\.vercel\.app/landing/((?:alternatives|guides)/[a-z0-9-]+)(?![a-z0-9/-])')
+          for p in files:
+              data = p.read_bytes()
+              new, n = urlpat.subn(rb'https://go-prepd.vercel.app/landing/\1/', data)
+              if n:
+                  p.write_bytes(new)
+                  print(p, n)
+          p = pathlib.Path('sitemap.xml')
+          data = p.read_bytes()
+          locpat = re.compile(rb'<loc>https://go-prepd\.vercel\.app/landing/((?:alternatives|guides)/[a-z0-9-]+)</loc>')
+          new, n = locpat.subn(rb'<loc>https://go-prepd.vercel.app/landing/\1/</loc>', data)
+          p.write_bytes(new)
+          print(p, n)
+          PY
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run tests
+        run: npm test
+      - name: Commit and push
+        run: |
+          if git diff --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add landing/alternatives/*.html landing/guides/*.html sitemap.xml
+          git rm .github/workflows/fix-landing-canonical.yml
+          git commit -m "Use trailing slash URLs in canonical tags, JSON-LD and sitemap"
+          git push origin HEAD:main
