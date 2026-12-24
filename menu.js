@@ -7,7 +7,7 @@ st.textContent=`.dd{position:relative;display:block;width:100%;padding-block:.8r
 .dd:after{content:"";position:absolute;inset-inline-end:.95rem;top:50%;width:.42rem;height:.42rem;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:translateY(-70%) rotate(45deg);transition:transform .32s var(--bounce)}
 .dd.open:after{transform:translateY(-25%) rotate(225deg)}
 .f>.dd{flex:.7}
-.ddm{position:fixed;z-index:90;background:#fff;border:2px solid var(--line);box-shadow:0 12px 32px rgba(120,20,15,.2);border-radius:1.2rem;padding:.3rem;overflow:auto;opacity:0;transform:scale(.9) translateY(-6px);transition:opacity .12s,transform .14s var(--ease)}
+.ddm{position:fixed;z-index:90;background:var(--card);border:2px solid var(--line);box-shadow:0 12px 32px var(--sh);border-radius:1.2rem;padding:.3rem;overflow:auto;opacity:0;transform:scale(.9) translateY(-6px);transition:opacity .12s,transform .14s var(--ease)}
 .ddm.on{opacity:1;transform:none;transition:opacity .15s,transform .34s var(--bounce)}
 .ddo{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;background:none;color:var(--ink);box-shadow:none;border-radius:.8rem;padding:.65rem .8rem;font-weight:500;text-align:start;transition:background .15s,transform .15s var(--bounce)}
 .ddo:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}

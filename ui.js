@@ -2,7 +2,7 @@ const st=document.createElement('style');
 st.textContent=`.fl{display:block;font-size:.8rem;font-weight:650;color:var(--mute);margin-block:.1rem .25rem;margin-inline-start:.15rem}
 .fw{flex:1;min-width:0;display:flex;flex-direction:column}.fw.u{flex:.7}
 .rvr .fw>*:not(.fl){margin-bottom:0}.f:has(.fw){align-items:flex-end}
-.sk{border-radius:1.4rem;margin-bottom:.6rem;background:linear-gradient(90deg,#f6eceb,#fff4f2,#f6eceb);background-size:200% 100%;animation:shm 1.2s linear infinite}
+.sk{border-radius:1.4rem;margin-bottom:.6rem;background:linear-gradient(90deg,var(--line),color-mix(in srgb,var(--line) 40%,var(--card)),var(--line));background-size:200% 100%;animation:shm 1.2s linear infinite}
 @keyframes shm{to{background-position:-200% 0}}`;
 document.head.append(st);
 const SK=new Set(['checkbox','radio','hidden','file','submit','button','range','image','reset']);

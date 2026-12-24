@@ -2,7 +2,7 @@ const st=document.createElement('style');
 st.textContent=`#hb{position:absolute;inset-inline-end:1rem;top:calc(env(safe-area-inset-top) + .7rem);display:flex;gap:.45rem}
 #hb button{width:2.2rem;height:2.2rem;padding:0;border-radius:50%;display:grid;place-items:center;font-size:1.1rem;font-weight:800;box-shadow:none}
 #rf{background:var(--accT);color:var(--acc)}
-#hp{background:var(--acc);color:#fff;box-shadow:0 3px 0 rgba(160,30,20,.25)}
+#hp{background:var(--acc);color:var(--onAcc);box-shadow:0 3px 0 var(--sh)}
 #hb .spin .ico{animation:rot .8s linear infinite}
 .hlp{margin:.1rem 0 .8rem;padding-inline-start:1.2rem;line-height:1.5}.hlp li{margin-bottom:.35rem}
 .vt{display:flex;align-items:center;justify-content:space-between;margin:.1rem 0 .7rem}
@@ -10,11 +10,11 @@ st.textContent=`#hb{position:absolute;inset-inline-end:1rem;top:calc(env(safe-ar
 .vt .wn{display:flex;gap:.35rem}
 .vt .wn button{width:2.2rem;height:2.2rem;padding:0;border-radius:50%;background:var(--accT);color:var(--acc);box-shadow:none;font-size:1.2rem;line-height:1}
 .wd{background:var(--card);border:2px solid var(--line);box-shadow:0 3px 0 var(--line);border-radius:1.4rem;padding:.7rem .8rem;margin-bottom:.6rem}
-.wd.t{border-color:#ffd0ca;box-shadow:0 3px 0 #ffd0ca}
+.wd.t{border-color:color-mix(in srgb,var(--acc) 45%,var(--line));box-shadow:0 3px 0 color-mix(in srgb,var(--acc) 45%,var(--line))}
 .wd.s .wh b{color:var(--acc)}
 .wh{display:flex;align-items:baseline;gap:.5rem;width:100%;background:none;color:var(--ink);box-shadow:none;padding:.1rem .2rem .45rem;text-align:start;border-radius:.6rem}
 .wh b{font-size:1.02rem}.wh span{color:var(--mute);font-size:.82rem}.wh .wk2{margin-inline-start:auto}
-.wm{display:flex;align-items:center;gap:.6rem;width:100%;background:color-mix(in srgb,var(--c) 10%,white);color:var(--ink);box-shadow:none;border-radius:.9rem;padding:.55rem .7rem;margin-bottom:.35rem;text-align:start;font-weight:600;font-size:.92rem}
+.wm{display:flex;align-items:center;gap:.6rem;width:100%;background:color-mix(in srgb,var(--c) 10%,var(--card));color:var(--ink);box-shadow:none;border-radius:.9rem;padding:.55rem .7rem;margin-bottom:.35rem;text-align:start;font-weight:600;font-size:.92rem}
 .wm i{width:.5rem;height:.5rem;border-radius:50%;background:var(--c);flex:none}
 .wm .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wm .ok{font-size:.8rem}
