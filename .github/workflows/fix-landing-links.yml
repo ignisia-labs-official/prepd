@@ -1,0 +1,45 @@
+name: Fix landing trailing slash links
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  fix:
+    if: github.event.head_commit.message == 'Temp: fix landing trailing slash links'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Update internal landing links
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          files = [pathlib.Path('landing/index.html')]
+          files += sorted(pathlib.Path('landing/alternatives').glob('*.html'))
+          files += sorted(pathlib.Path('landing/guides').glob('*.html'))
+          pat = re.compile(rb'href="/landing/((?:alternatives|guides)/[a-z0-9-]+)"')
+          for p in files:
+              data = p.read_bytes()
+              new, n = pat.subn(rb'href="/landing/\1/"', data)
+              if n:
+                  p.write_bytes(new)
+                  print(p, n)
+          PY
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run tests
+        run: npm test
+      - name: Commit and push
+        run: |
+          if git diff --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add landing/index.html landing/alternatives/*.html landing/guides/*.html
+          git rm .github/workflows/fix-landing-links.yml
+          git commit -m "Use trailing slashes in landing internal links"
+          git push origin HEAD:main
