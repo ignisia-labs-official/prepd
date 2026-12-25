@@ -888,3 +888,24 @@
   }
   requestFrame();
 })();
+
+/* Table cards on phones: copy each column heading onto its cells as a label. */
+(function () {
+  function tableLabels() {
+    var tables = document.querySelectorAll('table.compare');
+    for (var t = 0; t < tables.length; t++) {
+      var heads = tables[t].querySelectorAll('thead th');
+      var rows = tables[t].querySelectorAll('tbody tr');
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].children;
+        for (var c = 1; c < cells.length; c++) {
+          if (heads[c] && !cells[c].getAttribute('data-label')) {
+            cells[c].setAttribute('data-label', heads[c].textContent.replace(/\s+/g, ' ').trim());
+          }
+        }
+      }
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tableLabels);
+  else tableLabels();
+})();
