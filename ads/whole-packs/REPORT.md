@@ -1,72 +1,57 @@
-# "One pack, not 130 g" - ad build report (2026-12-25, night slot 6 of 8)
+# "One pack, not 130 g" - ad build report (2026-12-25, rework 1)
 
 ## Hosted files (pomf2)
-- MP4: https://pomf2.lain.la/f/sipvut3r.mp4 - 5,573,385 bytes
-- Cover PNG: https://pomf2.lain.la/f/v4kx58j7.png - 330,759 bytes
+- MP4 (rework 1): https://pomf2.lain.la/f/5e65wdom.mp4 - 4,265,309 bytes
+- Cover PNG (rework 1): https://pomf2.lain.la/f/d32erlhi.png - 177,649 bytes
 
-## Gate A - guest mode proof (390x844, "Continue without an account")
-All three captures are from one guest session on https://go-prepd.vercel.app (deviceScaleFactor 3, saved in `gate-a/`):
-- Pantry row in grams: https://pomf2.lain.la/f/9rvz12eq.png - `cheddar cheese  full · 70 g · fridge`, header `Pantry 1 item`
-- Recipe weight: https://pomf2.lain.la/f/bipxg1xr.png - Cheddar pasta bake, Ingredients: `Cheddar Cheese 200 g`, `Whole Milk 500 ml`, `Pasta 400 g`
-- Grocery row in whole packs: https://pomf2.lain.la/f/26l6sjn2.png - `1 pack of cheddar cheese`, `200 g · recipe needs 130 g`; also `1 carton of whole milk` (`1 L · recipe needs 500 ml`) and `2 packs of pasta` (`500 g · recipe needs 400 g`)
+## Gate A - guest mode proof (unchanged, 390x844, "Continue without an account")
+- Pantry row in grams: https://pomf2.lain.la/f/9rvz12eq.png - `cheddar cheese  full · 70 g · fridge`
+- Recipe weight: https://pomf2.lain.la/f/bipxg1xr.png - Cheddar pasta bake, `Cheddar Cheese 200 g`
+- Grocery row in whole packs: https://pomf2.lain.la/f/26l6sjn2.png - `1 pack of cheddar cheese`, `200 g · recipe needs 130 g`
+After ticking cheddar the pantry row became `cheddar cheese full · 270 g · fridge`; after ticking milk the list dropped `2 to buy` to `1 to buy`. Gate A screenshots keep the raw app text; in the ad frames the grocery sublines are removed (rework item 2).
 
-Gate A result: **PASS**. In guest mode with Full kitchen, a recipe that needs 200 g cheddar against 70 g in the pantry produces `recipe needs 130 g` and the list rounds it up to `1 pack of cheddar cheese`. After ticking that row the pantry row became `cheddar cheese full · 270 g · fridge` (verified): 70 g + 200 g pack.
+## Rework 1 changes
+1. Hook (0.00-2.20 s) cropped to the recipe ingredient area only: S1a = Portions card + Ingredients card + `Add to meal plan`; S1b = Ingredients card alone. No stat tiles, no empty pink tile, no kcal tile, no `Done` button. 13 % / 14 % push-in from frame 0 plus a hard cut at 1.20 s.
+2. No contradictory numbers: the second line of every grocery row is removed in the ad frames (white card interior; rows read `1 pack of cheddar cheese`, `1 carton of whole milk`, `2 packs of pasta`; delete x and pack counts stay). Masked rects are pure white (deviation 0) in all four grocery captures.
+3. No still holds 2.0 s: 13 app shots, longest 1.60 s (S3b, S5b). Every shot has a push-in and/or pan; zero identical adjacent frames.
+4. Checked off row (10.40-12.10 s): S5a1 shows the full expanded state; S5a2 cuts to a closer crop from the white gap under the Weekly cost estimate card to below the outer card rounded bottom edge (CSS y 306-779). Card bottom shows at frame y 1368 (S5a2) and 1426 (S5a1) above band top 1450. Bottom nav is in no crop.
+5. End card (14.50-17.00 s) ask line: `Plan your week free.` (red, 64 px). Logo, URL and underline unchanged.
 
-## Format
-| Item | Result |
-|---|---|
-| Video | 1080x1920, 30 fps, 510 frames, 17.000 s, H.264 High yuv420p |
-| Audio | AAC LC, 48 kHz stereo, 17.000 s |
-| Faststart | yes (moov at byte 36, mdat at byte 20128) |
-| Loudness (muxed MP4) | -13.95 LUFS integrated, true peak -1.33 dBTP, LRA 4.4 |
-| First hit | knife-chop transient onset 0.111 s, first-second peak at 0.722 s (inside 1.0 s) |
-| Layers / sections | 9 audio layers (knife chop, clink, sizzle, kick, clap, shaker, bass, pluck, pad, whoosh, chime); 3 sections (A 0-4.6 kitchen hook, B 4.6-10.4 groove, C 10.4-17.0 lift + end card) |
-| Cover PNG | 1080x1920, real app frame (S3a grocery list + caption), `cover.png`, no phone frame, no OS chrome |
-
-## Beat sheet as built (all cuts are hard cuts)
-| Beat | Time | Shot / screen | Caption |
+## Timeline (30 fps, 510 frames, hard cuts)
+| Shot | Time | Screen | Caption |
 |---|---|---|---|
-| S1 | 0.000-2.200 (66 f) | Recipe sheet, ingredient line `Cheddar Cheese 200 g` (kcal tile masked, sheet made opaque, push-in from frame 0) | "Your recipe says 200 g of cheddar." |
-| S2a | 2.200-3.800 (48 f) | Pantry, 1 item, `cheddar cheese full · 70 g · fridge` | "You already have 70 g." |
-| S2b | 3.800-4.600 (24 f) | Pantry row close-up (same capture, tight crop) | "You already have 70 g." |
-| S3a | 4.600-6.600 (60 f) | Grocery, `3 to buy`, `1 pack of cheddar cheese 200 g · recipe needs 130 g` | "So the list says one pack." |
-| S3b | 6.600-7.400 (24 f) | Grocery cheddar row close-up | "So the list says one pack." |
-| S4a | 7.400-8.800 (42 f) | Grocery before tick (`3 to buy`, 1 pack cheddar) | "Not 130 g. One pack." |
-| S4b | 8.800-9.500 (21 f) | Grocery after tick (`2 to buy`, cheddar row gone, `Checked off 1`) | "Bought. Checked off." |
-| S4c | 9.500-10.400 (27 f) | Pantry after tick (`1 item`, `cheddar cheese full · 270 g · fridge`) | "Now your pantry has 270 g." |
-| S5a | 10.400-12.400 (60 f) | Grocery `2 to buy`: `1 carton of whole milk` (500 ml need), `2 packs of pasta` (400 g need), `Checked off 1` expanded (cheddar cheese) | "Buy what the shop sells. Not half a pack." |
-| S5b | 12.400-14.500 (63 f) | Grocery after ticking milk: `1 to buy`, `Groceries (1)`, `2 packs of pasta`, `Checked off 2` | "Buy what the shop sells. Not half a pack." |
-| S6 | 14.500-17.000 (75 f) | End card: Prepd wordmark + app icon, `go-prepd.vercel.app`, red line "Free to use. Plan your week." | - |
+| S1a | 0.00-1.20 | Recipe: Portions + Ingredients + Add to meal plan | Your recipe says 200 g of cheddar. |
+| S1b | 1.20-2.20 | Recipe: Ingredients card alone | Your recipe says 200 g of cheddar. |
+| S2a | 2.20-3.40 | Pantry: cheddar cheese 70 g | You already have 70 g. |
+| S2b | 3.40-4.60 | Pantry row close-up | You already have 70 g. |
+| S3a | 4.60-5.80 | Grocery rows: 1 pack cheddar, 1 carton milk, 2 packs pasta | So the list says one pack. |
+| S3b | 5.80-7.40 | `1 pack of cheddar cheese` row close-up | So the list says one pack. |
+| S4a | 7.40-8.50 | Grocery full: 3 to buy, 3 rows | Not 130 g. One pack. |
+| S4b | 8.50-9.30 | Grocery after cheddar tick: 2 to buy, Checked off 1 | Bought. Checked off. |
+| S4c | 9.30-10.40 | Pantry after tick: 270 g | Now your pantry has 270 g. |
+| S5a1 | 10.40-11.40 | Grocery 2 to buy, Checked off 1 expanded (full card) | Buy what the shop sells. Not half a pack. |
+| S5a2 | 11.40-12.10 | Same state, closer crop with full Checked off card | Buy what the shop sells. Not half a pack. |
+| S5b | 12.10-13.70 | Grocery after milk tick: 1 to buy, Checked off 2 | Buy what the shop sells. Not half a pack. |
+| S5c | 13.70-14.50 | Pasta row + Checked off 2 close-up | Buy what the shop sells. Not half a pack. |
+| S6 | 14.50-17.00 | End card | - |
+Cut frames: 36, 66, 102, 138, 174, 222, 255, 279, 312, 342, 363, 411, 435 = 1.20, 2.20, 3.40, 4.60, 5.80, 7.40, 8.50, 9.30, 10.40, 11.40, 12.10, 13.70, 14.50 s.
 
-Note on S4/S5 captions: rule 55 (a caption that states a count sits only on the screen that shows that count) required splitting the S4 caption across its three screens: "Not 130 g. One pack." sits only on the grocery before-tick screen (it shows `1 pack` and `130 g`), "Bought. Checked off." on the after-tick screen (`Checked off 1`), and "Now your pantry has 270 g." on the pantry screen (`270 g`). S5a shows the `Checked off 1` folder expanded so the grocery screen returns with a new state (rule 15).
-Note on S6: the brief's beat sheet gives 14.6-17.0 (2.4 s); rule 3 requires the end card to hold 2.5-3.0 s, so S6 starts at 14.50 s (2.5 s) and S5 ends at 14.50 s.
-
-## Check table
+## Verification (rework 1 MP4)
 | Check | Result | Evidence |
 |---|---|---|
-| Gate A screenshots: guest mode, pantry row in grams, recipe weight, grocery row in whole packs | PASS | See links above; guest mode "Continue without an account", no sign-up, no bot check |
-| 1080x1920, 17.000 s, 30 fps, H.264 + AAC, loudness figure | PASS | ffprobe: 1080x1920, 30/1, 510 frames, 17.000 s, H.264 High yuv420p, AAC 48 kHz stereo; -13.95 LUFS, TP -1.33 dBTP |
-| First hit inside 1.0 s | PASS | Chop onset 0.111 s (RMS envelope), first-second peak 0.722 s; real kitchen transient (knife chop on board) at 0.12 s |
-| Caption cap height per beat, 60 px clearance | PASS | Nunito ExtraBold 154 px = 111 px cap; measured first-letter ink heights on delivered frames: S1 111, S2a 111, S2b 111, S3a 112, S3b 112, S4a 111, S4b 111, S4c 111, S5a 109 (round "B" antialias), S5b 109. Clearance: S1 129/131, S2 107/108, S3 70/70, S4a/b 167/164, S4c 160/155, S5 70/65 px (min 65 px > 60) |
-| End card clearance & centre | PASS | Red text/underline ink x 138-940 (>= 138 px each side); maroon wordmark x 284-796; block centre x 540, y ~960 (wordmark 877-1046, ask line bottom 1253, icon top ~668) |
-| Longest single screen time, nothing over 2.2 s | PASS | App shots: S1 2.2 s, S2a 1.6, S2b 0.8, S3a 2.0, S3b 0.8, S4a 1.4, S4b 0.7, S4c 0.9, S5a 2.0, S5b 2.1 s (max 2.2 s). End card S6 2.5 s (not an app screen) |
-| Every cut a hard cut | PASS | No dissolves. Frame-difference cut detection on the MP4: frames 66, 114, 138, 198, 222, 264, 285, 312, 372, 435 = 2.200, 3.800, 4.600, 6.600, 7.400, 8.800, 9.500, 10.400, 12.400, 14.500 s |
-| Bottom nav row clear of the band | PASS (cropped away) | No app capture includes the bottom nav row (all crops end above y=782 CSS; max crop bottom 686 CSS). Caption band starts at y 1450 or 1582 |
-| Hook frame: no "..." and no line cut at edge | PASS | Frame 0 = recipe sheet (no ellipsis glyph, title + Ingredients complete); top crop at CSS y 228, bottom at 752, left/right full; no text cut |
-| No ghosting: sweep 20+ full-res frames | PASS | 28 full-res frames swept at 0.605 s steps (0.000-16.335 s) plus 17 full-res frames at every beat. Recipe sheet was rebuilt opaque (faint ghosts flattened to the sheet's own background inside the sheet; kcal text run removed inside its white tile); all other screens are root screens with no modal; caption bands are solid #2A1517 rendered as a separate opaque layer. Full-res check on S1 0.00 s and S4b/S4c/S5a: clean |
-| No kcal figure | PASS | Recipe sheet kcal tile text removed; all other frames are Pantry/Grocery/end card, which carry no kcal. Sweep of 28 delivered frames: no kcal/payload text |
-| No "No account needed" | PASS | End card reads "Free to use. Plan your week."; guest mode not mentioned |
-| No competitor name | PASS | No competitor named anywhere in video, captions or cover |
-| End card moving for whole hold | PASS | Push-in + blob drift + underline draw-on; per-second mean frame difference 4.19, 4.32, 4.58, 4.56 (all > 1.5), adjacent-frame mean diff 0.39-0.43 |
-| Cover PNG real app frame | PASS | 1080x1920 frame of the S3a grocery capture + caption band; no generated phone, no fake OS chrome |
+| Format | PASS | 1080x1920, 30 fps, 510 frames, 17.000 s, H.264 High yuv420p, AAC LC 48 kHz stereo, faststart (moov 36 < mdat 20124), 4,265,309 bytes |
+| Audio | PASS | -14.2 LUFS integrated, true peak -1.3 dBFS, LRA 4.7; onset 0.057 s, first-second peak 0.722 s |
+| Hook frame (frame 0) | PASS | 0 non-bg pixels above the Portions card; content bbox x 120-959, y 373-1090; no stat tile, no Done button, no kcal |
+| Subline removal | PASS | masked rects pure white (dev 0) in all 4 grocery captures; no subline text in 28 swept frames |
+| Motion per shot | PASS | first-vs-last frame mean diff: S1a 8.34, S1b 2.08, S2a 8.00, S2b 1.81, S3a 4.50, S3b 1.51, S4a 8.01, S4b 7.27, S4c 7.71, S5a1 6.87, S5a2 7.91, S5b 6.74, S5c 2.34, S6 8.33; no identical adjacent frames |
+| Hard cuts | PASS | frame-diff at cuts 4.0-57.3; max non-cut diff 2.09 |
+| Longest app shot | PASS | 1.60 s (S3b, S5b); all others 0.70-1.20 s; end card 2.50 s |
+| Checked off row above band | PASS | card bottom at y 1426 (S5a1) and y 1368 (S5a2) vs band top 1450; inner row bottom ~y 950 |
+| Caption cap height / clearance | PASS | first-letter ink 111 px (S5 B 108 px); ink x ranges S1 130-948, S2 108-971, S3 70-1008, S4a 167-915, S4b 92-988, S4c 160-924, S5 70-1014 (min clearance 65 px) |
+| End card | PASS | wordmark x 287-794 y 878-1046; URL + underline x 185-896 (row 1134-1145); ask line x 220-861 y 1196-1254; red ink x 181-900 (clear >= 179 px); block centre (540, ~960); per-second frame diffs 4.26, 4.64, 2.48 |
+| Ghost sweep | PASS | 28 full-res frames at 0.605 s steps plus 17 full-res frames at every shot; clean |
+| Banned content | PASS | no kcal, no "No account needed", no competitor name |
 
-## Instagram caption (at most 5 hashtags)
+## Instagram caption
 Your recipe says 200 g of cheddar. Your pantry has 70 g. So the list says one pack. Prepd plans meals, keeps count of your pantry and turns the gap into whole packs you can actually buy. Free to use at go-prepd.vercel.app.
 #mealplanning #pantrycooking #groceryshopping #foodwaste #prepd
-
-## Files
-- `one-pack-130g.mp4`, `cover.png` - final deliverables (also on pomf2)
-- `gate-a/` - Gate A screenshots (guest mode captures at 1170x2532, DPR 3)
-- `shots/` - raw captures and the masked recipe capture used in the edit
-- `tools/` - `audio.py`, `build_assets.py`, `render_video.py` (Pillow + numpy + ffmpeg); fonts are Google Fonts (Nunito, OFL)
-- `frames/`, `check/`, `sweep/` - intermediates / verification frames
