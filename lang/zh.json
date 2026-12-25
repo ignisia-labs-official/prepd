@@ -173,6 +173,10 @@
     "Only the family owner can create invite codes.": "只有家庭所有者可以创建邀请码。",
     "Create a family to share and sync pantries, grocery lists, and meal plans.": "创建一个家庭，共享并同步食品储藏、购物清单和膳食计划。",
     "Family name": "家庭名称",
-    "Sign in to use Prepd Families.": "登录后即可使用 Prepd 家庭。"
+    "Sign in to use Prepd Families.": "登录后即可使用 Prepd 家庭。",
+    "pc": "个",
+    "pcs": "个",
+    "1 meal planned": "已计划 1 餐",
+    "{n} meals planned": "已计划 {n} 餐"
   }
 }

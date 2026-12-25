@@ -173,6 +173,10 @@
     "Only the family owner can create invite codes.": "يمكن لمالك العائلة فقط إنشاء رموز الدعوة.",
     "Create a family to share and sync pantries, grocery lists, and meal plans.": "أنشئ عائلة لمشاركة المخازن وقوائم البقالة وخطط الوجبات ومزامنتها.",
     "Family name": "اسم العائلة",
-    "Sign in to use Prepd Families.": "سجّل الدخول لاستخدام Prepd للعائلات."
+    "Sign in to use Prepd Families.": "سجّل الدخول لاستخدام Prepd للعائلات.",
+    "pc": "قطعة",
+    "pcs": "قطع",
+    "1 meal planned": "وجبة واحدة مخططة",
+    "{n} meals planned": "{n} وجبات مخططة"
   }
 }
