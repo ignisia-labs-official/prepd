@@ -233,7 +233,11 @@ test('L24: pantry deduction validates bad input, package sizes and small quantit
   assert.equal(sizeText(1500, 'g'), '1.5 kg');
   assert.equal(sizeText(2, 'kg'), '2 kg');
   const g = groceryText({ name: 'saffron', qty: 0.08, unit: 'g', pkg: { n: 'pack', size: 1, unit: 'g' }, packs: 1 });
-  assert.match(g.sub, /recipe needs 0\.08 g$/);
+  assert.equal(g.title, 'saffron');
+  assert.equal(g.sub, '0.08 g');
+  assert.ok(!/recipe needs/i.test(g.title + ' ' + g.sub), 'list row has no recipe sentence');
+  const g2 = groceryText({ name: 'Eggs', qty: 2, unit: 'pcs', pkg: { n: 'tray', size: 6, unit: 'pcs' }, packs: 1 });
+  assert.deepEqual(g2, { title: 'Eggs', sub: '2 pcs' });
 });
 
 test('L26: recipe finder tokenizes Unicode, rejects empty queries and avoids short substring matches', () => {

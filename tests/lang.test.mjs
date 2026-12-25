@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { LANGS, byCode, dirOf, isRtl } from '../i18n.js';
+import { LANGS, byCode, dirOf, isRtl, setLang, catalogText } from '../i18n.js';
+import { sizeText, groceryText } from '../inventoryEngine.js';
 
 const dir = new URL('../lang/', import.meta.url);
 const files = readdirSync(dir).filter(f => f.endsWith('.json')).sort();
@@ -47,4 +48,46 @@ test('translation only maps the six supported languages to existing Opus models'
   assert.deepEqual(codes.map(c => c[0]).sort(), ['ar', 'es', 'fr', 'hi', 'zh']);
   for (const [, model] of codes) assert.match(model, /^Xenova\/opus-mt-en-[a-z]{2}$/);
   assert.ok(!src.includes('nllb-200'), 'large NLLB model removed');
+});
+
+test('piece units use singular for 1 and plural above 1 in all six languages', () => {
+  const forms = {
+    en: ['pc', 'pcs'], zh: ['个', '个'], hi: ['टुकड़ा', 'टुकड़े'],
+    es: ['pieza', 'piezas'], ar: ['قطعة', 'قطع'], fr: ['pièce', 'pièces']
+  };
+  try {
+    for (const [code, [one, many]] of Object.entries(forms)) {
+      setLang(code);
+      assert.equal(sizeText(1, 'pcs'), `1 ${one}`, code + ' singular');
+      assert.equal(sizeText(2, 'pcs'), `2 ${many}`, code + ' plural');
+      assert.equal(groceryText({ name: 'Item', qty: 1, unit: 'pcs' }).sub, `1 ${one}`, code + ' grocery singular');
+    }
+  } finally {
+    setLang('en');
+  }
+  assert.equal(sizeText(1, 'pcs'), '1 pc');
+  assert.equal(sizeText(1.5, 'pcs'), '1.5 pcs');
+});
+
+test('meals planned header comes from the six language catalogs, including Hindi and Arabic RTL', () => {
+  const expected = {
+    'en.json': ['1 meal planned', '14 meals planned'],
+    'zh.json': ['已计划 1 餐', '已计划 14 餐'],
+    'hi.json': ['1 भोजन नियोजित', '14 भोजन नियोजित'],
+    'es.json': ['1 comida planificada', '14 comidas planificadas'],
+    'ar.json': ['وجبة واحدة مخططة', '14 وجبات مخططة'],
+    'fr.json': ['1 repas planifié', '14 repas planifiés']
+  };
+  for (const [f, [one, many]] of Object.entries(expected)) {
+    const ui = catalog(f);
+    assert.equal(typeof ui['1 meal planned'], 'string', f + ' singular key');
+    assert.equal(typeof ui['{n} meals planned'], 'string', f + ' plural key');
+    const json = JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
+    assert.equal(catalogText(json, '1 meal planned'), one, f + ' singular header');
+    assert.equal(catalogText(json, '14 meals planned'), many, f + ' plural header');
+  }
+  assert.match(catalog('hi.json')['{n} meals planned'], /[\u0900-\u097F]/);
+  assert.match(catalog('ar.json')['{n} meals planned'], /[\u0600-\u06FF]/);
+  assert.equal(isRtl('ar'), true);
+  assert.equal(dirOf('ar'), 'rtl');
 });
