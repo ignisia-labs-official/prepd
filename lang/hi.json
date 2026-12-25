@@ -173,6 +173,10 @@
     "Only the family owner can create invite codes.": "केवल परिवार का मालिक ही आमंत्रण कोड बना सकता है।",
     "Create a family to share and sync pantries, grocery lists, and meal plans.": "पैंट्री, किराने की सूची और मील प्लान शेयर और सिंक करने के लिए परिवार बनाएँ।",
     "Family name": "परिवार का नाम",
-    "Sign in to use Prepd Families.": "Prepd परिवार इस्तेमाल करने के लिए साइन इन करें।"
+    "Sign in to use Prepd Families.": "Prepd परिवार इस्तेमाल करने के लिए साइन इन करें।",
+    "pc": "टुकड़ा",
+    "pcs": "टुकड़े",
+    "1 meal planned": "1 भोजन नियोजित",
+    "{n} meals planned": "{n} भोजन नियोजित"
   }
 }

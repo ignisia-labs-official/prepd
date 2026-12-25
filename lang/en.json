@@ -173,6 +173,10 @@
     "Only the family owner can create invite codes.": "Only the family owner can create invite codes.",
     "Create a family to share and sync pantries, grocery lists, and meal plans.": "Create a family to share and sync pantries, grocery lists, and meal plans.",
     "Family name": "Family name",
-    "Sign in to use Prepd Families.": "Sign in to use Prepd Families."
+    "Sign in to use Prepd Families.": "Sign in to use Prepd Families.",
+    "pc": "pc",
+    "pcs": "pcs",
+    "1 meal planned": "1 meal planned",
+    "{n} meals planned": "{n} meals planned"
   }
 }
