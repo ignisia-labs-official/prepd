@@ -50,7 +50,7 @@ const cleanDyn = raw => {
 export const curLang = () => L;
 export const langName = c => byCode(c)?.n || 'English';
 export const isAuto = () => !byCode(ls('prepd_lang'));
-export const setLang = c => { if (byCode(c)) ls('prepd_lang', c) };
+export const setLang = c => { if (byCode(c)) { L = c; ls('prepd_lang', c) } };
 export const clearLang = () => ls('prepd_lang', null);
 const NUM = /\d+(?:[.,]\d+)?/g;
 const tpl = k => { const n = []; const t = k.replace(NUM, m => { n.push(m); return '{' + (n.length - 1) + '}' }); return { t, n } };
@@ -118,6 +118,30 @@ export function startTranslate(cb) {
   if (!T.has(L)) return Promise.resolve('none');
   if (rdy) return Promise.resolve('ok');
   return loading || (loading = T.load(L, cb).then(() => { rdy = true; loading = null; flush(); return 'ok' }, () => { loading = null; return 'fail' }));
+}
+const UNIT_PC = {
+  en: ['pc', 'pcs'], zh: ['个', '个'], hi: ['टुकड़ा', 'टुकड़े'],
+  es: ['pieza', 'piezas'], ar: ['قطعة', 'قطع'], fr: ['pièce', 'pièces']
+};
+export function unitText(unit, count) {
+  if (unit !== 'pcs') return unit;
+  const one = Number(count) === 1;
+  const key = one ? 'pc' : 'pcs';
+  const fallback = (UNIT_PC[L] || UNIT_PC.en)[one ? 0 : 1];
+  return map.get(key) ?? fallback;
+}
+export function catalogText(json, text) {
+  const u = json && typeof json === 'object' && json.ui && typeof json.ui === 'object' ? json.ui : {};
+  const k = String(text ?? '').trim();
+  if (Object.prototype.hasOwnProperty.call(u, k) && typeof u[k] === 'string' && u[k]) return u[k];
+  for (const [key, val] of Object.entries(u)) {
+    if (typeof val !== 'string' || !val || !key.includes('{')) continue;
+    const names = [...key.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    const re = new RegExp('^' + key.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(.+?)') + '$');
+    const m = re.exec(k);
+    if (m) return val.replace(/\{(\w+)\}/g, (_, n) => { const i = names.indexOf(n); return i >= 0 ? m[i + 1] : '' });
+  }
+  return text;
 }
 export function trCached(a) {
   if (L === 'en') return a;

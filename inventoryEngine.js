@@ -1,6 +1,7 @@
 // inventoryEngine.js
 import {db,today} from './db.js';
 import {engine} from './engine.js';
+import {unitText} from './i18n.js';
 import {stamp,diffD} from './shelf.js';
 export const UNITS=['g','kg','oz','lb','ml','l','tsp','tbsp','cup','pcs'];
 const MASS={g:1,kg:1000,oz:28.3495,lb:453.592},VOLU={ml:1,l:1000,tsp:5,tbsp:15,cup:240};
@@ -72,11 +73,10 @@ export function pkgFor(i){
 const plural=(w,n)=>n===1?w:w==='loaf'?'loaves':/(x|ch|sh|s)$/.test(w)?w+'es':w+'s';
 export const sizeText=(v,u)=>sz(v,u);
 const fmtQty=(v,u)=>{const n=Number(v);if(!Number.isFinite(n)||n<=0)return 0;if(n<0.01)return +n.toFixed(4);if(n<0.1)return +n.toFixed(2);if(n<1)return +n.toFixed(2);return u==='pcs'?+n.toFixed(1):Math.round(n)};
-const sz=(v,u)=>{v=+v;u=String(u||'pcs');if(u==='g')return v>=1000?+(v/1000).toFixed(2)+' kg':fmtQty(v,'g')+' g';if(u==='ml')return v>=1000?+(v/1000).toFixed(2)+' L':fmtQty(v,'ml')+' ml';return fmtQty(v,'pcs')+' '+u};
+const sz=(v,u)=>{v=+v;u=String(u||'pcs');if(u==='g')return v>=1000?+(v/1000).toFixed(2)+' kg':fmtQty(v,'g')+' g';if(u==='ml')return v>=1000?+(v/1000).toFixed(2)+' L':fmtQty(v,'ml')+' ml';const q=fmtQty(v,'pcs');return q+' '+unitText(u,q)};
 export function groceryText(g){
-  const need=`${fmtQty(g.qty,'qty')} ${g.unit}`;
-  if(!g.pkg||!g.packs)return {title:g.name,sub:need};
-  return {title:`${g.packs} ${plural(g.pkg.n,g.packs)} of ${g.name}`,sub:`${sz(g.pkg.size*g.packs,g.pkg.unit||baseUnit(g.unit))} · recipe needs ${need}`};
+  const q=fmtQty(g.qty,'qty'),need=`${q} ${unitText(g.unit,q)}`;
+  return {title:g.name,sub:need};
 }
 export const isStaple=i=>{const n=(i.name||i.canonical_name||'').trim();return !!i.staple||extra.has(nk(n))||/^((tap|cold|hot|warm|boiling|filtered|cool|lukewarm|plain|running)\s+)?water$|^ice(\s+cubes?)?$/i.test(n)};
 const notifOK=()=>typeof Notification!=='undefined'&&Notification.permission==='granted';
