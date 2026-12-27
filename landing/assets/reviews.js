@@ -165,7 +165,7 @@
     var q = el('blockquote', 'rev-text', r.text);
     q.setAttribute('dir', 'auto');
     c.appendChild(q);
-    var by = el('footer', 'rev-by');
+    var by = el('div', 'rev-by');
     var av = el('span', 'rev-avatar', r.username.charAt(0).toUpperCase());
     av.setAttribute('aria-hidden', 'true');
     by.appendChild(av);
