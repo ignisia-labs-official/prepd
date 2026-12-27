@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeYearReview, REVIEW_YEAR } from '../yearReview.js';
+import { REVIEW_TEXT, reviewT } from '../yearReviewText.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -73,8 +74,27 @@ test('year in review picks the earliest month on a tie and ignores bad stored va
 test('year in review is wired from boot and cached by the service worker without touching app.js', () => {
   assert.match(read('boot.js'), /import\('\.\/yearReviewUi\.js'\)/);
   const sw = read('sw.js');
-  for (const f of ['yearReview.js', 'yearReviewUi.js', 'shareCard.js']) assert.ok(sw.includes(`'${f}'`), `${f} cached`);
+  for (const f of ['yearReview.js', 'yearReviewUi.js', 'yearReviewText.js', 'shareCard.js']) assert.ok(sw.includes(`'${f}'`), `${f} cached`);
   const ui = read('yearReviewUi.js');
   assert.ok(!/\b(SELECT|INSERT|UPDATE|DELETE|CREATE TABLE)\b/i.test(ui), 'review UI has no SQL');
   assert.match(ui, /data-yir/);
+});
+
+test('year in review copy exists in all six languages and keeps its placeholders', () => {
+  const langs = ['en', 'zh', 'hi', 'es', 'ar', 'fr'];
+  const keys = Object.keys(REVIEW_TEXT.en).sort();
+  for (const l of langs) {
+    assert.deepEqual(Object.keys(REVIEW_TEXT[l]).sort(), keys, `${l} has the same keys`);
+    for (const k of keys) {
+      const v = REVIEW_TEXT[l][k];
+      assert.ok(typeof v === 'string' && v.trim(), `${l} ${k} is filled`);
+      for (const ph of k.match(/\{\w+\}/g) || []) assert.ok(v.includes(ph), `${l} ${k} keeps ${ph}`);
+    }
+  }
+  for (const k of ['Share', 'Next', 'Back', 'Close', 'My 2026 in Prepd', 'Nothing to show for 2026 yet']) assert.ok(k in REVIEW_TEXT.en);
+  assert.equal(reviewT('ar')('Share'), REVIEW_TEXT.ar.Share);
+  assert.equal(reviewT('fr')('{n} meals marked eaten', { n: 3 }), REVIEW_TEXT.fr['{n} meals marked eaten'].replace('{n}', '3'));
+  assert.equal(reviewT('es')('Share'), 'Compartir');
+  assert.equal(reviewT('xx')('Share'), 'Share');
+  assert.equal(reviewT('en')('Unknown label'), 'Unknown label');
 });

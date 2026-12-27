@@ -1,12 +1,14 @@
 // yearReviewUi.js
 // "Your 2026 in Prepd": a full-screen, step-by-step review built only from the user's stored
 // rows. Loaded from boot.js so the rest of the app code stays untouched. All styles use the
-// app's existing theme variables, so the six colour themes keep working.
+// app's existing theme variables, so the six colour themes keep working. The review carries
+// data-nt so the app translator leaves it alone; its copy comes from yearReviewText.js.
 import { db } from './db.js';
 import { curLang } from './i18n.js';
 import { ic } from './icons.js';
 import { REVIEW_YEAR, computeYearReview } from './yearReview.js';
-import { shareYearCard, preloadCardCatalog } from './shareCard.js';
+import { shareYearCard } from './shareCard.js';
+import { reviewT } from './yearReviewText.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(t) {
@@ -54,19 +56,19 @@ const CSS = `.yir-entry{display:flex;align-items:center;gap:.9rem;width:100%;tex
 .yir-empty p{color:var(--mute);margin:.4rem 0 1.2rem;max-width:21rem}
 .yir-empty button{min-width:12rem}`;
 
-const yirEntry = () => `<button class="yir-entry" type="button" data-yir="1"><span class="fem">${ic('sparkles', 26)}</span><div class="t"><b>Your ${REVIEW_YEAR} in Prepd</b><div class="s">See your year in the kitchen and share it</div></div><span style="color:var(--mute)" aria-hidden="true">›</span></button>`;
+const yirEntry = tr => `<button class="yir-entry" type="button" data-yir="1" data-nt=""><span class="fem">${ic('sparkles', 26)}</span><div class="t"><b>${esc(tr('Your 2026 in Prepd'))}</b><div class="s">${esc(tr('See your year in the kitchen and share it'))}</div></div><span style="color:var(--mute)" aria-hidden="true">›</span></button>`;
 
 let YIR = null;
 async function openYearReview() {
   if (YIR) return;
-  preloadCardCatalog();
+  const tr = reviewT(curLang());
   const rows = await Promise.all([db.mealPlans.toArray(), db.pantryItems.toArray(), db.groceryList.toArray(), db.appSettings.get('saver')]).catch(() => null);
-  if (!rows) return toast('Couldn’t open your review. Try again.');
+  if (!rows) return toast(tr('Couldn’t open your review. Try again.'));
   const [mealPlans, pantryItems, groceryList, saverRow] = rows, data = computeYearReview({ mealPlans, pantryItems, groceryList, saver: saverRow?.value });
   const monthName = mo => new Date(Date.UTC(data.year, mo - 1, 15)).toLocaleDateString(curLang(), { month: 'long', timeZone: 'UTC' });
   const el = document.createElement('div');
-  el.className = 'yir'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'yirTitle');
-  el.innerHTML = `<div class="yir-in"><div class="yir-top"><div class="yir-brand"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="16" cy="18" r="11" fill="currentColor"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><button class="yir-x" type="button" aria-label="Close">✕</button></div><h2 id="yirTitle">Your ${data.year} in Prepd</h2><div class="yir-tag">Your year in the kitchen</div><div class="yir-body"></div></div>`;
+  el.className = 'yir'; el.setAttribute('data-nt', ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'yirTitle');
+  el.innerHTML = `<div class="yir-in"><div class="yir-top"><div class="yir-brand"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="16" cy="18" r="11" fill="currentColor"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><button class="yir-x" type="button" aria-label="${esc(tr('Close'))}">✕</button></div><h2 id="yirTitle">${esc(tr('Your 2026 in Prepd'))}</h2><div class="yir-tag">${esc(tr('Your year in the kitchen'))}</div><div class="yir-body"></div></div>`;
   document.body.append(el);
   const prevFocus = document.activeElement, prevOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
@@ -89,7 +91,7 @@ async function openYearReview() {
   el.querySelector('.yir-x').onclick = closeYir;
   const body = el.querySelector('.yir-body'), stats = data.stats;
   if (!data.hasData) {
-    body.innerHTML = `<div class="yir-stage"><div class="yir-step yir-empty"><span class="ei">${ic('sparkles', 32)}</span><b>Nothing to show for ${data.year} yet</b><p>Start cooking and your ${data.year + 1} review will have numbers in it.</p><button type="button" id="yirDone">Back to Prepd</button></div></div>`;
+    body.innerHTML = `<div class="yir-stage"><div class="yir-step yir-empty"><span class="ei">${ic('sparkles', 32)}</span><b>${esc(tr('Nothing to show for 2026 yet'))}</b><p>${esc(tr('Start cooking and your 2027 review will have numbers in it.'))}</p><button type="button" id="yirDone">${esc(tr('Back to Prepd'))}</button></div></div>`;
     body.querySelector('#yirDone').onclick = closeYir;
     try { body.querySelector('#yirDone').focus({ preventScroll: true }) } catch { }
     return;
@@ -98,15 +100,15 @@ async function openYearReview() {
   if (data.topMonth) steps.push({ type: 'month', m: data.topMonth });
   steps.push({ type: 'summary' });
   let idx = 0;
-  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">Your ${data.year} at a glance</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(s.label)}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>Cooked the most in</span></div>` : ''}</div><button type="button" id="yirShare">Share</button><button type="button" class="g yir-done" id="yirDone">Back to Prepd</button></div>`;
+  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">${esc(tr('Your 2026 at a glance'))}</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(tr(s.label))}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>${esc(tr('Cooked the most in'))}</span></div>` : ''}</div><button type="button" id="yirShare">${esc(tr('Share'))}</button><button type="button" class="g yir-done" id="yirDone">${esc(tr('Back to Prepd'))}</button></div>`;
   const draw = () => {
     const step = steps[idx], last = idx === steps.length - 1;
     let html;
-    if (step.type === 'stat') html = `<div class="yir-step"><div class="yir-num">${step.s.value}</div><div class="yir-lab">${esc(step.s.label)}</div><div class="yir-sub">${esc(step.s.sub)}</div></div>`;
-    else if (step.type === 'month') { const m = step.m; html = `<div class="yir-step"><div class="yir-kicker">Cooked the most in</div><div class="yir-month">${esc(monthName(m.month))}</div><div class="yir-sub">${m.meals === 1 ? '1 meal marked eaten' : `${m.meals} meals marked eaten`}</div></div>`; }
+    if (step.type === 'stat') html = `<div class="yir-step"><div class="yir-num">${step.s.value}</div><div class="yir-lab">${esc(tr(step.s.label))}</div><div class="yir-sub">${esc(tr(step.s.sub))}</div></div>`;
+    else if (step.type === 'month') { const m = step.m; html = `<div class="yir-step"><div class="yir-kicker">${esc(tr('Cooked the most in'))}</div><div class="yir-month">${esc(monthName(m.month))}</div><div class="yir-sub">${esc(tr('{n} meals marked eaten', { n: m.meals }))}</div></div>`; }
     else html = summary();
     const dots = steps.length > 1 ? `<div class="dots" aria-hidden="true">${steps.map((_, i) => `<i${i === idx ? ' class="on"' : ''}></i>`).join('')}</div>` : '';
-    const nav = last ? '' : `<div class="wnav yir-nav">${idx > 0 ? '<button type="button" class="g" id="yirPrev">Back</button>' : ''}<button type="button" id="yirNext">Next</button></div>`;
+    const nav = last ? '' : `<div class="wnav yir-nav">${idx > 0 ? `<button type="button" class="g" id="yirPrev">${esc(tr('Back'))}</button>` : ''}<button type="button" id="yirNext">${esc(tr('Next'))}</button></div>`;
     body.innerHTML = `<div class="yir-stage">${html}</div>${dots}${nav}`;
     const prev = body.querySelector('#yirPrev'), next = body.querySelector('#yirNext'), done = body.querySelector('#yirDone'), share = body.querySelector('#yirShare');
     YIR.next = next ? () => { idx = Math.min(steps.length - 1, idx + 1); draw() } : null;
@@ -116,8 +118,8 @@ async function openYearReview() {
     if (done) done.onclick = closeYir;
     if (share) share.onclick = async () => {
       if (share.disabled) return; share.disabled = true;
-      try { const r = await shareYearCard(data); if (r === 'downloaded') toast('Card saved') }
-      catch { toast('Couldn’t make the card. Try again.') }
+      try { const r = await shareYearCard(data, tr); if (r === 'downloaded') toast(tr('Card saved')) }
+      catch { toast(tr('Couldn’t make the card. Try again.')) }
       finally { share.disabled = false }
     };
     try { (share || next || done)?.focus({ preventScroll: true }) } catch { }
@@ -127,17 +129,19 @@ async function openYearReview() {
 
 function init() {
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
-  preloadCardCatalog();
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-yir]')) { e.preventDefault(); openYearReview() } });
   const m = document.getElementById('m'); if (!m) return;
   // Add the entry card to the Plan screen only; other screens are not touched.
   const inject = () => {
     const active = document.querySelector('#n button.on');
     if (!active || active.dataset.t !== 'plan' || m.querySelector('[data-yir]')) return;
-    const t = document.createElement('template'); t.innerHTML = yirEntry(); const btn = t.content.firstElementChild;
+    const t = document.createElement('template'); t.innerHTML = yirEntry(reviewT(curLang())); const btn = t.content.firstElementChild;
     const hello = m.querySelector(':scope > .hello'); if (hello) hello.after(btn); else m.prepend(btn);
   };
+  const retext = () => { const b = m.querySelector('[data-yir]'); if (b) { const t = document.createElement('template'); t.innerHTML = yirEntry(reviewT(curLang())); b.replaceWith(t.content.firstElementChild) } };
   new MutationObserver(inject).observe(m, { childList: true });
   inject();
+  // Keep the entry card in the right language if the user switches language in Settings.
+  try { new MutationObserver(retext).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }) } catch { }
 }
 if (document.body) init(); else document.addEventListener('DOMContentLoaded', init, { once: true });
