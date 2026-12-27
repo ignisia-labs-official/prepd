@@ -925,3 +925,14 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tableLabels);
   else tableLabels();
 })();
+
+/* App reviews carousel on the landing page. The section, its styles and its six language
+   labels live in reviews.js, which this loader starts after the rest of the page script. */
+(function () {
+  if (document.getElementById('reviews')) return;
+  var tag = document.querySelector('script[src*="assets/app.js"]');
+  var src = (tag && tag.getAttribute('src')) || '/landing/assets/app.js';
+  var s = document.createElement('script');
+  s.src = src.replace(/app\.js(\?.*)?$/, 'reviews.js?v=1');
+  if (s.src.indexOf('reviews.js') !== -1) document.head.appendChild(s);
+})();
