@@ -32,9 +32,10 @@ jobs:
           python3 - <<'PY'
           p = 'tests/pushReminders.test.mjs'
           s = open(p).read()
-          a = "import entry from '../worker/entry.js';\nimport { createEnv, LocalD1 } from './helpers/localWorker.mjs';\n"
-          b = "import { createEnv, LocalD1 } from './helpers/localWorker.mjs';\nimport entry from '../worker/entry.js';\n"
-          assert a in s
+          s = s.replace("import entry from '../worker/entry.js';\n", "")
+          a = "import { createEnv, LocalD1 } from './helpers/localWorker.mjs';\n"
+          b = a + "const { default: entry } = await import('../worker/entry.js');\n"
+          assert a in s and b not in s
           open(p, 'w').write(s.replace(a, b))
           PY
 
