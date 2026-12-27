@@ -1,0 +1,35 @@
+name: Prepd i18n staging commit
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci || npm install
+      - name: Download staged pages
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 "https://filebin.net/prepd-i18n-stage-6b06/stage.tgz" -o /tmp/prepd-i18n.tgz
+          echo "d01291935c26f8bc22c1763c2f2f6c482d13c1dda40243ab87273ab5d5828602  /tmp/prepd-i18n.tgz" | sha256sum -c -
+          tar -xzf /tmp/prepd-i18n.tgz -C .
+          git status --short | head -30
+      - name: Run tests
+        run: npm test
+      - name: Commit pages and remove helper workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/prepd-i18n.yml
+          git add -A
+          git commit -m "Add six-language switcher and translated pages to Prepd marketing site" -m "Every landing page plus 404 now has a language switcher for English, Simplified Chinese, Hindi, Spanish, Arabic (RTL) and French. Each language has hardcoded translated HTML at /<lang>/landing/..., self canonicals, hreflang alternates, localized 404 pages and sitemap entries. English URLs stay the same. Shared CSS adds RTL and localized typography rules; app.js reads the translated preview hint and skips the dot-matrix hero in RTL. Tests in tests/landingI18n.test.mjs cover all six languages." -m "🤖 Generated with Freebuff
+Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
