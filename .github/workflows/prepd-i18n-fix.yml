@@ -47,31 +47,18 @@ jobs:
           }
           EOF
           node /tmp/fix.cjs
-      - name: Run tests
+      - name: Run i18n tests alone
         run: |
           set +e
-          npm test > /tmp/test.log 2>&1
+          node --test tests/landingI18n.test.mjs > /tmp/i18n.log 2>&1
           code=$?
           if [ "$code" -ne 0 ]; then
-            echo "npm test failed with exit $code"
+            cat /tmp/i18n.log
             exit 1
           fi
-          tail -12 /tmp/test.log
-      - name: Publish failure details to temp branch
-        if: failure()
-        run: |
-          if [ -f /tmp/test.log ]; then
-            { echo 'FAILED TESTS'; grep -n -A14 "not ok .*landingI18n" /tmp/test.log | head -60; echo '--- grep ---'; grep -nE "^not ok|^# fail|AssertionError|expected:|actual:|failing tests|ERR_" /tmp/test.log | tail -40; } > /tmp/diag.txt
-          else
-            echo 'no test log' > /tmp/diag.txt
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B tmp-i18n-diag
-          cp /tmp/diag.txt diag-i18n.txt
-          git add diag-i18n.txt
-          git commit -m "diag"
-          git push --force origin tmp-i18n-diag
+          tail -10 /tmp/i18n.log
+      - name: Run tests
+        run: npm test
       - name: Commit fix and remove helper workflow
         run: |
           git config user.name "github-actions[bot]"
