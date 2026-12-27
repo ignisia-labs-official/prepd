@@ -1,8 +1,10 @@
-// feedback.js: pure policy for the one-time in-app feedback prompt.
-// Device fallback state lives in IndexedDB appSettings key device_feedback.
+// feedback.js: pure policy for the in-app feedback prompt.
+// Device state lives in IndexedDB appSettings key device_feedback as { user, askedAt, hidden }.
+// Close or "Not now" snoozes the prompt for 7 days. Giving feedback or "Don’t show this again" hides it forever.
 export const FEEDBACK_KEY = 'device_feedback';
 export const DAY_MS = 86400000;
 export const MIN_AGE_MS = 7 * DAY_MS;
+export const COOLDOWN_MS = 7 * DAY_MS;
 export const MAX_COMMENT = 500;
 
 const positive = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
@@ -10,7 +12,13 @@ const accountOf = v => (typeof v === 'string' ? v.trim().toLowerCase().slice(0, 
 
 export function normalizeFeedbackState(value) {
   const o = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  return { user: accountOf(o.user), askedAt: positive(o.askedAt) };
+  const user = accountOf(o.user), askedAt = positive(o.askedAt);
+  // Legacy state { user, askedAt } treated every dismissal as permanent. Treat that old value as a
+  // dismissal from 7 days ago so those users see the prompt again on the next eligible open.
+  if (!Object.prototype.hasOwnProperty.call(o, 'hidden') && askedAt > 0) {
+    return { user, askedAt: 0, hidden: false };
+  }
+  return { user, askedAt, hidden: o.hidden === true };
 }
 
 export function isOldEnough(joinedAt, now) {
@@ -27,14 +35,28 @@ export function shouldShowFeedback(input) {
   if (!isOldEnough(i.joinedAt, i.now)) return false;
   if (typeof i.account !== 'string' || !i.account.trim()) return false;
   const local = normalizeFeedbackState(i.local);
-  if (local.askedAt > 0 && local.user === accountOf(i.account)) return false;
+  const sameUser = local.user === accountOf(i.account);
+  if (sameUser && local.hidden === true) return false;
+  if (sameUser && local.askedAt > 0 && i.now - local.askedAt < COOLDOWN_MS) return false;
   return true;
 }
 
+// Permanent hide: used after feedback is submitted and by "Don’t show this again".
 export function markAskedFeedback(state, account, now) {
   return {
     user: accountOf(account),
-    askedAt: typeof now === 'number' && Number.isFinite(now) && now > 0 ? now : Date.now()
+    askedAt: typeof now === 'number' && Number.isFinite(now) && now > 0 ? now : Date.now(),
+    hidden: true
+  };
+}
+
+// Temporary hide: close or "Not now" brings the prompt back after 7 days.
+export function snoozeFeedback(state, account, now) {
+  const prev = normalizeFeedbackState(state), user = accountOf(account);
+  return {
+    user,
+    askedAt: typeof now === 'number' && Number.isFinite(now) && now > 0 ? now : Date.now(),
+    hidden: prev.user === user && prev.hidden === true
   };
 }
 

@@ -559,7 +559,12 @@ test('misc routes: profile, corrections, touch, feedback, push, passkey status/r
   assert.equal(r.status, 200);
   r = await b.call('/feedback/save', { action: 'dismissed' });
   assert.equal(r.status, 200);
+  assert.equal(r.json.recorded, false);
+  r = await b.call('/feedback/save', { action: 'submitted', rating: 5, comment: 'Great app' });
+  assert.equal(r.status, 200);
   assert.equal(r.json.recorded, true);
+  r = await b.call('/feedback/status', {});
+  assert.equal(r.json.asked, true);
 
   const ep = 'https://updates.push.services.mozilla.com/wpush/v2/abc';
   const sub = { endpoint: ep, keys: { p256dh: 'B'.repeat(40), auth: 'C'.repeat(20) } };

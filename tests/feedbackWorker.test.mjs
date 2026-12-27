@@ -33,16 +33,16 @@ test('missing user_feedback table fails soft for status and save', async () => {
   const { db, env } = withOutTable();
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('u1', Date.now() - 30 * DAY);
   assert.deepEqual(await feedbackStatus(env, 'u1'), { available: false, asked: false, eligible: false, joinedAt: db.prepare('SELECT created FROM users WHERE id=?').get('u1').created });
-  assert.deepEqual(await feedbackSave(env, 'u1', { action: 'dismissed' }), { ok: false, available: false, recorded: false });
+  assert.deepEqual(await feedbackSave(env, 'u1', { action: 'submitted', rating: 4 }), { ok: false, available: false, recorded: false });
 });
 
-test('eligibility needs an account at least 7 days old and not yet asked', async () => {
+test('eligibility needs an account at least 7 days old and no submitted feedback', async () => {
   const { db, env } = withTable();
   const now = Date.now();
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('young', now - 6 * DAY);
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('old', now - 7 * DAY);
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('asked', now - 30 * DAY);
-  db.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES (?, ?, ?, ?, ?)').run('asked', now - DAY, 'dismissed', null, null);
+  db.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES (?, ?, ?, ?, ?)').run('asked', now - DAY, 'submitted', 4, null);
 
   const young = await feedbackStatus(env, 'young');
   assert.equal(young.available, true);
@@ -58,6 +58,21 @@ test('eligibility needs an account at least 7 days old and not yet asked', async
   assert.equal(asked.available, true);
   assert.equal(asked.asked, true);
   assert.equal(asked.eligible, false);
+});
+
+test('old dismissed or declined rows no longer keep the prompt off forever', async () => {
+  const { db, env } = withTable();
+  const now = Date.now();
+  db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('d', now - 30 * DAY);
+  db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('x', now - 30 * DAY);
+  db.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES (?, ?, ?, ?, ?)').run('d', now - DAY, 'dismissed', null, null);
+  db.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES (?, ?, ?, ?, ?)').run('x', now - DAY, 'declined', null, null);
+  for (const id of ['d', 'x']) {
+    const st = await feedbackStatus(env, id);
+    assert.equal(st.available, true, id);
+    assert.equal(st.asked, false, id);
+    assert.equal(st.eligible, true, id);
+  }
 });
 
 test('submitted feedback is saved once and the first answer is preserved', async () => {
@@ -79,22 +94,33 @@ test('submitted feedback is saved once and the first answer is preserved', async
   assert.equal(kept.comment, 'Great app');
 });
 
-test('dismissed and declined actions record the ask with no rating or comment', async () => {
+test('submitting feedback replaces an older dismissed row and becomes permanent', async () => {
+  const { db, env } = withTable();
+  db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('u1', Date.now() - 30 * DAY);
+  db.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES (?, ?, ?, ?, ?)').run('u1', Date.now() - 3 * DAY, 'dismissed', null, null);
+  assert.equal((await feedbackStatus(env, 'u1')).asked, false);
+  assert.deepEqual(await feedbackSave(env, 'u1', { action: 'submitted', rating: 5, comment: 'Loved it' }), { ok: true, available: true, recorded: true });
+  const st = await feedbackStatus(env, 'u1');
+  assert.equal(st.asked, true);
+  assert.equal(st.eligible, false);
+  const row = db.prepare('SELECT * FROM user_feedback WHERE user_id=?').get('u1');
+  assert.equal(row.action, 'submitted');
+  assert.equal(row.rating, 5);
+  assert.equal(row.comment, 'Loved it');
+});
+
+test('dismissed and declined actions no longer record a permanent ask', async () => {
   const { db, env } = withTable();
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('d', Date.now() - 30 * DAY);
   db.prepare('INSERT INTO users(id, created) VALUES (?, ?)').run('x', Date.now() - 30 * DAY);
-  assert.equal((await feedbackSave(env, 'd', { action: 'dismissed', rating: 5, comment: 'ignored' })).recorded, true);
-  assert.equal((await feedbackSave(env, 'x', { action: 'declined' })).recorded, true);
-  const d = db.prepare('SELECT * FROM user_feedback WHERE user_id=?').get('d');
-  const x = db.prepare('SELECT * FROM user_feedback WHERE user_id=?').get('x');
-  assert.equal(d.action, 'dismissed');
-  assert.equal(d.rating, null);
-  assert.equal(d.comment, null);
-  assert.equal(x.action, 'declined');
-  assert.equal(x.rating, null);
-  assert.equal(x.comment, null);
-  assert.equal((await feedbackStatus(env, 'd')).asked, true);
-  assert.equal((await feedbackStatus(env, 'x')).asked, true);
+  assert.deepEqual(await feedbackSave(env, 'd', { action: 'dismissed', rating: 5, comment: 'ignored' }), { ok: true, available: true, recorded: false });
+  assert.deepEqual(await feedbackSave(env, 'x', { action: 'declined' }), { ok: true, available: true, recorded: false });
+  assert.equal(db.prepare('SELECT * FROM user_feedback WHERE user_id=?').get('d'), undefined);
+  assert.equal(db.prepare('SELECT * FROM user_feedback WHERE user_id=?').get('x'), undefined);
+  assert.equal((await feedbackStatus(env, 'd')).asked, false);
+  assert.equal((await feedbackStatus(env, 'd')).eligible, true);
+  assert.equal((await feedbackStatus(env, 'x')).asked, false);
+  assert.equal((await feedbackStatus(env, 'x')).eligible, true);
 });
 
 test('invalid action and rating are rejected with 400', async () => {

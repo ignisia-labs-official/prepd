@@ -1,4 +1,5 @@
-// One-time in-app feedback. The user_feedback table is created by the owner's migration, not here.
+// In-app feedback status and submission. The user_feedback table is created by the owner's migration, not here.
+// Only submitted feedback is permanent. Dismissals are temporary and live on the device.
 import { E } from './errors.js';
 
 const DAY = 86400000, MIN_AGE = 7 * DAY, MAX_COMMENT = 500;
@@ -19,13 +20,14 @@ export async function feedbackStatus(env, userId) {
   }
   let row = null, available = true;
   try {
-    row = await env.DB.prepare('SELECT asked_at FROM user_feedback WHERE user_id=?').bind(userId).first();
+    row = await env.DB.prepare('SELECT asked_at, action FROM user_feedback WHERE user_id=?').bind(userId).first();
   } catch (e) {
     if (!noTable(e)) throw e;
     available = false;
   }
   if (!available) return { available: false, asked: false, eligible: false, joinedAt };
-  const asked = !!row;
+  // Old dismissed/declined rows no longer block the prompt. Only submitted feedback is permanent.
+  const asked = !!row && row.action === 'submitted';
   const eligible = !asked && joinedAt > 0 && Date.now() - joinedAt >= MIN_AGE;
   return { available: true, asked, eligible, joinedAt };
 }
@@ -33,14 +35,14 @@ export async function feedbackStatus(env, userId) {
 export async function feedbackSave(env, userId, body) {
   const action = String(body?.action || '');
   if (!ACTIONS.has(action)) throw new E('Bad request');
-  let rating = null, comment = null;
-  if (action === 'submitted') {
-    rating = Number(body?.rating);
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new E('Choose a rating from 1 to 5.');
-    comment = cleanComment(body?.comment);
-  }
+  // Dismissals are handled on the device for 7 days. Never store a permanent off flag for them.
+  if (action !== 'submitted') return { ok: true, available: true, recorded: false };
+  const rating = Number(body?.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new E('Choose a rating from 1 to 5.');
+  const comment = cleanComment(body?.comment);
   try {
-    const res = await env.DB.prepare('INSERT OR IGNORE INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES(?,?,?,?,?)')
+    // Replace an older dismissed/declined row, but keep the first submitted answer.
+    const res = await env.DB.prepare('INSERT INTO user_feedback(user_id, asked_at, action, rating, comment) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET asked_at=excluded.asked_at, action=\'submitted\', rating=excluded.rating, comment=excluded.comment WHERE user_feedback.action <> \'submitted\'')
       .bind(userId, Date.now(), action, rating, comment).run();
     return { ok: true, available: true, recorded: (res?.meta?.changes ?? 0) > 0 };
   } catch (e) {

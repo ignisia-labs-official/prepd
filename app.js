@@ -9,7 +9,7 @@ import * as referral from './referral.js';
 import { familyInviteText } from './shareLinks.js';
 import { reviewT } from './yearReviewText.js';
 import { INVITE_NUDGE_KEY, normalizeInviteNudge, shouldShowInviteNudge, snoozeInviteNudge, markSharedInviteNudge, setDisabledInviteNudge } from './inviteNudge.js';
-import { FEEDBACK_KEY, MAX_COMMENT, normalizeFeedbackState, shouldShowFeedback, markAskedFeedback, normalizeRating, validateFeedback } from './feedback.js';
+import { FEEDBACK_KEY, MAX_COMMENT, normalizeFeedbackState, shouldShowFeedback, markAskedFeedback, snoozeFeedback, normalizeRating, validateFeedback } from './feedback.js';
 import { resolveUnits, learn, loadProfiles } from './units.js';
 import { loadEngine, engine } from './engine.js';
 import * as habits from './habits.js';
@@ -1135,10 +1135,8 @@ const loadFeedbackState = async () => normalizeFeedbackState((await db.appSettin
 async function markFeedbackAskedLocally() {
   try { const next = markAskedFeedback(await loadFeedbackState(), cloud.username(), Date.now()); await saveSet(FEEDBACK_KEY, next); return next } catch { return null }
 }
-async function markFeedbackAsked(action) {
-  const next = await markFeedbackAskedLocally();
-  if (cloud.signedIn()) { try { return await cloud.saveFeedback({ action }) } catch { } }
-  return { ok: false, recorded: false, local: next };
+async function snoozeFeedbackLocally() {
+  try { const next = snoozeFeedback(await loadFeedbackState(), cloud.username(), Date.now()); await saveSet(FEEDBACK_KEY, next); return next } catch { return null }
 }
 async function maybeFeedback(fresh, sharedPlan, tries = 0) {
   if (FEEDBACK_CHECKED || !cloud.signedIn()) return;
@@ -1159,9 +1157,29 @@ async function maybeFeedback(fresh, sharedPlan, tries = 0) {
 function feedbackSheet() {
   let settled = false, rating = 0, sending = false;
   const stars = () => [1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" aria-label="Rate ${n} out of 5" aria-pressed="${rating >= n}" class="r" style="font-size:1.9rem;line-height:1;padding:.25rem .35rem;background:none;box-shadow:none;color:${rating >= n ? 'var(--acc)' : 'var(--mute)'}">★</button>`).join('');
-  const askHtml = () => `<h3>How is Prepd going?</h3><div class="note">You’ve used Prepd for a week. Tell us what you think. This is a one-time ask.</div><button id="fbgo" style="width:100%">Give feedback</button><button class="r" id="fbno" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`;
+  const askHtml = () => `<h3>How is Prepd going?</h3><div class="note">You’ve used Prepd for a week. Tell us what you think.</div><button id="fbgo" style="width:100%">Give feedback</button><button class="r" id="fbno" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`;
   const rateHtml = () => `<h3>Rate Prepd</h3><div class="note">Tap a star to rate from 1 to 5.</div><div id="fbstars" role="group" aria-label="Rating" style="display:flex;justify-content:center;gap:.15rem;margin:.2rem 0 .7rem">${stars()}</div><textarea id="fbc" maxlength="${MAX_COMMENT}" rows="3" placeholder="Tell us more (optional)" aria-label="Comment (optional)" style="min-height:5.5rem"></textarea><div class="err" id="fber"></div><button id="fbsend" style="width:100%">Send feedback</button><button class="r" id="fbno" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>`;
-  const sh = sheet(askHtml(), () => { if (!settled) { settled = true; markFeedbackAsked('dismissed').catch(() => { }) } });
+  let menuOpen = false, cleanup = () => { };
+  const sh = sheet(askHtml(), () => { cleanup(); if (!settled) { settled = true; snoozeFeedbackLocally().catch(() => { }) } });
+  const grab = sh.q('.grab');
+  const more = document.createElement('button');
+  more.type = 'button'; more.id = 'fbmore'; more.className = 'fbmore';
+  more.setAttribute('aria-label', 'More options'); more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
+  more.innerHTML = '<span aria-hidden="true" style="font-size:1.5rem;line-height:1;display:block;margin-top:-.35rem">⋮</span>';
+  more.style.cssText = 'position:absolute;inset-inline-end:3.5rem;top:.3rem;width:2.75rem;height:2.75rem;padding:0;border-radius:50%;background:none;box-shadow:none;color:var(--mute);display:grid;place-items:center;touch-action:manipulation;';
+  const menu = document.createElement('div');
+  menu.id = 'fbmenu'; menu.className = 'fbmenu'; menu.setAttribute('role', 'menu'); menu.hidden = true;
+  menu.style.cssText = 'position:absolute;inset-inline-end:3.5rem;top:3.15rem;z-index:2;min-width:11.5rem;max-width:calc(100% - 1.5rem);padding:.3rem;border-radius:.9rem;background:var(--card,#fff);border:1px solid var(--line,#f3e1e0);box-shadow:0 8px 24px rgba(120,20,15,.18);';
+  const hideIt = document.createElement('button');
+  hideIt.type = 'button'; hideIt.id = 'fbhide'; hideIt.setAttribute('role', 'menuitem');
+  hideIt.textContent = 'Don’t show this again';
+  hideIt.style.cssText = 'width:100%;min-height:2.75rem;padding:.65rem .8rem;border-radius:.65rem;background:none;box-shadow:none;color:var(--mute);font-size:.875rem;font-weight:600;text-align:start;white-space:normal;';
+  menu.append(hideIt); grab.append(more, menu);
+  const setMenu = open => { menuOpen = !!open; menu.hidden = !menuOpen; more.setAttribute('aria-expanded', menuOpen ? 'true' : 'false') };
+  const outside = e => { if (menuOpen && !menu.contains(e.target) && !more.contains(e.target)) setMenu(false) };
+  document.addEventListener('pointerdown', outside, true);
+  cleanup = () => { document.removeEventListener('pointerdown', outside, true); setMenu(false) };
+  for (const el of [more, menu]) el.addEventListener('pointerdown', e => e.stopPropagation());
   const draw = () => {
     sh.q('.sb').innerHTML = rateHtml();
     sh.q('#fbstars').onclick = e => {
@@ -1174,10 +1192,15 @@ function feedbackSheet() {
   };
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'fbgo') return draw();
+    if (b.id === 'fbmore') { setMenu(!menuOpen); return; }
+    if (b.id === 'fbhide') {
+      if (sending) return;
+      settled = true; setMenu(false); sh.close(); markFeedbackAskedLocally().catch(() => { }); return;
+    }
+    if (b.id === 'fbgo') { setMenu(false); return draw(); }
     if (b.id === 'fbno') {
       if (sending) return;
-      settled = true; sh.close(); markFeedbackAsked('declined').catch(() => { }); return;
+      settled = true; sh.close(); snoozeFeedbackLocally().catch(() => { }); return;
     }
     if (b.id === 'fbsend') {
       if (sending) return;
