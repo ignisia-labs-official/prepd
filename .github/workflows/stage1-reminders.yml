@@ -27,6 +27,17 @@ jobs:
           git fetch origin stage1-build
           git checkout origin/stage1-build -- reminders.mjs worker/pushTemplates.mjs worker/pushSend.js worker/remindersApi.js worker/reminders.js worker/entry.js worker/wrangler.toml worker/package.json handoff/reminders-worker.sql tests/pushReminders.test.mjs
 
+      - name: Fix test import order
+        run: |
+          python3 - <<'PY'
+          p = 'tests/pushReminders.test.mjs'
+          s = open(p).read()
+          a = "import entry from '../worker/entry.js';\nimport { createEnv, LocalD1 } from './helpers/localWorker.mjs';\n"
+          b = "import { createEnv, LocalD1 } from './helpers/localWorker.mjs';\nimport entry from '../worker/entry.js';\n"
+          assert a in s
+          open(p, 'w').write(s.replace(a, b))
+          PY
+
       - name: Install root dependencies
         run: npm ci
 
