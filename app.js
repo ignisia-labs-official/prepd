@@ -1204,12 +1204,17 @@ function feedbackSheet() {
       const er = sh.q('#fber'), v = validateFeedback({ rating, comment: sh.q('#fbc')?.value || '' });
       if (!v.ok) { if (er) er.textContent = v.error; return }
       sending = true; busy(b, 1, 'Sending…'); sh.lock(true);
-      const res = await cloud.saveFeedback({ action: 'submitted', rating: v.value.rating, comment: v.value.comment });
-      sending = false;
-      if (!res.ok) { sh.lock(false); busy(b, 0, 'Send feedback'); if (er) er.textContent = 'Couldn’t send feedback. Check your connection and try again.'; return }
+      let res = { ok: false, recorded: false };
+      try { res = await cloud.saveFeedback({ action: 'submitted', rating: v.value.rating, comment: v.value.comment }) }
+      catch { res = { ok: false, recorded: false } }
+      finally { sending = false; sh.lock(false); busy(b, 0, 'Send feedback') }
+      if (!res || res.ok !== true) {
+        if (er) er.textContent = 'Couldn’t send feedback. Check your connection and try again.';
+        return;
+      }
       settled = true;
-      await markFeedbackAskedLocally();
       sh.close(); toast('Thanks for your feedback!');
+      markFeedbackAskedLocally().catch(() => { });
     }
   };
 }

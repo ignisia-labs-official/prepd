@@ -37,13 +37,17 @@ export async function encodeSyncBody(body){
     return JSON.stringify({__sync_gz:b64(new Uint8Array(gz))});
   }catch{return raw}
 }
-async function api(path,body){
-  let r;
+async function api(path,body,timeoutMs=20000){
+  let r,t=null;
   try{
     const raw=path==='/sync'?await encodeSyncBody(body):JSON.stringify(body||{});
-    r=await fetch(cfg.API_URL+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:raw,signal:AbortSignal.timeout(20000)});
+    let signal;
+    if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(timeoutMs);
+    else if(typeof AbortController==='function'){const c=new AbortController();signal=c.signal;t=setTimeout(()=>c.abort(),timeoutMs)}
+    r=await fetch(cfg.API_URL+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:raw,signal});
   }
   catch{throw new Error('Can’t reach the server. Check your connection.')}
+  finally{if(t)clearTimeout(t)}
   let j={};try{j=await r.json()}catch{}
   if(r.status===401&&user&&path!=='/auth/verify'&&path!=='/auth/delete'&&path!=='/auth/signin'&&path!=='/auth/recover'&&path!=='/auth/recovery-new'){
     const ended=path!=='/auth/signout';
@@ -399,7 +403,8 @@ export async function feedbackStatus(){
 }
 export async function saveFeedback(payload){
   try{
-    const r=await api('/feedback/save',{action:payload?.action,rating:payload?.rating,comment:payload?.comment});
-    return {ok:r?.ok===true,recorded:r?.recorded===true};
+    const r=await api('/feedback/save',{action:payload?.action,rating:payload?.rating,comment:payload?.comment},10000);
+    if(!r||typeof r!=='object'||Array.isArray(r))return {ok:false,recorded:false};
+    return {ok:r.ok===true,recorded:r.recorded===true};
   }catch{return {ok:false,recorded:false}}
 }
