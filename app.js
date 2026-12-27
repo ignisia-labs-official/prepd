@@ -28,7 +28,7 @@ import { collectExportData, toText as exportText, toCSV as exportCSV, toICS as e
 import { findMakeable } from './cookNow.js';
 import { grocerySection, groupBySection, SECTION_LABELS } from './grocerySections.js';
 import { PRICE_KEY, priceKey, normalizePrices, estimateWeekly, formatEstimate } from './costEstimate.js';
-import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, isRtl, trList, trCached, startTranslate } from './i18n.js'; import { combo } from './combo.js';
+import { curLang, initLang, setLang, clearLang, LANGS, langName, isAuto, isRtl, trList, trCached, startTranslate, catalogText } from './i18n.js'; import { combo } from './combo.js';
 const legal = () => import('./legal.js');
 let DP = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); DP = e });
@@ -605,7 +605,7 @@ async function basicMealSheet(id) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'cook') return stepsSheet(r, st, p);
     if (b.id === 'rm') { await db.mealPlans.delete(id); sh.close(); render() }
-    if (b.id === 'eat') { await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast('Done'); render() }
+    if (b.id === 'eat') { await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast('Done'); render(); setTimeout(maybeSavePrompt, 450) }
     if (b.id === 'sv') { const name = clean(sh.q('#nm').value); if (!name) return sh.q('#er').textContent = 'Give your meal a name.'; await db.recipes.update(r.id, { name }); sh.close(); render() }
   };
 }
@@ -704,7 +704,7 @@ async function checkinSheet() {
   firstUse('checkin', 650);
   const by = new Map(items.map(i => [i.id, i])); let pending = items.length, changed = 0, fin = 0;
   const sh = sheet(`<h3>Pantry check</h3><div class="note">Mark each item. Skipped ones stay as they are.</div>${items.map(i => `<div class="row ck" data-id="${esc(i.id)}">${badge(i.name)}<div class="t"><b>${esc(i.name)}</b><div class="s">${esc(amt(i))}</div></div><div class="seg"><button data-s="ok">Fine</button><button data-s="low">Low</button><button data-s="out">Out</button></div></div>`).join('')}<button id="ckdone" style="width:100%;margin-top:.4rem">Done</button>`);
-  const finish = async () => { if (fin) return; fin = 1; await habits.markCheckin(); sh.close(); toast(changed ? `Pantry updated, ${changed} change${changed > 1 ? 's' : ''}` : 'Check done'); render(); syncSoon() };
+  const finish = async () => { if (fin) return; fin = 1; await habits.markCheckin(); sh.close(); toast(changed ? `Pantry updated, ${changed} change${changed > 1 ? 's' : ''}` : 'Check done'); render(); syncSoon(); setTimeout(maybeSavePrompt, 450) };
   const slide = r => {
     r.style.pointerEvents = 'none'; r.classList.add('gone');
     setTimeout(() => {
@@ -916,7 +916,7 @@ async function mealSheet(id) {
     if (b.id === 'bk') body.innerHTML = view;
     if (b.id === 'rm') { await db.mealPlans.delete(id); sh.close(); render(); syncSoon() }
     if (b.id === 'dm' && await confirmDel(b)) { await delRecipe(r.id); sh.close(); toast('Meal deleted'); render(); syncSoon() }
-    if (b.id === 'eat') { const { missing } = await deductIngredientsFromPantry(r.id, planScale(p, r)); await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast(missing.length ? `Logged. Pantry was short on ${missing[0].name}` : 'Logged. Pantry updated'); render(); syncSoon() }
+    if (b.id === 'eat') { const { missing } = await deductIngredientsFromPantry(r.id, planScale(p, r)); await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast(missing.length ? `Logged. Pantry was short on ${missing[0].name}` : 'Logged. Pantry updated'); render(); syncSoon(); setTimeout(maybeSavePrompt, 450) }
     if (b.id === 'sv') {
       const name = clean(sh.q('#nm').value), text = cleanText(sh.q('#tx').value), er = sh.q('#er');
       if (!name || (!text && r.ingredients.length)) return er.textContent = 'Name and ingredients can’t be empty.';
@@ -1046,7 +1046,7 @@ function bulkSheet(scan) {
         if (r.loc !== r.loc0 && r.loc !== 'freezer') learnShelf(r.name, { loc: r.loc }).catch(() => { });
       }
       await stockInMany(it.map(r => ({ name: clean(r.name), qty: r.qty, unit: r.unit, o: { loc: r.loc, expiry: r.expiry, bought: today() } })));
-      habits.record('grocery').catch(() => { }); sh.close(); burst(b); toast(`${it.length} item${it.length > 1 ? 's' : ''} added`); render(); syncSoon();
+      habits.record('grocery').catch(() => { }); sh.close(); burst(b); toast(`${it.length} item${it.length > 1 ? 's' : ''} added`); render(); syncSoon(); setTimeout(maybeSavePrompt, 450);
     }
   };
   if (scan) sh.q('#rf').click();
@@ -1074,7 +1074,7 @@ function itemSheet(it) {
       if (ex && ex !== estEx && loc !== 'freezer') learnShelf(name, { days: diffD(ex, s.bought), w: .5 }).catch(() => { });
       if (loc !== loc0 && loc !== 'freezer') learnShelf(name, { loc }).catch(() => { });
       it ? await db.pantryItems.update(it.id, { name, qty, unit, capacity, ...s }) : await db.pantryItems.add({ name, qty, unit, capacity, ...s });
-      sh.close(); render(); syncSoon()
+      sh.close(); render(); syncSoon(); setTimeout(maybeSavePrompt, 450)
     }
   };
 }
@@ -1481,7 +1481,7 @@ function authSheet(mode = 'signup', opts = {}) {
   let md = mode, pending = null, restored = false, LD = '', gone = false, working = false;
   legal().then(x => { LD = x.LEGAL.date }).catch(() => { });
   const PKL = 'Sign in with passkey', sm = 'color:var(--mute);font-size:.88rem';
-  const html = () => `<h3>${md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? 'Create account' : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}`;
+  const html = () => { const kp = !!opts.keep && md === 'signup'; return `<h3>${kp ? 'Keep your pantry, it takes 10 seconds' : md === 'signup' ? 'Create your account' : 'Welcome back'}</h3><div class="note">${kp ? 'Pick a name and password. Your pantry, meals and list are backed up and stay with you.' : md === 'signup' ? 'Choose a username and password. Your data is backed up to this account.' : 'Sign in to load your data on this device.'}</div><input id="un" placeholder="Username${md === 'signin' ? ' (optional with a passkey)' : ''}" aria-label="Username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"><div class="uh" id="uh"></div>${pwField('pw', 'Password' + (md === 'signup' ? ' (8+ characters)' : ''), md === 'signup' ? 'new-password' : 'current-password')}${md === 'signup' ? `<label class="tog"><div style="${sm}">I’m 13 or older.</div><input type="checkbox" class="sw" id="a13"></label><label class="tog"><div style="${sm}">I agree to the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</div><input type="checkbox" class="sw" id="ag"></label>` : ''}<div class="err" id="er"></div>${md === 'signin' && !opts.fresh ? '<div style="color:var(--mute);font-size:.86rem;margin-bottom:.8rem">Signing in merges the data on this device with your account’s data.</div>' : ''}<button id="go" style="width:100%">${md === 'signup' ? (kp ? 'Keep my pantry' : 'Create account') : 'Sign in'}</button>${md === 'signin' && pk.supported() ? `<button class="g" id="pkl" style="width:100%;margin-top:.5rem">${PKL}</button>` : ''}<button class="r" id="sw" style="width:100%;margin-top:.4rem;color:var(--acc)">${md === 'signup' ? 'I already have an account' : 'Create a new account'}</button>${md === 'signin' ? '<button class="r" id="fg" style="width:100%;color:var(--mute)">Forgot password?</button>' : ''}${kp ? '<button class="r" id="snp" style="width:100%;margin-top:.2rem;color:var(--mute)">Not now</button>' : ''}` };
   const sh = sheet(html(), () => { gone = true; const f = pending; pending = null; f && f() }); let t;
   const offer = () => { sh.q('.sb').innerHTML = `<h3>Add a passkey</h3><div class="note">Use your fingerprint or Face ID to sign in, or to reset your password if you forget it. You can skip this and add one later in Settings.</div><input id="pkpw" type="password" placeholder="Your password" aria-label="Your password" autocomplete="current-password"><div class="err" id="pker"></div><button id="pks" style="width:100%">Set up passkey</button><button class="r" id="pkn" style="width:100%;margin-top:.4rem;color:var(--acc)">Not now</button>` };
   const after = () => { const f = pending; pending = null; sh.close(); f && f() };
@@ -1540,6 +1540,7 @@ function authSheet(mode = 'signup', opts = {}) {
     const lg = e.target.closest('[data-lg]'); if (lg) { e.preventDefault(); legalSheet(lg.dataset.lg); return }
     const b = e.target.closest('button'); if (!b || working) return;
     if (b.id === 'pkn') return after();
+    if (b.id === 'snp') { sh.close(); opts.notNow && opts.notNow(); return }
     if (b.id === 'pks') {
       const pw = (sh.q('#pkpw')?.value || ''), er = sh.q('#pker'); if (er) er.textContent = '';
       if (!pw) { if (er) er.textContent = 'Enter your password.'; return }
@@ -1594,69 +1595,77 @@ async function deleteFlow() {
     }, 420);
   };
 }
-function welcome() {
+const SP_KEY = 'prepd_saveprompt', SP_WAIT_MS = 14 * 864e5;
+const spRead = () => { try { const v = JSON.parse(localStorage.getItem(SP_KEY) || '{}'); return v && typeof v === 'object' ? v : {} } catch { return {} } };
+const spWrite = v => { try { localStorage.setItem(SP_KEY, JSON.stringify(v)) } catch { } };
+async function maybeSavePrompt() {
+  if (!cloud.enabled || cloud.signedIn()) return;
+  const s = spRead(), now = Date.now(), last = Math.max(+s.shownAt || 0, +s.dismissedAt || 0);
+  if (last && now - last < SP_WAIT_MS) return;
+  if (sheetStack.length) return;
+  spWrite({ ...s, shownAt: now });
+  authSheet('signup', { keep: true, done: () => { try { render() } catch { } }, notNow: () => spWrite({ ...spRead(), dismissedAt: Date.now() }) });
+}
+async function welcome() {
+  const bootL = curLang();
+  let cat0 = null;
+  if (bootL !== 'en') { try { const r = await fetch(`lang/${bootL}.json`); cat0 = r.ok ? await r.json() : null } catch { cat0 = null } }
   return new Promise(res => {
-    let full = true;
-    const acct = cloud.enabled;
-    const P = {
-      plan: ['calendar', 'Plan your week', 'Put breakfast, lunch and dinner on a calendar.'],
-      kitchen: ['basket', 'Your pantry keeps count', 'Mark a meal as eaten and the pantry updates. Running low? It goes on your grocery list in whole packs.'],
-      cook: ['clock', 'Cook with timers', 'Go through recipe steps one at a time, with timers built in.'],
-      list: ['cart', 'Shopping list', 'Add what you need and tick it off as you shop. Prepd reminds you when it’s grocery day.'],
-      preppy: ['clock', 'Low-touch cook mode', 'Big, easy-to-tap step cards with built-in timers and screen wake lock so you can cook cleanly with fewer taps.']
+    let full = true, pref = 'none', lang = bootL, cat = cat0, i = 0;
+    const N = 4, lastSlide = 4;
+    const loadCat = async c => {
+      if (c === 'en') { cat = null; return }
+      try { const r = await fetch(`lang/${c}.json`); cat = r.ok ? await r.json() : null } catch { cat = null }
     };
-    const page = (k, f) => `<div class="wslide" data-for="${f}"><div class="big">${ic(P[k][0], 48)}</div><h2>${P[k][1]}</h2><p>${P[k][2]}</p></div>`;
+    const T = s => cat ? catalogText(cat, s) : s;
     const el = document.createElement('div'); el.className = 'wel';
-    el.innerHTML = `${standalone() ? '' : `<button class="cp" id="winst" style="position:absolute;top:calc(env(safe-area-inset-top) + 1rem);right:1rem;width:auto;max-width:none;z-index:2">Install</button>`}<div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="var(--acc)"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div>
-    <div class="wclip" id="wc"><div class="wtrack" id="wt">${page('plan', 'all')}<div class="wslide" data-for="all"><h2>How do you like to cook?</h2><p>You can change this later in Settings.</p><div class="opts"><button class="opt on" data-mode="full" aria-pressed="true"><span class="oe">${ic('basket', 24)}</span><div class="t"><b>Full kitchen</b><div class="s">Pantry, recipe search and an automatic grocery list.</div></div><span class="ob">Recommended</span></button><button class="opt" data-mode="simple" aria-pressed="false"><span class="oe">${ic('edit', 24)}</span><div class="t"><b>Simple planner</b><div class="s">A meal plan and a shopping list, nothing else.</div></div></button></div></div>${page('kitchen', 'full')}${page('cook', 'full')}${page('list', 'simple')}${page('preppy', 'all')}${acct ? `<div class="wslide" data-for="all"><div class="big">${ic('cloud', 48)}</div><h2>Save your data</h2><p>Make an account to back up your data and use Prepd on other devices. Or skip it and stay on this device.</p></div>` : ''}</div></div>
-    <div class="dots" id="wd"></div>
-    <div class="wnav" id="wnav"><button class="g" id="wb">‹ Back</button><button id="wn">Next</button></div>
-    <div id="wact" style="display:none"><button id="wcr" style="width:100%;padding:.95rem;font-size:1.05rem">Create my account</button><button class="g" id="wj" style="width:100%;margin-top:.5rem">I already have an account</button><button class="r" id="ws" style="width:100%;margin-top:.2rem">Continue without an account</button></div>
-    <p id="wlg" style="display:none;color:var(--mute);font-size:.78rem;text-align:center;margin:.8rem 0 0">By continuing you accept the <a href="#" data-lg="terms" style="color:var(--acc)">Terms</a>, <a href="#" data-lg="privacy" style="color:var(--acc)">Privacy Policy</a> and <a href="#" data-lg="cookies" style="color:var(--acc)">Cookie Policy</a>.</p>`;
-    document.body.append(el); let i = 0;
-    const slides = () => [...$('#wt', el).children].filter(c => !c.hidden);
-    const draw = () => {
-      const all = [...$('#wt', el).children];
-      all.forEach(c => { c.hidden = c.dataset.for === 'full' ? !full : c.dataset.for === 'simple' ? full : false });
-      const total = slides().length; i = Math.min(i, total - 1);
-      $('#wt', el).style.transform = `translateX(-${i * 100}%)`;
-      $('#wd', el).innerHTML = Array.from({ length: total }, (_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
-      const last = i === total - 1, onAcct = acct && last;
-      $('#wb', el).style.visibility = i ? 'visible' : 'hidden';
-      $('#wn', el).textContent = last ? 'Get started' : 'Next';
-      $('#wn', el).style.display = onAcct ? 'none' : '';
-      $('#wnav', el).style.display = 'flex';
-      $('#wact', el).style.display = onAcct ? 'block' : 'none';
-      $('#wlg', el).style.display = last ? 'block' : 'none';
+    document.body.append(el);
+    const prompts = [['none', 'No preference'], ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['no_pork', 'No pork'], ['gluten_free', 'Gluten-free']];
+    const dishes = (nm, sub) => `<div class="row"><span class="em sm">${ic('plate', 22)}</span><div class="t"><b>${esc(nm)}</b><div class="s">${esc(sub)}</div></div><span style="color:var(--mute)">›</span></div>`;
+    const slides = () => [
+      `<div class="wslide"><div class="wmk"><div class="grab" style="pointer-events:none"><i></i></div><h3>${T('What can I cook now')}</h3><div class="note" style="margin:0 0 .4rem;text-align:start">${T('Tap a dish to start cooking.')}</div><h4>${T('Can make now')}</h4>${dishes(T('Paneer butter masala'), T('Ready to cook'))}${dishes(T('Masala omelette'), T('Ready to cook'))}<h4>${T('Missing something')}</h4><div class="row"><div class="t"><b>${T('Chana masala')}</b><div class="s">${T('Missing: chickpeas (100 g)')}</div></div></div></div><h2>${T('What can I cook now?')}</h2><p>${T('Open Cook now to see dishes your pantry can make tonight.')}</p></div>`,
+      `<div class="wslide"><div class="wmk"><div class="slot" style="--c:var(--d)"><span class="em">${ic('moon', 24)}</span><div class="t"><div class="l">${T('Dinner')}</div><div class="nm">${T('Paneer butter masala')}</div></div></div><div class="f" style="margin-bottom:.5rem"><button type="button" tabindex="-1" style="flex:1">${T('I ate this')}</button></div><div class="row"><span class="em sm">${ic('basket', 22)}</span><div class="t"><b>${T('Pantry')} · ${T('Paneer')}</b><div class="s">200 g → 50 g</div></div></div><div class="row"><span class="em sm">${ic('cart', 22)}</span><div class="t"><b>${T('Grocery')} · ${T('Paneer')}</b><div class="s">${T('1 pack (200 g)')}</div></div></div></div><h2>${T('Your pantry keeps count')}</h2><p>${T('Tap “I ate this” on a meal and the pantry drops. Grocery adds the gap in whole packs.')}</p></div>`,
+      `<div class="wslide"><div class="wmk"><h4>${T('This week')}</h4><div class="slot" style="--c:var(--b)"><span class="em">${ic('sun', 24)}</span><div class="t"><div class="l">${T('Breakfast')}</div><div class="nm">${T('Masala omelette')}</div></div></div><div class="slot" style="--c:var(--l)"><span class="em">${ic('plate', 24)}</span><div class="t"><div class="l">${T('Lunch')}</div><div class="nm">${T('Chana masala')}</div></div></div><div class="slot" style="--c:var(--d)"><span class="em">${ic('moon', 24)}</span><div class="t"><div class="l">${T('Dinner')}</div><div class="nm">${T('Paneer butter masala')}</div></div></div></div><h2>${T('Your week, planned')}</h2><p>${T('Breakfast, lunch and dinner on a clean week plan.')}</p></div>`,
+      `<div class="wslide"><div class="wmk"><h4>${T('Cook with timers')}</h4><div class="step" style="margin-bottom:.1rem"><div class="t"><div class="sn">${T('Step 2 of 4')}</div><p>${T('Simmer for 10 minutes.')}</p><button type="button" tabindex="-1" class="tm">${ic('clock', 14, 'bi')}${T('Timer · 10:00')}</button></div></div></div><h2>${T('Cook with timers')}</h2><p>${T('Cook steps one at a time. Timers are built in.')}</p></div>`,
+      `<div class="wslide wsect"><h2 style="text-align:center">${T('Make Prepd yours')}</h2><p style="text-align:center">${T('No account needed. You can change this later in Settings.')}</p><div class="wlbl">${T('Language')}</div><div class="wlgs" id="wlg">${LANGS.map(l => `<button type="button" data-lang="${l.c}" class="${l.c === lang ? 'on' : ''}" aria-pressed="${l.c === lang}">${esc(l.n)}</button>`).join('')}</div><div class="wlbl">${T('Kitchen mode')}</div><div class="opts" style="gap:.5rem"><button type="button" class="opt${full ? ' on' : ''}" data-mode="full" aria-pressed="${full}"><span class="oe">${ic('basket', 24)}</span><div class="t"><b>${T('Full kitchen')}</b><div class="s">${T('Pantry, recipes and an automatic grocery list.')}</div></div></button><button type="button" class="opt${full ? '' : ' on'}" data-mode="simple" aria-pressed="${!full}"><span class="oe">${ic('edit', 24)}</span><div class="t"><b>${T('Simple planner')}</b><div class="s">${T('A meal plan and a shopping list, nothing else.')}</div></div></button></div><div class="wlbl">${T('Diet preference')}</div><div class="wsub">${T('Used when you add meals and tap Surprise me.')}</div><div class="wprefs" id="wdp">${prompts.map(([k, l]) => `<button type="button" data-diet="${k}" class="${pref === k ? 'on' : ''}" aria-pressed="${pref === k}">${T(l)}</button>`).join('')}</div></div>`
+    ];
+    const render = () => {
+      const all = slides(), last = i === lastSlide;
+      el.innerHTML = `<div class="wtop"><button type="button" class="cp" id="winst">${T('Install Prepd')}</button><button type="button" class="cp" id="wskip"${last ? ' hidden' : ''}>${T('Skip')}</button></div><div class="logo"><svg viewBox="0 0 32 32" width="34" height="34"><circle cx="16" cy="18" r="11" fill="var(--acc)"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><div class="wclip" id="wc"><div class="wtrack" id="wt" style="transform:translateX(${isRtl(lang) ? i * 100 : -i * 100}%)">${all.join('')}</div></div><div class="dots" id="wd">${all.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><div class="wnav" id="wnav"><button type="button" class="g" id="wb" style="visibility:${i ? 'visible' : 'hidden'}">‹ ${T('Back')}</button><button type="button" id="wn">${last ? T('Start using Prepd') : T('Next')}</button></div>`;
     };
+    const go = n => { i = Math.max(0, Math.min(lastSlide, n)); render(); el.scrollTop = 0; };
     const finish = async () => {
-      await db.appSettings.put({ key: 'onboarded', value: true }); try { localStorage.setItem('prepd_onboarded', '1') } catch { }
+      try { localStorage.setItem('prepd_onboarded', '1') } catch { }
+      await db.appSettings.put({ key: 'onboarded', value: true });
       await setKitchen(full);
-      el.classList.add('out'); setTimeout(() => { el.remove(); res() }, 300);
+      diet.setDiet({ p: pref === 'none' ? [] : [pref], c: [], s: 0 });
+      await saveSet('diet', diet.get());
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); res(lang !== bootL ? 'lang' : true) }, 300);
     };
-    const go = n => { i = Math.max(0, Math.min(slides().length - 1, n)); draw() };
-    el.onclick = e => {
-      const lgA = e.target.closest('[data-lg]'); if (lgA) { e.preventDefault(); legalSheet(lgA.dataset.lg); return }
+    el.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'winst') return installSheet();
-      if (b.dataset.mode) { full = b.dataset.mode === 'full'; el.querySelectorAll('.opt').forEach(o => { const on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-pressed', on) }); draw(); return }
-      if (b.id === 'wn') i < slides().length - 1 ? go(i + 1) : finish();
-      if (b.id === 'wb') go(i - 1);
-      if (b.id === 'ws') finish();
-      if (b.id === 'wcr') authSheet('signup', { done: () => finish() });
-      if (b.id === 'wj') authSheet('signin', { fresh: true, done: (md, restored) => restored ? location.reload() : finish() })
+      if (b.id === 'wskip') return go(lastSlide);
+      if (b.id === 'wn') { if (i < lastSlide) return go(i + 1); return finish() }
+      if (b.id === 'wb') return go(i - 1);
+      if (b.dataset.lang) {
+        const c = b.dataset.lang; if (c === lang) return;
+        lang = c; setLang(c);
+        try { document.documentElement.lang = c; document.documentElement.dir = isRtl(c) ? 'rtl' : 'ltr' } catch { }
+        await loadCat(c); render(); return;
+      }
+      if (b.dataset.mode) { full = b.dataset.mode !== 'simple'; render(); return }
+      if (b.dataset.diet) { pref = b.dataset.diet; render(); return }
     };
-    let x0 = null; const clip = $('#wc', el);
-    clip.onpointerdown = e => { if (e.target.closest('.opt')) return; x0 = e.clientX };
-    clip.onpointerup = e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1)) };
-    draw();
+    render();
   });
 }
 async function maybeWelcome() {
   if ((await db.appSettings.get('onboarded'))?.value || localStorage.getItem('prepd_onboarded')) return false;
   const n = (await Promise.all([db.pantryItems, db.recipes, db.mealPlans, db.groceryList].map(t => t.count()))).reduce((a, b) => a + b, 0);
   if (n > 0) { await db.appSettings.put({ key: 'onboarded', value: true }); return false }
-  await welcome(); return true;
+  return await welcome();
 }
 const MAIN = 'main';
 let LISTS = [{ id: MAIN, name: 'Groceries' }], ACTIVE = MAIN;
@@ -1901,6 +1910,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     if (inviteLink) { sharedPlan = await refReady; if (sharedPlan) SHARED = true; }
     else refReady.then(sp => { if (sp && !SHARED) { SHARED = true; renderShared(); } });
     const fresh = sharedPlan ? false : await maybeWelcome();
+    if (fresh === 'lang') { location.reload(); return }
     if (fresh) markNotice();
     m.classList.add('stagger'); setTimeout(() => m.classList.remove('stagger'), 600);
     setOnChange(async () => {
