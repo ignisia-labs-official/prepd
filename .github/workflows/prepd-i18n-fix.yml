@@ -55,11 +55,24 @@ jobs:
           if [ "$code" -ne 0 ]; then
             echo "npm test failed with exit $code"
             grep -nE "^not ok|^# fail|AssertionError|actual:|expected:|failing tests" /tmp/test.log | tail -60
-            echo '--- tail ---'
-            tail -40 /tmp/test.log
             exit 1
           fi
           tail -12 /tmp/test.log
+      - name: Publish failure details to temp branch
+        if: failure()
+        run: |
+          if [ -f /tmp/test.log ]; then
+            { echo 'FAILED TESTS'; grep -nE "^not ok|^# fail|AssertionError|actual:|expected:|failing tests|ERR_" /tmp/test.log | tail -120; echo '--- tail ---'; tail -120 /tmp/test.log; } > /tmp/diag.txt
+          else
+            echo 'no test log' > /tmp/diag.txt
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B tmp-i18n-diag
+          cp /tmp/diag.txt diag-i18n.txt
+          git add diag-i18n.txt
+          git commit -m "diag"
+          git push --force origin tmp-i18n-diag
       - name: Commit fix and remove helper workflow
         run: |
           git config user.name "github-actions[bot]"
