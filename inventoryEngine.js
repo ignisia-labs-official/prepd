@@ -74,9 +74,14 @@ const plural=(w,n)=>n===1?w:w==='loaf'?'loaves':/(x|ch|sh|s)$/.test(w)?w+'es':w+
 export const sizeText=(v,u)=>sz(v,u);
 const fmtQty=(v,u)=>{const n=Number(v);if(!Number.isFinite(n)||n<=0)return 0;if(n<0.01)return +n.toFixed(4);if(n<0.1)return +n.toFixed(2);if(n<1)return +n.toFixed(2);return u==='pcs'?+n.toFixed(1):Math.round(n)};
 const sz=(v,u)=>{v=+v;u=String(u||'pcs');if(u==='g')return v>=1000?+(v/1000).toFixed(2)+' kg':fmtQty(v,'g')+' g';if(u==='ml')return v>=1000?+(v/1000).toFixed(2)+' L':fmtQty(v,'ml')+' ml';const q=fmtQty(v,'pcs');return q+' '+unitText(u,q)};
+const wholeQty=v=>Math.max(1,Math.ceil(Number(v||0)-1e-9));
 export function groceryText(g){
-  const q=fmtQty(g.qty,'qty'),need=`${q} ${unitText(g.unit,q)}`;
-  return {title:g.name,sub:need};
+  if(g.basic){const q=fmtQty(g.qty,'qty');return {title:g.name,sub:`${q} ${unitText(g.unit,q)}`}}
+  const p=g.pkg&&g.pkg.size>0?g.pkg:pkgFor(g);
+  if(!p){const q=wholeQty(g.qty);return {title:g.name,sub:`${q} ${unitText(g.unit,q)}`}}
+  const packs=Number(g.packs)>0?g.packs:Math.max(1,Math.ceil((g.qty*gp(g.unit,g.name))/(p.size*gp(p.unit||baseUnit(g.unit),g.name))-1e-6));
+  const bu=baseUnit(p.unit||baseUnit(g.unit)),needQty=convertAmount(g.qty,g.unit,bu,g.name),q=wholeQty(Number.isFinite(needQty)?needQty:g.qty);
+  return {title:`${packs} ${plural(p.n,packs)} (${sizeText(p.size,p.unit)}) · ${g.name}`,sub:`needs ${q} ${unitText(bu,q)}`};
 }
 export const isStaple=i=>{const n=(i.name||i.canonical_name||'').trim();return !!i.staple||extra.has(nk(n))||/^((tap|cold|hot|warm|boiling|filtered|cool|lukewarm|plain|running)\s+)?water$|^ice(\s+cubes?)?$/i.test(n)};
 const notifOK=()=>typeof Notification!=='undefined'&&Notification.permission==='granted';
