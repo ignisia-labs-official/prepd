@@ -174,7 +174,7 @@ const swResponse = body => {
 };
 
 test('M4/M5: sw.js navigations cache only HTML and assets fall back to cache when offline', async () => {
-  assert.match(sw, /const V='sk-v78'/);
+  assert.match(sw, /const V='sk-v79'/);
   assert.match(sw, /'ui\.js','turnstile-ui\.js'/);
   assert.ok(sw.indexOf('text\\/html') > 0 && sw.indexOf('await putIn(\'index.html\',res)') > sw.indexOf('text\\/html'));
   const { sandbox, handlers, puts } = loadSw();

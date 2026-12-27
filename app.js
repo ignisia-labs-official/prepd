@@ -6,6 +6,8 @@ import { parseIngredients, reprice } from './ingredientParser.js';
 import { findRecipe, mealById, randomMeal } from './recipeFinder.js';
 import * as cloud from './cloud.js';
 import * as referral from './referral.js';
+import { familyInviteText } from './shareLinks.js';
+import { reviewT } from './yearReviewText.js';
 import { INVITE_NUDGE_KEY, normalizeInviteNudge, shouldShowInviteNudge, snoozeInviteNudge, markSharedInviteNudge, setDisabledInviteNudge } from './inviteNudge.js';
 import { FEEDBACK_KEY, MAX_COMMENT, normalizeFeedbackState, shouldShowFeedback, markAskedFeedback, normalizeRating, validateFeedback } from './feedback.js';
 import { resolveUnits, learn, loadProfiles } from './units.js';
@@ -863,7 +865,7 @@ async function familySheet(prefill = '') {
       if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Family created'); cloud.sync() }
       else if (b.id === 'fgen') { busy(b, 1, 'Generating…'); await cloud.createFamilyCode(); codes = (await cloud.familyCodes()).codes; draw(); toast('Code created') }
       else if (b.dataset.fcopy) { await copyText(b.dataset.fcopy, 'Code copied') }
-      else if (b.dataset.flink) { await copyText(joinLink(b.dataset.flink), 'Link copied') }
+      else if (b.dataset.flink) { await copyText(familyInviteText(reviewT(curLang()), joinLink(b.dataset.flink), cloud.signedIn() ? cloud.username() : ''), 'Link copied') }
       else if (b.dataset.frev) { busy(b, 1, '…'); await cloud.revokeFamilyCode(b.dataset.frev); codes = (await cloud.familyCodes()).codes; draw(); toast('Code revoked') }
       else if (b.id === 'fjoin') {
         const code = cloud.normalizeJoinCode(sh.q('#fcode').value);

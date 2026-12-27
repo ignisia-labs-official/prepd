@@ -2,15 +2,17 @@
 // Draws the 9:16 share card for "My 2026 in Prepd" from the review numbers, then hands
 // it to the browser share sheet when available or falls back to a plain PNG download.
 import { curLang, isRtl } from './i18n.js';
+import { reviewShareLine } from './shareLinks.js';
 
 const W = 1080, H = 1920, FILE = 'my-2026-in-prepd.png';
 const css = (name, fallback) => { try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback } catch { return fallback } };
 const monthName = (month, year, lang) => new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString(lang, { month: 'long', timeZone: 'UTC' });
 
 // `tr` is the review's own six-language lookup (yearReviewText.js); without it the card is English.
-export function cardModel(data, tr = s => s) {
+export function cardModel(data, tr = s => s, username = '') {
   const m = data.topMonth, lang = curLang();
   return {
+    caption: reviewShareLine(tr, username),
     title: tr('My 2026 in Prepd'),
     brand: 'Prepd',
     site: 'go-prepd.vercel.app',
@@ -24,8 +26,8 @@ export function cardModel(data, tr = s => s) {
   };
 }
 
-export function drawYearCard(canvas, data, tr = s => s) {
-  const model = cardModel(data, tr);
+export function drawYearCard(canvas, data, tr = s => s, username = '') {
+  const model = cardModel(data, tr, username);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const col = {
@@ -82,6 +84,10 @@ export function drawYearCard(canvas, data, tr = s => s) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = col.acc; ctx.font = F(46, 850); ctx.fillText(model.brand, W / 2, footerTop + 72);
   ctx.fillStyle = col.mute; ctx.font = F(34, 600); ctx.fillText(model.site, W / 2, footerTop + 124);
+  // Small caption line with the personal link; the numbers stay the hero.
+  let cs = 27; ctx.font = F(cs, 600);
+  while (cs > 17 && ctx.measureText(model.caption).width > cw - pad * 2) { cs -= 1; ctx.font = F(cs, 600) }
+  ctx.fillStyle = col.mute; ctx.fillText(model.caption, W / 2, footerTop + 168);
   // Stat rows.
   const top0 = cy + 370, bottom0 = model.top ? monthTop - 22 : footerTop - 24;
   const rows = model.stats, n = rows.length;
@@ -103,20 +109,20 @@ export function drawYearCard(canvas, data, tr = s => s) {
 }
 
 // PNG bytes, built synchronously so a tap keeps its user activation for the share sheet.
-export function yearCardBlob(data, tr = s => s) {
+export function yearCardBlob(data, tr = s => s, username = '') {
   const canvas = document.createElement('canvas');
-  drawYearCard(canvas, data, tr);
+  drawYearCard(canvas, data, tr, username);
   const url = canvas.toDataURL('image/png'), i = url.indexOf(','), bin = atob(url.slice(i + 1)), bytes = new Uint8Array(bin.length);
   for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
   return new Blob([bytes], { type: 'image/png' });
 }
 
-export async function shareYearCard(data, tr = s => s) {
-  const blob = yearCardBlob(data, tr);
+export async function shareYearCard(data, tr = s => s, username = '') {
+  const blob = yearCardBlob(data, tr, username);
   const nav = typeof navigator !== 'undefined' ? navigator : null;
   const file = typeof File === 'function' ? new File([blob], FILE, { type: 'image/png' }) : null;
   if (file && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
-    try { await nav.share({ files: [file], title: tr('My 2026 in Prepd') }); return 'shared' }
+    try { await nav.share({ files: [file], title: tr('My 2026 in Prepd'), text: reviewShareLine(tr, username) }); return 'shared' }
     catch (e) { if (e && e.name === 'AbortError') return 'cancelled' }
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');

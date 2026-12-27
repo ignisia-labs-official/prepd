@@ -32,7 +32,13 @@ export const REVIEW_TEXT = {
   "Share": "Share",
   "Next": "Next",
   "Back": "Back",
-  "Close": "Close"
+  "Close": "Close",
+  "My year in Prepd, free at {link}": "My year in Prepd, free at {link}",
+  "Join my family on Prepd, free at {link}": "Join my family on Prepd, free at {link}",
+  "made with Prepd, free": "made with Prepd, free",
+  "Copy": "Copy",
+  "Link copied": "Link copied",
+  "Couldn’t copy the link. Try again.": "Couldn’t copy the link. Try again."
  },
  "zh": {
   "Your 2026 in Prepd": "你的 2026 年，在 Prepd",
@@ -64,7 +70,13 @@ export const REVIEW_TEXT = {
   "Share": "分享",
   "Next": "下一步",
   "Back": "返回",
-  "Close": "关闭"
+  "Close": "关闭",
+  "My year in Prepd, free at {link}": "我的 Prepd 年度回顾，免费使用：{link}",
+  "Join my family on Prepd, free at {link}": "加入我的 Prepd 家庭，免费使用：{link}",
+  "made with Prepd, free": "由 Prepd 制作 · 永久免费",
+  "Copy": "复制",
+  "Link copied": "链接已复制",
+  "Couldn’t copy the link. Try again.": "无法复制链接，请重试。"
  },
  "hi": {
   "Your 2026 in Prepd": "Prepd में आपका 2026",
@@ -96,7 +108,13 @@ export const REVIEW_TEXT = {
   "Share": "शेयर करें",
   "Next": "आगे",
   "Back": "पीछे",
-  "Close": "बंद करें"
+  "Close": "बंद करें",
+  "My year in Prepd, free at {link}": "Prepd में मेरा साल, मुफ़्त: {link}",
+  "Join my family on Prepd, free at {link}": "Prepd पर मेरे परिवार से जुड़ें, मुफ़्त: {link}",
+  "made with Prepd, free": "Prepd के साथ बना, मुफ़्त",
+  "Copy": "कॉपी करें",
+  "Link copied": "लिंक कॉपी हो गया",
+  "Couldn’t copy the link. Try again.": "लिंक कॉपी नहीं हो सका। फिर कोशिश करें।"
  },
  "es": {
   "Your 2026 in Prepd": "Tu 2026 en Prepd",
@@ -128,7 +146,13 @@ export const REVIEW_TEXT = {
   "Share": "Compartir",
   "Next": "Siguiente",
   "Back": "Atrás",
-  "Close": "Cerrar"
+  "Close": "Cerrar",
+  "My year in Prepd, free at {link}": "Mi año en Prepd, gratis en {link}",
+  "Join my family on Prepd, free at {link}": "Únete a mi familia en Prepd, gratis en {link}",
+  "made with Prepd, free": "hecho con Prepd, gratis",
+  "Copy": "Copiar",
+  "Link copied": "Enlace copiado",
+  "Couldn’t copy the link. Try again.": "No se pudo copiar el enlace. Inténtalo de nuevo."
  },
  "ar": {
   "Your 2026 in Prepd": "عامك 2026 في Prepd",
@@ -160,7 +184,13 @@ export const REVIEW_TEXT = {
   "Share": "مشاركة",
   "Next": "التالي",
   "Back": "رجوع",
-  "Close": "إغلاق"
+  "Close": "إغلاق",
+  "My year in Prepd, free at {link}": "عامي في Prepd، مجانًا على {link}",
+  "Join my family on Prepd, free at {link}": "انضم إلى عائلتي على Prepd، مجانًا على {link}",
+  "made with Prepd, free": "صُنع بواسطة Prepd، مجانًا",
+  "Copy": "نسخ",
+  "Link copied": "تم نسخ الرابط",
+  "Couldn’t copy the link. Try again.": "تعذر نسخ الرابط. حاول مرة أخرى."
  },
  "fr": {
   "Your 2026 in Prepd": "Votre 2026 dans Prepd",
@@ -192,7 +222,13 @@ export const REVIEW_TEXT = {
   "Share": "Partager",
   "Next": "Suivant",
   "Back": "Retour",
-  "Close": "Fermer"
+  "Close": "Fermer",
+  "My year in Prepd, free at {link}": "Mon année dans Prepd, gratuit sur {link}",
+  "Join my family on Prepd, free at {link}": "Rejoignez ma famille sur Prepd, gratuit sur {link}",
+  "made with Prepd, free": "fait avec Prepd, gratuit",
+  "Copy": "Copier",
+  "Link copied": "Lien copié",
+  "Couldn’t copy the link. Try again.": "Impossible de copier le lien. Réessayez."
  }
 };
 const VOID = new Set(["en","zh","hi","es","ar","fr"]);

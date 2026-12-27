@@ -9,6 +9,8 @@ import { ic } from './icons.js';
 import { REVIEW_YEAR, computeYearReview } from './yearReview.js';
 import { shareYearCard } from './shareCard.js';
 import { reviewT } from './yearReviewText.js';
+import * as cloud from './cloud.js';
+import { referralLink, reviewShareLine } from './shareLinks.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(t) {
@@ -54,14 +56,27 @@ const CSS = `.yir-entry{display:flex;align-items:center;gap:.9rem;width:100%;tex
 .yir-empty .ei svg{width:2.1rem;height:2.1rem}
 .yir-empty b{font-size:1.3rem;letter-spacing:-.02em;color:var(--ink)}
 .yir-empty p{color:var(--mute);margin:.4rem 0 1.2rem;max-width:21rem}
-.yir-empty button{min-width:12rem}`;
+.yir-empty button{min-width:12rem}
+.yir-ref{display:flex;align-items:center;gap:.5rem;width:100%;margin:0 0 .7rem;padding:.55rem .7rem;border:2px solid var(--line);border-radius:1rem;background:var(--card);text-align:start}
+.yir-ref-t{flex:1;min-width:0;color:var(--mute);font-size:.8rem;line-height:1.3;word-break:break-word}
+.yir-copy{flex:none;padding:.45rem .8rem;font-size:.84rem;border-radius:.8rem;box-shadow:none}`;
 
 const yirEntry = tr => `<button class="yir-entry" type="button" data-yir="1" data-nt=""><span class="fem">${ic('sparkles', 26)}</span><div class="t"><b>${esc(tr('Your 2026 in Prepd'))}</b><div class="s">${esc(tr('See your year in the kitchen and share it'))}</div></div><span style="color:var(--mute)" aria-hidden="true">›</span></button>`;
+
+async function copyLink(text) {
+  try { await navigator.clipboard.writeText(text); return true } catch { }
+  try {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta); ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch { return false }
+}
 
 let YIR = null;
 async function openYearReview() {
   if (YIR) return;
   const tr = reviewT(curLang());
+  const uname = cloud.signedIn() ? cloud.username() : '', ref = referralLink(uname);
   const rows = await Promise.all([db.mealPlans.toArray(), db.pantryItems.toArray(), db.groceryList.toArray(), db.appSettings.get('saver')]).catch(() => null);
   if (!rows) return toast(tr('Couldn’t open your review. Try again.'));
   const [mealPlans, pantryItems, groceryList, saverRow] = rows, data = computeYearReview({ mealPlans, pantryItems, groceryList, saver: saverRow?.value });
@@ -100,7 +115,7 @@ async function openYearReview() {
   if (data.topMonth) steps.push({ type: 'month', m: data.topMonth });
   steps.push({ type: 'summary' });
   let idx = 0;
-  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">${esc(tr('Your 2026 at a glance'))}</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(tr(s.label))}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>${esc(tr('Cooked the most in'))}</span></div>` : ''}</div><button type="button" id="yirShare">${esc(tr('Share'))}</button><button type="button" class="g yir-done" id="yirDone">${esc(tr('Back to Prepd'))}</button></div>`;
+  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">${esc(tr('Your 2026 at a glance'))}</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(tr(s.label))}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>${esc(tr('Cooked the most in'))}</span></div>` : ''}</div><div class="yir-ref"><span class="yir-ref-t" data-nt>${esc(reviewShareLine(tr, uname))}</span>${ref ? `<button type="button" class="g yir-copy" id="yirCopy">${esc(tr('Copy'))}</button>` : ''}</div><button type="button" id="yirShare">${esc(tr('Share'))}</button><button type="button" class="g yir-done" id="yirDone">${esc(tr('Back to Prepd'))}</button></div>`;
   const draw = () => {
     const step = steps[idx], last = idx === steps.length - 1;
     let html;
@@ -110,19 +125,20 @@ async function openYearReview() {
     const dots = steps.length > 1 ? `<div class="dots" aria-hidden="true">${steps.map((_, i) => `<i${i === idx ? ' class="on"' : ''}></i>`).join('')}</div>` : '';
     const nav = last ? '' : `<div class="wnav yir-nav">${idx > 0 ? `<button type="button" class="g" id="yirPrev">${esc(tr('Back'))}</button>` : ''}<button type="button" id="yirNext">${esc(tr('Next'))}</button></div>`;
     body.innerHTML = `<div class="yir-stage">${html}</div>${dots}${nav}`;
-    const prev = body.querySelector('#yirPrev'), next = body.querySelector('#yirNext'), done = body.querySelector('#yirDone'), share = body.querySelector('#yirShare');
+    const prev = body.querySelector('#yirPrev'), next = body.querySelector('#yirNext'), done = body.querySelector('#yirDone'), share = body.querySelector('#yirShare'), copy = body.querySelector('#yirCopy');
     YIR.next = next ? () => { idx = Math.min(steps.length - 1, idx + 1); draw() } : null;
     YIR.prev = prev ? () => { idx = Math.max(0, idx - 1); draw() } : null;
     if (prev) prev.onclick = YIR.prev;
     if (next) next.onclick = YIR.next;
     if (done) done.onclick = closeYir;
+    if (copy) copy.onclick = async () => { const ok = await copyLink(ref); toast(ok ? tr('Link copied') : tr('Couldn’t copy the link. Try again.')) };
     if (share) share.onclick = async () => {
       if (share.disabled) return; share.disabled = true;
-      try { const r = await shareYearCard(data, tr); if (r === 'downloaded') toast(tr('Card saved')) }
+      try { const r = await shareYearCard(data, tr, uname); if (r === 'downloaded') toast(tr('Card saved')) }
       catch { toast(tr('Couldn’t make the card. Try again.')) }
       finally { share.disabled = false }
     };
-    try { (share || next || done)?.focus({ preventScroll: true }) } catch { }
+    try { (share || copy || next || done)?.focus({ preventScroll: true }) } catch { }
   };
   draw();
 }
