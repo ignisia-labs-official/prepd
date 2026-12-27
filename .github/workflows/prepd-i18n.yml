@@ -29,7 +29,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -f .github/workflows/prepd-i18n.yml
           git add -A
-          git commit -m "Add six-language switcher and translated pages to Prepd marketing site" -m "Every landing page plus 404 now has a language switcher for English, Simplified Chinese, Hindi, Spanish, Arabic (RTL) and French. Each language has hardcoded translated HTML at /<lang>/landing/..., self canonicals, hreflang alternates, localized 404 pages and sitemap entries. English URLs stay the same. Shared CSS adds RTL and localized typography rules; app.js reads the translated preview hint and skips the dot-matrix hero in RTL. Tests in tests/landingI18n.test.mjs cover all six languages." -m "🤖 Generated with Freebuff
-Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git commit -m "Add six-language switcher and translated pages to Prepd marketing site" -m "Every landing page plus 404 now has a language switcher for English, Simplified Chinese, Hindi, Spanish, Arabic (RTL) and French. Each language has hardcoded translated HTML at /<lang>/landing/..., self canonicals, hreflang alternates, localized 404 pages and sitemap entries. English URLs stay the same. Shared CSS adds RTL and localized typography rules; app.js reads the translated preview hint and skips the dot-matrix hero in RTL. Tests in tests/landingI18n.test.mjs cover all six languages." -m "Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
           git pull --rebase --autostash origin main
           git push origin HEAD:main
