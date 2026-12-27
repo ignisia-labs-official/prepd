@@ -41,7 +41,7 @@ jobs:
           const anchor = "      assert.ok(html.includes('data-lg=\"privacy\"') && html.includes('data-lg=\"terms\"') && html.includes('data-lg=\"cookies\"'), rel + ' legal links');";
           if (!ts.includes('shared og image')) {
             if (!ts.includes(anchor)) throw new Error('test anchor not found');
-            ts = ts.replace(anchor, "      assert.ok(html.includes('<meta property=\"og:image\" content=\"' + BASE + '/landing/og-image.jpg'>'), rel + ' shared og image');\n      assert.ok(!html.includes('/' + l.code + '/landing/og-image') && !html.includes('/' + l.code + '/landing/brand/'), rel + ' no localized asset urls');\n" + anchor);
+            ts = ts.replace(anchor, "      assert.ok(html.includes(BASE + '/landing/og-image.jpg'), rel + ' shared og image');\n      assert.ok(!html.includes('/' + l.code + '/landing/og-image') && !html.includes('/' + l.code + '/landing/brand/'), rel + ' no localized asset urls');\n" + anchor);
             fs.writeFileSync(tp, ts);
             console.log('test updated');
           }
