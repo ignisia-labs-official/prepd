@@ -54,7 +54,6 @@ jobs:
           code=$?
           if [ "$code" -ne 0 ]; then
             echo "npm test failed with exit $code"
-            grep -nE "^not ok|^# fail|AssertionError|actual:|expected:|failing tests" /tmp/test.log | tail -60
             exit 1
           fi
           tail -12 /tmp/test.log
@@ -62,7 +61,7 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/test.log ]; then
-            { echo 'FAILED TESTS'; grep -nE "^not ok|^# fail|AssertionError|actual:|expected:|failing tests|ERR_" /tmp/test.log | tail -120; echo '--- tail ---'; tail -120 /tmp/test.log; } > /tmp/diag.txt
+            { echo 'FAILED TESTS'; grep -n -A14 "not ok .*landingI18n" /tmp/test.log | head -60; echo '--- grep ---'; grep -nE "^not ok|^# fail|AssertionError|expected:|actual:|failing tests|ERR_" /tmp/test.log | tail -40; } > /tmp/diag.txt
           else
             echo 'no test log' > /tmp/diag.txt
           fi
