@@ -1,43 +1,31 @@
 // shareCard.js
 // Draws the 9:16 share card for "My 2026 in Prepd" from the review numbers, then hands
 // it to the browser share sheet when available or falls back to a plain PNG download.
-import { curLang, isRtl, catalogText } from './i18n.js';
+import { curLang, isRtl } from './i18n.js';
 
 const W = 1080, H = 1920, FILE = 'my-2026-in-prepd.png';
-// The app's language catalog, preloaded so a tap on Share can call the share sheet at once.
-let catalog = null, catalogLang = '';
-export function preloadCardCatalog() {
-  const lang = curLang();
-  if (catalog && catalogLang === lang) return Promise.resolve(catalog);
-  catalogLang = lang;
-  if (lang === 'en') { catalog = { ui: {} }; return Promise.resolve(catalog); }
-  return fetch(`lang/${lang}.json`).then(r => r.ok ? r.json() : { ui: {} }).then(j => {
-    if (catalogLang === lang) catalog = j && typeof j === 'object' ? j : { ui: {} };
-    return catalog;
-  }).catch(() => (catalog = { ui: {} }));
-}
-const t = s => catalog ? catalogText(catalog, s) : String(s);
 const css = (name, fallback) => { try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback } catch { return fallback } };
 const monthName = (month, year, lang) => new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString(lang, { month: 'long', timeZone: 'UTC' });
 
-export function cardModel(data) {
-  const m = data.topMonth;
+// `tr` is the review's own six-language lookup (yearReviewText.js); without it the card is English.
+export function cardModel(data, tr = s => s) {
+  const m = data.topMonth, lang = curLang();
   return {
-    title: t('My 2026 in Prepd'),
+    title: tr('My 2026 in Prepd'),
     brand: 'Prepd',
     site: 'go-prepd.vercel.app',
-    rtl: isRtl(curLang()),
-    stats: data.stats.map(s => ({ value: String(s.value), label: t(s.label) })),
+    rtl: isRtl(lang),
+    stats: data.stats.map(s => ({ value: String(s.value), label: tr(s.label) })),
     top: m ? {
-      label: t('Cooked the most in'),
-      month: monthName(m.month, data.year, curLang()),
-      note: t(m.meals === 1 ? '1 meal marked eaten' : `${m.meals} meals marked eaten`)
+      label: tr('Cooked the most in'),
+      month: monthName(m.month, data.year, lang),
+      note: tr('{n} meals marked eaten', { n: m.meals })
     } : null
   };
 }
 
-export function drawYearCard(canvas, data) {
-  const model = cardModel(data);
+export function drawYearCard(canvas, data, tr = s => s) {
+  const model = cardModel(data, tr);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const col = {
@@ -115,20 +103,20 @@ export function drawYearCard(canvas, data) {
 }
 
 // PNG bytes, built synchronously so a tap keeps its user activation for the share sheet.
-export function yearCardBlob(data) {
+export function yearCardBlob(data, tr = s => s) {
   const canvas = document.createElement('canvas');
-  drawYearCard(canvas, data);
+  drawYearCard(canvas, data, tr);
   const url = canvas.toDataURL('image/png'), i = url.indexOf(','), bin = atob(url.slice(i + 1)), bytes = new Uint8Array(bin.length);
   for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
   return new Blob([bytes], { type: 'image/png' });
 }
 
-export async function shareYearCard(data) {
-  const blob = yearCardBlob(data);
+export async function shareYearCard(data, tr = s => s) {
+  const blob = yearCardBlob(data, tr);
   const nav = typeof navigator !== 'undefined' ? navigator : null;
   const file = typeof File === 'function' ? new File([blob], FILE, { type: 'image/png' }) : null;
   if (file && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
-    try { await nav.share({ files: [file], title: t('My 2026 in Prepd') }); return 'shared' }
+    try { await nav.share({ files: [file], title: tr('My 2026 in Prepd') }); return 'shared' }
     catch (e) { if (e && e.name === 'AbortError') return 'cancelled' }
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
