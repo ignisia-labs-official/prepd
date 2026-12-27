@@ -47,7 +47,14 @@ jobs:
       - name: Install root dependencies
         run: npm ci
       - name: Run tests
-        run: npm test
+        run: |
+          set +e
+          npm test > /tmp/test.log 2>&1
+          code=$?
+          grep -n -E -A 14 '^not ok|^    not ok|AssertionError|ERR_|Error:' /tmp/test.log | head -n 160
+          echo '--- summary ---'
+          tail -n 30 /tmp/test.log
+          exit $code
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
