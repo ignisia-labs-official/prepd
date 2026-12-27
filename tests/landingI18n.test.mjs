@@ -72,6 +72,7 @@ test('404 page carries all six translations, switcher and RTL Arabic', () => {
   const html = read('404.html');
   assert.ok(html.includes('class="ls"'), 'switcher');
   for (const l of LANGS) assert.ok(html.includes('data-lang="' + l.code + '"'), 'block ' + l.code);
+  assert.ok(html.includes('<script src="/landing/assets/404.js" defer></script>'), '404-lang-script');
   assert.ok(html.includes('lang="ar" dir="rtl"'), 'rtl arabic block');
   assert.ok(html.includes('\u0633\u064a\u0627\u0633\u0629 \u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629'), 'arabic privacy link');
   for (const l of LANGS.filter((x) => x.code !== 'en')) {

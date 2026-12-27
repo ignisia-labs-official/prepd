@@ -76,9 +76,7 @@ html[dir="rtl"] h1,html[dir="rtl"] .big{letter-spacing:0}
 <a href="/">Retour à Prepd</a>
 <footer class="lf"><p><strong>Prepd est gratuit pour toujours.</strong> Chaque fonctionnalité est ouverte à chaque compte. Il n'y a pas d'offre payante et aucun projet d'en ajouter une.</p><nav aria-label="Mentions légales"><a href="#" data-lg="privacy">Politique de confidentialité</a><a href="#" data-lg="terms">Conditions générales d'utilisation</a><a href="#" data-lg="cookies">Politique relative aux cookies</a></nav></footer>
 </div>
-<script>
-(function(){var codes=["en","zh","hi","es","ar","fr"];var seg=location.pathname.split('/')[1]||'';var pick=codes.indexOf(seg)>-1?seg:'en';var titles={"en":"Page not found · Prepd","zh":"页面未找到 · Prepd","hi":"पेज नहीं मिला · Prepd","es":"Página no encontrada · Prepd","ar":"الصفحة غير موجودة · Prepd","fr":"Page introuvable · Prepd"};var own={"en":"en","zh":"zh-Hans","hi":"hi","es":"es","ar":"ar","fr":"fr"};var dirs={"en":"ltr","zh":"ltr","hi":"ltr","es":"ltr","ar":"rtl","fr":"ltr"};var labels={"en":"Language","zh":"语言","hi":"भाषा","es":"Idioma","ar":"اللغة","fr":"Langue"};var root=document.documentElement;root.lang=own[pick];root.dir=dirs[pick];document.title=titles[pick];var nav=document.querySelector('.ls');if(nav)nav.setAttribute('aria-label',labels[pick]);var blocks=document.querySelectorAll('.c[data-lang]');for(var i=0;i<blocks.length;i++)blocks[i].hidden=blocks[i].getAttribute('data-lang')!==pick;var links=document.querySelectorAll('.ls a[data-switch]');for(var j=0;j<links.length;j++){if(links[j].getAttribute('data-switch')===pick)links[j].setAttribute('aria-current','page');else links[j].removeAttribute('aria-current');}})();
-</script>
+<script src="/landing/assets/404.js" defer></script>
 <script src="/legalOverlay.js" defer></script>
 </body>
 </html>
