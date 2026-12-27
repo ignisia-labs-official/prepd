@@ -49,6 +49,8 @@ for (const page of PAGES) {
       assert.ok(html.includes('class="ls-globe"'), rel + ' globe icon');
       assert.ok(!/translate\.google|goog-te|translate-widget|tr\.kagi/i.test(html), rel + ' no translator widget');
       assert.ok(!/30\+/.test(html), rel + ' never says 30+');
+      assert.ok(html.includes(BASE + '/landing/og-image.jpg'), rel + ' shared og image');
+      assert.ok(!html.includes('/' + l.code + '/landing/og-image') && !html.includes('/' + l.code + '/landing/brand/'), rel + ' no localized asset urls');
       assert.ok(html.includes('data-lg="privacy"') && html.includes('data-lg="terms"') && html.includes('data-lg="cookies"'), rel + ' legal links');
       assert.ok(html.includes('/legalOverlay.js'), rel + ' legal overlay');
       if (l.code === 'ar') {
