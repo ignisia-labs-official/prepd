@@ -1,0 +1,173 @@
+import { decidePush, nextReminderAt } from '../reminders.mjs';
+import { pushConfigured, sendPush } from './pushSend.js';
+import { buildReminder } from './pushTemplates.mjs';
+
+const DAY = 86400000;
+const CHUNK = 50;
+
+const all = async (env, sql, ...p) => (await env.DB.prepare(sql).bind(...p).all()).results || [];
+const run = (env, sql, ...p) => env.DB.prepare(sql).bind(...p).run();
+const parseJson = (s, def) => { try { return JSON.parse(s) ?? def } catch { return def } };
+const settingVal = data => { const v = parseJson(data, {}); return v && typeof v === 'object' && v.value && typeof v.value === 'object' ? v.value : {}; };
+
+function futureSchedule(now, st) {
+  return nextReminderAt({ now: now + 1, tz: st.tz, days: parseJson(st.days, null), localMinute: st.local_minute });
+}
+
+async function loadAccountData(env, ids, now) {
+  const map = new Map();
+  if (!ids.length) return map;
+  const rows = [];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const part = ids.slice(i, i + CHUNK);
+    const q = part.map(() => '?').join(',');
+    rows.push(...await all(env,
+      `SELECT user_id,t,id,data FROM sync_rows WHERE user_id IN (${q}) AND del = 0 AND t IN ('settings','features','pantryItems','mealPlans','recipes')`,
+      ...part));
+  }
+  for (const id of ids) {
+    map.set(id, { habits: {}, features: {}, pantry: [], meals: [], recipes: 0 });
+  }
+  for (const r of rows) {
+    const d = map.get(r.user_id);
+    if (!d) continue;
+    if (r.t === 'settings' && r.id === 'habits') {
+      const v = settingVal(r.data);
+      if (v && typeof v === 'object') d.habits = v;
+    } else if (r.t === 'features') {
+      const v = settingVal(r.data);
+      d.features[r.id] = v;
+    } else if (r.t === 'pantryItems') {
+      const v = parseJson(r.data, null);
+      if (v && typeof v === 'object') d.pantry.push(v);
+    } else if (r.t === 'mealPlans') {
+      const v = parseJson(r.data, null);
+      if (v && typeof v === 'object') d.meals.push(v);
+    } else if (r.t === 'recipes') {
+      d.recipes++;
+    }
+  }
+  for (const d of map.values()) {
+    const ev = d.habits && typeof d.habits === 'object' && d.habits.ev && typeof d.habits.ev === 'object' ? d.habits.ev : {};
+    let lastPlan = 0;
+    for (const v of Object.values(ev)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > lastPlan) lastPlan = n;
+    }
+    const useFirst = d.pantry.filter(p => {
+      const exp = Number(p && p.exp);
+      return Number.isFinite(exp) && exp > 0 && exp < now + 4 * DAY;
+    }).length;
+    const upcoming3 = d.meals.filter(m => {
+      const at = Number(m && m.at);
+      return Number.isFinite(at) && at >= now - 12 * 3600000 && at <= now + 3 * DAY && !m.cooked && !m.skipped;
+    }).length;
+    const kitchen = !(d.features && d.features.kitchen === false);
+    d.useFirst = useFirst;
+    d.upcoming3 = upcoming3;
+    d.lastPlan = lastPlan;
+    d.kitchen = kitchen;
+    d.hasRecipes = d.recipes > 0;
+    d.hasData = d.pantry.length > 0 || d.meals.length > 0 || d.recipes > 0 || lastPlan > 0;
+  }
+  return map;
+}
+
+// Scheduled worker entry. Returns a small summary object; tests inject `send` and `now`.
+export async function runReminders(env, { now = Date.now(), send = sendPush, limit = 200 } = {}) {
+  const out = { checked: 0, sent: 0, skipped: 0, failed: 0, removed: 0, configured: false };
+  if (!env || !env.DB) return out;
+  out.configured = pushConfigured(env);
+  if (!out.configured) return out;
+
+  const due = await all(env,
+    'SELECT * FROM reminder_state WHERE next_due_at IS NOT NULL AND next_due_at <= ? ORDER BY next_due_at ASC LIMIT ?',
+    now, Math.max(1, Math.min(500, Number(limit) || 200)));
+  out.checked = due.length;
+  if (!due.length) return out;
+
+  const accountIds = due.filter(st => String(st.owner_key).startsWith('u:')).map(st => String(st.owner_key).slice(2));
+  const accountData = await loadAccountData(env, [...new Set(accountIds)], now);
+
+  for (const st of due) {
+    const ownerKey = String(st.owner_key);
+    const subs = await all(env, 'SELECT id,endpoint,sub FROM reminder_subs WHERE owner_key = ? AND active = 1', ownerKey);
+    if (!subs.length) {
+      // Nothing can be delivered. Clear the schedule; saving or updating reminders will set it again.
+      await run(env, 'DELETE FROM reminder_state WHERE owner_key = ? AND NOT EXISTS (SELECT 1 FROM reminder_subs WHERE owner_key = ?)', ownerKey, ownerKey);
+      out.skipped++;
+      continue;
+    }
+
+    const guest = ownerKey.startsWith('g:');
+    const summary = guest ? parseJson(st.summary, null) : null;
+    const d = guest ? null : accountData.get(ownerKey.slice(2));
+    let decision;
+    if (guest) {
+      const s = summary && typeof summary === 'object' ? summary : {};
+      decision = decidePush({
+        now, tz: st.tz, days: parseJson(st.days, null), maxPerWeek: st.max_per_week,
+        sent: parseJson(st.sent, []), ignored: st.ignored, counted: st.counted,
+        lastOpen: st.last_open_at, lastPlan: s.lastPlanAt || 0,
+        useFirst: s.useFirst || 0, upcoming3: s.upcoming3 || 0,
+        hasData: !!s.hasData, kitchen: true, hasRecipes: s.recipes !== false,
+        summaryAt: st.summary_at, guest: true
+      });
+    } else if (!d) {
+      decision = { send: false, reason: 'no data' };
+    } else {
+      decision = decidePush({
+        now, tz: st.tz, days: parseJson(st.days, null), maxPerWeek: st.max_per_week,
+        sent: parseJson(st.sent, []), ignored: st.ignored, counted: st.counted,
+        lastOpen: st.last_open_at, lastPlan: d.lastPlan,
+        useFirst: d.useFirst, upcoming3: d.upcoming3,
+        hasData: d.hasData, kitchen: d.kitchen, hasRecipes: d.hasRecipes,
+        guest: false
+      });
+    }
+
+    if (!decision.send) {
+      await run(env, 'UPDATE reminder_state SET next_due_at = ?, updated = ? WHERE owner_key = ?',
+        futureSchedule(now, st), now, ownerKey);
+      out.skipped++;
+      continue;
+    }
+
+    const payload = JSON.stringify(buildReminder(decision.kind, { n: decision.useFirst, upcoming3: decision.upcoming3 }));
+    let delivered = 0;
+    const dead = [];
+    for (const sub of subs) {
+      const r = await send(env, sub.sub, payload);
+      if (r && r.ok) delivered++;
+      else if (r && r.gone) dead.push(sub.endpoint);
+    }
+    if (dead.length) {
+      await env.DB.batch(dead.map(ep => env.DB.prepare('DELETE FROM reminder_subs WHERE owner_key = ? AND endpoint = ?').bind(ownerKey, ep)));
+      out.removed += dead.length;
+    }
+
+    if (delivered > 0) {
+      const sentList = parseJson(st.sent, []);
+      sentList.push(now);
+      const recent = (Array.isArray(sentList) ? sentList : []).filter(t => Number.isFinite(+t) && now - +t < 35 * DAY).slice(-30);
+      const next = futureSchedule(now, st);
+      await run(env,
+        'UPDATE reminder_state SET next_due_at=?, sent=?, ignored=?, counted=?, updated=? WHERE owner_key=?',
+        next, JSON.stringify(recent), decision.ignored, decision.counted, now, ownerKey);
+      out.sent++;
+      if (dead.length && subs.length === dead.length) out.skipped++;
+    } else {
+      // Keep the state and try again later, unless every endpoint is permanently gone.
+      const remaining = await all(env, 'SELECT id FROM reminder_subs WHERE owner_key = ? AND active = 1', ownerKey);
+      if (!remaining.length) {
+        await run(env, 'DELETE FROM reminder_state WHERE owner_key = ?', ownerKey);
+        out.skipped++;
+      } else {
+        const retryAt = now + 30 * 60000;
+        await run(env, 'UPDATE reminder_state SET next_due_at = ?, updated = ? WHERE owner_key = ?', retryAt, now, ownerKey);
+        out.failed++;
+      }
+    }
+  }
+  return out;
+}

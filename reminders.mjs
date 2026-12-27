@@ -119,3 +119,81 @@ export function settleIgnored(state,lastOpen,now){
   }
   return {ignored,counted};
 }
+// --- Push reminder rules (shared by the Worker scheduler and the app) ---
+export const PUSH_DEFAULT_MINUTE=1080,PUSH_SLOT_OFFSETS=[0,5,10,15,20,25],PUSH_MAX_WEEK=3,PUSH_SUMMARY_MAX_AGE=48*HOUR,PUSH_DORMANT_AFTER=30*DAY;
+const pClamp=(v,lo,hi,def)=>{const n=Number(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,Math.trunc(n))):def};
+export function pushDays(v){
+  let a=v;if(typeof v==='string'){try{a=JSON.parse(v)}catch{return null}}
+  if(!Array.isArray(a))return null;
+  const out=[...new Set(a.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=6))].sort((x,y)=>x-y);
+  return out.length?out:null;
+}
+export function pushSlotMinute(ownerKey,base=PUSH_DEFAULT_MINUTE){
+  const s=String(ownerKey??'');let h=2166136261;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+  const b=pClamp(base,0,1439,PUSH_DEFAULT_MINUTE);
+  return (b+PUSH_SLOT_OFFSETS[(h>>>0)%PUSH_SLOT_OFFSETS.length])%1440;
+}
+function pushTz(tz){
+  const s=String(tz??'').trim().slice(0,60);
+  if(!s)return 'UTC';
+  try{new Intl.DateTimeFormat('en',{timeZone:s});return s}catch{return 'UTC'}
+}
+function zonedParts(ts,tz){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ts)).map(x=>[x.type,x.value]));
+  return {y:+p.year,mo:+p.month,d:+p.day,h:+p.hour===24?0:+p.hour,mi:+p.minute};
+}
+function localDayUtc(date,h,m,tz){
+  const m0=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date);if(!m0)return NaN;
+  const y=+m0[1],mo=+m0[2],d=+m0[3],want=Date.UTC(y,mo-1,d,h,m),tzv=pushTz(tz);
+  let ts=want;const seenTs=[];
+  for(let i=0;i<6;i++){
+    const p=zonedParts(ts,tzv),seen=Date.UTC(p.y,p.mo-1,p.d,p.h,p.mi);
+    if(seen===want)return ts;
+    const next=ts-(seen-want);
+    // A spring-forward gap has no exact local time. Pick the later valid instant.
+    if(seenTs.includes(next))return Math.max(ts,next);
+    seenTs.push(ts);ts=next;
+  }
+  return ts;
+}
+export function nextReminderAt({now,tz,days,localMinute=PUSH_DEFAULT_MINUTE}={}){
+  const n=numTs(now);if(!Number.isFinite(n))return null;
+  const allowed=pushDays(days)||[0,6],tzv=pushTz(tz),min=pClamp(localMinute,0,1439,PUSH_DEFAULT_MINUTE),h=Math.floor(min/60),mi=min%60;
+  const today=dateKey(n,tzv);if(!today)return null;
+  for(let i=0;i<15;i++){
+    const date=addDaysKey(today,i);if(!date)continue;
+    const wd=new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10))).getUTCDay();
+    if(!allowed.includes(wd))continue;
+    const ts=localDayUtc(date,h,mi,tzv);
+    if(Number.isFinite(ts)&&ts>n)return ts;
+  }
+  return null;
+}
+export function decidePush({now,tz,days,maxPerWeek=PUSH_MAX_WEEK,sent=[],ignored=0,counted=0,lastOpen=0,lastPlan=0,useFirst=0,upcoming3=0,hasData=false,kitchen=true,hasRecipes=true,summaryAt=0,guest=false}={}){
+  const n=numTs(now);if(!Number.isFinite(n))return no('invalid time');
+  const tzv=pushTz(tz),today=dateKey(n,tzv),wd=weekdayOf(n,tzv),allowed=pushDays(days);
+  if(!today||wd<0||!allowed)return no('no reminder days');
+  if(!allowed.includes(wd))return no('not a usual day');
+  const cap=pClamp(maxPerWeek,1,7,PUSH_MAX_WEEK);
+  const list=(Array.isArray(sent)?sent:[]).map(numTs).filter(Number.isFinite).filter(t=>n-t<30*DAY).sort((a,b)=>a-b);
+  if(list.some(t=>dateKey(t,tzv)===today))return no('already sent today');
+  if(list.filter(t=>n-t<7*DAY).length>=cap)return no('weekly limit');
+  const settled=settleIgnored({sent:list,ignored,counted},lastOpen,n);
+  const last=list[list.length-1];
+  if(settled.ignored>=2&&last!==undefined&&n-last<14*DAY)return no('backing off after ignored reminders');
+  const open=numTs(lastOpen);
+  if(Number.isFinite(open)&&open>0&&n-open>=PUSH_DORMANT_AFTER)return no('dormant');
+  const plan=numTs(lastPlan);
+  if(last!==undefined&&Number.isFinite(plan)&&plan>last&&n-plan<7*DAY)return no('they planned after the last reminder');
+  if(guest){
+    const at=numTs(summaryAt);
+    if(!Number.isFinite(at)||at<=0||n-at>PUSH_SUMMARY_MAX_AGE)return no('stale guest summary');
+  }
+  if(!hasData)return no('no data');
+  if(!kitchen)return no('kitchen off');
+  const use=pClamp(useFirst,0,100000,0),up=pClamp(upcoming3,0,100000,0);
+  if(kitchen&&hasRecipes&&use>0)return {send:true,kind:'use_first',useFirst:use,upcoming3:up,ignored:settled.ignored,counted:settled.counted};
+  if(up<3)return {send:true,kind:'plan',useFirst:use,upcoming3:up,ignored:settled.ignored,counted:settled.counted};
+  return no('nothing useful');
+}

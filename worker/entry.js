@@ -2,6 +2,8 @@ import handler from './index.js';
 import { E } from './errors.js';
 import { verifyTurnstile } from './turnstile.js';
 import { proxyBlocked, clientIp, readLimitedText } from './net.js';
+import { handleReminderRoute, PUSH_PATHS } from './remindersApi.js';
+import { runReminders } from './reminders.js';
 
 const AUTH = new Set(['/auth/signin', '/auth/signup']);
 const AUTH_BODY_MAX = 65536;
@@ -18,6 +20,7 @@ export default {
     try { path = new URL(req.url).pathname } catch { }
     if (req.method === 'POST') {
       if (await proxyBlocked(req, env)) return fail(403, 'Forbidden');
+      if (PUSH_PATHS.has(path)) return handleReminderRoute(req, env, ctx, path);
       if (AUTH.has(path)) {
         try {
           // Read a capped copy so the handler can still read the original body.
@@ -35,5 +38,13 @@ export default {
       }
     }
     return handler.fetch(req, env, ctx);
+  },
+
+  // Cron Trigger entry. Stage 1 deploys with no trigger; Stage 2 adds the 5-minute schedule.
+  async scheduled(controller, env, ctx) {
+    const now = controller && Number.isFinite(controller.scheduledTime) ? controller.scheduledTime : Date.now();
+    const result = await runReminders(env, { now });
+    console.log('reminders run', JSON.stringify(result));
+    return result;
   }
 };
