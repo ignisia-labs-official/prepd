@@ -1,47 +1,667 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://go-prepd.vercel.app/</loc>
     <lastmod>2026-12-20</lastmod>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/mealime-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/mealime-alternative/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/yummly-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/yummly-alternative/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/plan-to-eat-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/plan-to-eat-alternative/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/alternatives/paprika-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/alternatives/paprika-alternative/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-counts-your-pantry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-counts-your-pantry/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/guides/pantry-count/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/guides/pantry-count/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/guides/pantry-count/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/guides/pantry-count/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/guides/pantry-count/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/guides/pantry-count/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/pantry-count/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/pantry-count/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/meal-planner-that-works-offline/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/meal-planner-that-works-offline/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/grocery-list-in-whole-packs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/grocery-list-in-whole-packs/"/>
   </url>
   <url>
     <loc>https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+  </url>
+  <url>
+    <loc>https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://go-prepd.vercel.app/zh/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://go-prepd.vercel.app/hi/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://go-prepd.vercel.app/es/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://go-prepd.vercel.app/ar/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://go-prepd.vercel.app/fr/landing/guides/free-meal-planner-no-account/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://go-prepd.vercel.app/landing/guides/free-meal-planner-no-account/"/>
   </url>
 </urlset>

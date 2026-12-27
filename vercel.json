@@ -8,9 +8,13 @@
         {
           "type": "request.headers",
           "op": "set",
-          "target": { "key": "x-prepd-proxy" },
+          "target": {
+            "key": "x-prepd-proxy"
+          },
           "args": "$PREPD_PROXY_SECRET",
-          "env": ["PREPD_PROXY_SECRET"]
+          "env": [
+            "PREPD_PROXY_SECRET"
+          ]
         }
       ]
     }
@@ -19,6 +23,31 @@
     {
       "source": "/landing",
       "destination": "/landing/",
+      "permanent": true
+    },
+    {
+      "source": "/es/landing",
+      "destination": "/es/landing/",
+      "permanent": true
+    },
+    {
+      "source": "/hi/landing",
+      "destination": "/hi/landing/",
+      "permanent": true
+    },
+    {
+      "source": "/zh/landing",
+      "destination": "/zh/landing/",
+      "permanent": true
+    },
+    {
+      "source": "/ar/landing",
+      "destination": "/ar/landing/",
+      "permanent": true
+    },
+    {
+      "source": "/fr/landing",
+      "destination": "/fr/landing/",
       "permanent": true
     }
   ],
@@ -35,7 +64,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!landing(?:/|$)).*)",
+      "source": "/((?!landing(?:/|$)|(?:es|hi|zh|ar|fr)/landing(?:/|$)).*)",
       "destination": "/index"
     }
   ],
