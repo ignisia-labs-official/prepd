@@ -316,8 +316,9 @@ export async function getProfile(key){
   }catch{return undefined}
 }
 export async function contributeProfile(key,pc,d){if(user)try{await api('/profile/put',{key,pc:pc||null,d:d||null})}catch{}}
-export async function savePushSub(sub,tz){if(!user)return false;await api('/push/save',{sub,tz:tz||null});return true}
+export async function savePushSub(sub,tz,extra={}){if(!user)return false;await api('/push/save',{sub,tz:tz||null,...extra});return true}
 export async function deletePushSub(endpoint){if(user)try{await api('/push/delete',{endpoint})}catch{}}
+export async function claimPush(token){if(!user||!token)return {ok:0};return api('/push/claim',{token})}
 export async function touchOpen(){if(!user||!storedAccountMatches()||Date.now()-touched<36e5)return;touched=Date.now();api('/touch').catch(()=>{})}
 export async function familyStatus(){
   if(!user)return {family:null,members:[]};

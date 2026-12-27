@@ -1,4 +1,4 @@
-import { decidePush, nextReminderAt } from '../reminders.mjs';
+import { decidePush, nextReminderAt, dateKey, addDaysKey } from '../reminders.mjs';
 import { pushConfigured, sendPush } from './pushSend.js';
 import { buildReminder } from './pushTemplates.mjs';
 
@@ -26,7 +26,7 @@ async function loadAccountData(env, ids, now) {
       ...part));
   }
   for (const id of ids) {
-    map.set(id, { habits: {}, features: {}, pantry: [], meals: [], recipes: 0 });
+    map.set(id, { habits: {}, features: {}, pantry: [], meals: [], recipes: 0, kitchen: true });
   }
   for (const r of rows) {
     const d = map.get(r.user_id);
@@ -34,8 +34,12 @@ async function loadAccountData(env, ids, now) {
     if (r.t === 'settings' && r.id === 'habits') {
       const v = settingVal(r.data);
       if (v && typeof v === 'object') d.habits = v;
+    } else if (r.t === 'settings' && r.id === 'features') {
+      const v = settingVal(r.data);
+      if (v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
     } else if (r.t === 'features') {
       const v = settingVal(r.data);
+      if (r.id === 'features' && v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
       d.features[r.id] = v;
     } else if (r.t === 'pantryItems') {
       const v = parseJson(r.data, null);
@@ -54,15 +58,29 @@ async function loadAccountData(env, ids, now) {
       const n = Number(v);
       if (Number.isFinite(n) && n > lastPlan) lastPlan = n;
     }
+    // Pantry rows store an ISO date in `expiry`. Older/test rows may carry `exp` as a timestamp.
+    const expTs = p => {
+      const n = Number(p && p.exp);
+      if (Number.isFinite(n) && n > 0) return n;
+      const s = String(p && p.expiry || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const t = Date.parse(s + 'T00:00:00Z'); if (Number.isFinite(t)) return t; }
+      return 0;
+    };
     const useFirst = d.pantry.filter(p => {
-      const exp = Number(p && p.exp);
+      if (p && p.qty !== undefined && !(Number(p.qty) > 0)) return false;
+      const exp = expTs(p);
       return Number.isFinite(exp) && exp > 0 && exp < now + 4 * DAY;
     }).length;
+    const tz = d.habits && typeof d.habits.tz === 'string' && d.habits.tz ? d.habits.tz : 'UTC';
+    const today = dateKey(now, tz), endKey = addDaysKey(today, 3);
     const upcoming3 = d.meals.filter(m => {
-      const at = Number(m && m.at);
-      return Number.isFinite(at) && at >= now - 12 * 3600000 && at <= now + 3 * DAY && !m.cooked && !m.skipped;
+      if (!m || m.cooked || m.skipped || m.logged) return false;
+      const at = Number(m.at);
+      if (Number.isFinite(at) && at > 0) return at >= now - 12 * 3600000 && at <= now + 3 * DAY;
+      const date = String(m.date || '');
+      return !!date && !!today && date >= today && date <= endKey;
     }).length;
-    const kitchen = !(d.features && d.features.kitchen === false);
+    const kitchen = d.kitchen !== false;
     d.useFirst = useFirst;
     d.upcoming3 = upcoming3;
     d.lastPlan = lastPlan;

@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "Falta: garbanzos (100 g)",
     "1 pack (200 g)": "1 paquete (200 g)",
     "Simmer for 10 minutes.": "Cocina a fuego lento durante 10 minutos.",
-    "Timer · 10:00": "Temporizador · 10:00"
+    "Timer · 10:00": "Temporizador · 10:00",
+    "Reminder time": "Hora del recordatorio",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "Hasta tres veces por semana, en tus días habituales. Se omite si ya tienes menú.",
+    "Language follows your app language.": "El idioma sigue el idioma de la app.",
+    "Reminders on": "Recordatorios activados",
+    "Reminders off": "Recordatorios desactivados",
+    "Reminder time saved": "Hora del recordatorio guardada",
+    "Notifications are blocked in your browser settings.": "Las notificaciones están bloqueadas en los ajustes del navegador.",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "Las notificaciones no están disponibles aquí. En iPhone, añade Prepd a la pantalla de inicio primero.",
+    "Pick a valid time.": "Elige una hora válida."
   }
 }

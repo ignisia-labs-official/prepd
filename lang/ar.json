@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "ينقص: حمص (100 غ)",
     "1 pack (200 g)": "عبوة واحدة (200 غ)",
     "Simmer for 10 minutes.": "اتركه يغلي بهدوء 10 دقائق.",
-    "Timer · 10:00": "مؤقت · 10:00"
+    "Timer · 10:00": "مؤقت · 10:00",
+    "Reminder time": "وقت التذكير",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "حتى ثلاث مرات في الأسبوع، في أيامك المعتادة. يُتخطّى إذا كنت قد خططت مسبقًا.",
+    "Language follows your app language.": "اللغة تتبع لغة التطبيق.",
+    "Reminders on": "التذكيرات مفعّلة",
+    "Reminders off": "التذكيرات متوقفة",
+    "Reminder time saved": "تم حفظ وقت التذكير",
+    "Notifications are blocked in your browser settings.": "الإشعارات محظورة في إعدادات المتصفح.",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "الإشعارات غير متاحة هنا. على iPhone، أضف Prepd إلى الشاشة الرئيسية أولًا.",
+    "Pick a valid time.": "اختر وقتًا صالحًا."
   }
 }

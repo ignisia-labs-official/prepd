@@ -34,10 +34,9 @@ REFERRAL_ON = "1"
 # Existing live web push public key. Keep in step with config.js.
 VAPID_PUBLIC_KEY = "BPsxS-VX5r_W5bW7RJUsu4kY5YAJA-jTR6nHUAo2FB-Nh_9tqLaXcCW_BlVY5x8lbquaQz2cC4YKRi91Y78dIgU"
 
-# Stage 2: enable the Cron Trigger only after the Vercel cron is removed.
-# The scheduled handler in entry.js is deployed and ready, but no trigger runs yet.
-# [triggers]
-# crons = ["*/5 * * * *"]
+# Runs the scheduled handler in entry.js every five minutes. The Vercel cron is removed.
+[triggers]
+crons = ["*/5 * * * *"]
 
 # Secrets for the `prepd` Worker (set with `cd worker && npx wrangler secret put NAME`):
 #   TURNSTILE_SECRET   Required for sign in and sign up. When it is empty those routes return 503.

@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "Missing: chickpeas (100 g)",
     "1 pack (200 g)": "1 pack (200 g)",
     "Simmer for 10 minutes.": "Simmer for 10 minutes.",
-    "Timer · 10:00": "Timer · 10:00"
+    "Timer · 10:00": "Timer · 10:00",
+    "Reminder time": "Reminder time",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "Up to three times a week, on your usual days. Skipped if you already planned.",
+    "Language follows your app language.": "Language follows your app language.",
+    "Reminders on": "Reminders on",
+    "Reminders off": "Reminders off",
+    "Reminder time saved": "Reminder time saved",
+    "Notifications are blocked in your browser settings.": "Notifications are blocked in your browser settings.",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.",
+    "Pick a valid time.": "Pick a valid time."
   }
 }

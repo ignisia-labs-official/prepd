@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import webpush from 'web-push';
 import fetchHandler from '../api/fetch.js';
 import unitsHandler from '../api/units.js';
-import remindHandler from '../api/remind.js';
 
 function makeRes() {
   return {
@@ -132,73 +130,8 @@ test('api/units keeps USDA failures retryable and returns data on success', asyn
   }
 });
 
-const ENV_KEYS = ['CRON_SECRET', 'CF_ACCOUNT_ID', 'CF_D1_ID', 'CF_API_TOKEN', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
-function saveEnv() {
-  const saved = {};
-  for (const k of ENV_KEYS) saved[k] = process.env[k];
-  return saved;
-}
-function restoreEnv(saved) {
-  for (const k of ENV_KEYS) {
-    if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
-  }
-}
-
-test('api/remind rejects missing authorization and incomplete configuration', async () => {
-  const saved = saveEnv();
-  for (const k of ENV_KEYS) delete process.env[k];
-  const oldErr = console.error;
-  console.error = () => { };
-  try {
-    let res = makeRes();
-    await remindHandler({ headers: {}, query: {} }, res);
-    assert.equal(res.statusCode, 401);
-    assert.equal(res.jsonBody.error, 'Unauthorized');
-    process.env.CRON_SECRET = 'test-cron';
-    res = makeRes();
-    await remindHandler({ headers: { authorization: 'Bearer wrong' }, query: {} }, res);
-    assert.equal(res.statusCode, 401);
-    res = makeRes();
-    await remindHandler({ headers: { authorization: 'Bearer test-cron' }, query: {} }, res);
-    assert.equal(res.statusCode, 500);
-    assert.match(res.jsonBody.error, /not configured/i);
-  } finally {
-    console.error = oldErr;
-    restoreEnv(saved);
-  }
-});
-
-test('api/remind sends a timeout signal with D1 queries and skips cleanup writes on a dry run', async () => {
-  const saved = saveEnv();
-  const oldErr = console.error;
-  console.error = () => { };
-  const keys = webpush.generateVAPIDKeys();
-  const calls = [];
-  try {
-    Object.assign(process.env, {
-      CRON_SECRET: 'test-cron', CF_ACCOUNT_ID: 'acc1', CF_D1_ID: 'd1-id', CF_API_TOKEN: 'tok',
-      VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: 'mailto:test@example.com'
-    });
-    await withFetch(async (url, init) => {
-      calls.push({ url: String(url), init });
-      return new Response(JSON.stringify({ success: true, result: [{ results: [] }] }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }, async () => {
-      const res = makeRes();
-      await remindHandler({ headers: { authorization: 'Bearer test-cron' }, query: { dry: '1' } }, res);
-      assert.equal(res.statusCode, 200);
-      assert.deepEqual(res.jsonBody, { users: 0, sent: 0 });
-    });
-    assert.equal(calls.length, 1, 'dry run must not send cleanup writes');
-    const c = calls[0];
-    assert.match(c.url, /\/accounts\/acc1\/d1\/database\/d1-id\/query$/);
-    assert.ok(c.init.signal instanceof AbortSignal, 'D1 request carries an abort signal');
-    assert.equal(c.init.signal.aborted, false);
-    assert.equal(c.init.headers.Authorization, 'Bearer tok');
-    assert.match(JSON.parse(c.init.body).sql, /SELECT endpoint,user_id,sub,tz FROM push_subs/);
-    const src = readFileSync(new URL('../api/remind.js', import.meta.url), 'utf8');
-    assert.match(src, /AbortSignal\.timeout\(10000\)/);
-  } finally {
-    console.error = oldErr;
-    restoreEnv(saved);
-  }
+test('Vercel cron for reminders is removed with the Worker cron taking over', () => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.equal('crons' in vercel, false);
+  assert.equal(JSON.stringify(vercel).includes('/api/remind'), false);
 });

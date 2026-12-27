@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "कम है: छोले (100 ग्राम)",
     "1 pack (200 g)": "1 पैक (200 ग्राम)",
     "Simmer for 10 minutes.": "10 मिनट धीमी आँच पर पकाएँ।",
-    "Timer · 10:00": "टाइमर · 10:00"
+    "Timer · 10:00": "टाइमर · 10:00",
+    "Reminder time": "रिमाइंडर समय",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "हफ़्ते में ज़्यादा से ज़्यादा तीन बार, आपके सामान्य दिनों पर। अगर आपने पहले से प्लान बना लिया है तो छोड़ दिया जाता है।",
+    "Language follows your app language.": "भाषा आपकी ऐप भाषा का अनुसरण करती है।",
+    "Reminders on": "रिमाइंडर चालू हैं",
+    "Reminders off": "रिमाइंडर बंद हैं",
+    "Reminder time saved": "रिमाइंडर समय सेव हो गया",
+    "Notifications are blocked in your browser settings.": "ब्राउज़र सेटिंग्स में सूचनाएँ ब्लॉक हैं।",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "यहाँ सूचनाएँ उपलब्ध नहीं हैं। iPhone पर पहले Prepd को होम स्क्रीन में जोड़ें।",
+    "Pick a valid time.": "मान्य समय चुनें।"
   }
 }

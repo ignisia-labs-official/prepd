@@ -163,7 +163,6 @@ async function setKitchen(on) {
   if (on) loadEngine().then(() => { Promise.all([healPantry(), backfill()]).then(r => r.some(Boolean) && tab === 'pantry' && render()); syncSoon() });
 }
 const notifState = () => typeof Notification !== 'undefined' ? Notification.permission : 'denied';
-const askNotif = () => { try { if (notifState() === 'default') Notification.requestPermission() } catch { } };
 const pop = (el, dx = 0) => !reduce && el.animate([{ opacity: 0, transform: `translateX(${dx}px) translateY(${dx ? 0 : 10}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1)' });
 function burst(el) {
   if (reduce || !el) return;
@@ -519,7 +518,6 @@ async function plan(slot, recipeId, portions = 1) {
   if (diet.active()) { const r = await db.recipes.get(recipeId), v = diet.scan([r?.name || '', ...(r?.ingredients || []).map(i => i.name)]); if (v.length) { const nm = [...new Set(v.map(x => x.line))].slice(0, 3).join(', '); if (diet.strict()) return toast(`Not added. Doesn’t fit your diet: ${nm}`); toast(`Heads up: ${nm} doesn’t fit your diet`) } }
   await db.mealPlans.add({ date: sel, slot, recipeId, portions, logged: 0 });
   habits.record('plan').catch(() => { });
-  askNotif();
   render();
   syncSoon().then(r => { if (r && r.changed && r.length) toast(`${r.length} item${r.length > 1 ? 's' : ''} added to your grocery list`) });
 }
@@ -787,7 +785,6 @@ async function stepsSheet(r, steps0, p) {
       if (timers.find(b.dataset.tk)) timers.stop(b.dataset.tk);
       else {
         timers.start(b.dataset.tk, `${name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started');
-        askNotif()
       }
     }
   };
@@ -808,7 +805,7 @@ function lowTouchMode(name, steps, steps0, key) {
     else if (b.id === 'ltd') sh.close();
     else if (b.dataset.tk) {
       if (timers.find(b.dataset.tk)) timers.stop(b.dataset.tk);
-      else { timers.start(b.dataset.tk, `${name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started'); askNotif() }
+      else { timers.start(b.dataset.tk, `${name} · ${b.dataset.lab.split(' · ')[0]}`, +b.dataset.secs); toast('Timer started') }
     }
   };
 }
@@ -1338,7 +1335,9 @@ async function renderSettings() {
   for (const i of [...rs.flatMap(r => r.ingredients), ...pi, ...gl]) { const n = (i.name || '').toLowerCase(); if (n && !seen.has(n)) seen.set(n, i.unit || 'g') }
   const names = [...seen.keys()].filter(n => !isStaple({ name: n })).sort(), note = t => `<div style="color:var(--mute);font-size:.88rem;margin:.1rem 0 .6rem">${t}</div>`;
   const dd = habits.daysSinceCheckin();
-  const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">At most twice a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : ''}`;
+  const remTime = push.time();
+  const remToggle = pst === 'off' || pst === 'on' ? `<label class="tog"><div><b>Reminders</b><div class="s">Up to three times a week, on your usual days. Skipped if you already planned.</div></div><input type="checkbox" class="sw" id="pushtg" ${pst === 'on' ? 'checked' : ''}></label>${pst === 'on' ? `<div class="tog"><div><b>Reminder time</b><div class="s">Language follows your app language.</div></div><input type="time" id="remtime" step="300" value="${esc(remTime)}" aria-label="Reminder time" style="width:auto;margin:0;min-height:2.4rem"></div>` : ''}` : pst === 'blocked' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications are blocked in your browser settings.</div>' : pst === 'unsupported' ? '<div class="s" style="color:var(--mute);margin-bottom:.6rem">Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.</div>' : '';
+  const remHtml = `<div class="acct"><div class="av">${ic('calendar', 22)}</div><div class="t"><b>${esc(dayLabel(habits.usualDays()))}</b><div class="s">Days you usually plan and shop. Starts with weekends, then follows what you do.</div></div></div><div class="collapsible kw ${KITCHEN ? '' : 'shut'}"><div><div class="acct"><div class="av">${ic('basket', 22)}</div><div class="t"><b>Pantry check</b><div class="s">${dd === null ? 'Not done yet' : `Last checked ${dd} day${dd === 1 ? '' : 's'} ago`}</div></div><button class="g" id="ckn">Check now</button></div></div></div>${remToggle}`;
   const gold = referral.isOn() && referral.hasGold();
   const acctTop = !cloud.enabled ? `<div class="acct"><div class="av">${ic('cloud', 22)}</div><div class="t"><b>Backup isn’t set up</b><div class="s">Your data is saved on this device only.</div></div></div>`
     : cloud.signedIn() ? `<div class="acct"><div class="av${gold ? ' gold' : ''}">${esc((who()[0] || '?').toUpperCase())}</div><div class="t"><b>@<span data-nt>${esc(who())}</span>${referral.isOn() && referral.hasLeaf() ? ` <span role="img" title="${gold ? 'Gold badge' : 'Leaf badge'}" aria-label="${gold ? 'Gold badge' : 'Leaf badge'}" class="leaf${gold ? ' gold' : ''}" style="display:inline-flex;vertical-align:-.15em;color:${gold ? '#d9a400' : 'var(--ok)'}">${leafBadge(17)}</span>` : ''}</b><div class="s">${cloud.getError() ? `<span style="color:var(--warn)">${esc(cloud.getError())}</span>` : esc(syncStateLine())}</div></div></div><div id="pkrow"></div>${syncNoticeHtml()}<button class="row" id="rcvbtn"><span class="em sm">${ic('key', 22)}</span><div class="t"><b>Recovery codes</b><div class="s">Save codes to reset your password if you forget it</div></div><span style="color:var(--mute)">›</span></button>`
@@ -1415,7 +1414,11 @@ async function renderSettings() {
   };
   const pt = $('#pushtg'); if (pt) pt.onchange = async e => {
     const on = e.target.checked;
-    try { on ? await push.enable() : await push.disable(); toast(on ? 'Reminders on' : 'Reminders off') } catch (x) { e.target.checked = !on; toast(x.message) }
+    try { on ? await push.enable() : await push.disable(); toast(on ? 'Reminders on' : 'Reminders off'); if (tab === 'settings') render() } catch (x) { e.target.checked = !on; toast(x.message) }
+  };
+  const rt = $('#remtime'); if (rt) rt.onchange = async e => {
+    const ok = await push.setTime(e.target.value);
+    toast(ok ? 'Reminder time saved' : 'Pick a valid time.');
   };
   m.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -1519,12 +1522,14 @@ function authSheet(mode = 'signup', opts = {}) {
       try { refSrc = String(localStorage.getItem('prepd_ref') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'direct'; localStorage.removeItem('prepd_ref') } catch { }
       try { window.va?.('event', { name: 'signup', data: { source: refSrc } }) } catch { }
       const r = await cloud.sync();
+      try { await push.claim() } catch { }
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       toast(r === 'err' ? `Account created, but the first backup failed: ${cloud.getError() || 'check your connection'}` : `Welcome, ${cloud.username()}`);
     } else {
       const res = await cloud.sync();
       restored = res === 'pulled';
       if (restored) await loadPrefs();
+      try { await push.claim() } catch { }
       if (referral.isOn()) { try { await referral.refreshStatus() } catch { } }
       toast(res === 'err' ? `Signed in, but sync failed: ${cloud.getError() || 'check your connection'}` : restored ? 'Welcome back. Data restored' : 'Welcome back');
     }
@@ -1827,6 +1832,7 @@ const drawNav = () => { $('#n').innerHTML = [['plan', 'Plan'], ['pantry', 'Pantr
 async function goHash(h) {
   const k = String(h || '').replace(/^.*#/, '');
   if (k === 'checkin' && KITCHEN) { tab = 'pantry'; render().then(() => checkinSheet()) }
+  else if (k === 'cooknow') { tab = 'plan'; render().then(() => { if (KITCHEN) cookNowSheet() }) }
   else if (['plan', 'pantry', 'grocery', 'settings'].includes(k)) { tab = k; render() }
 }
 async function render() {
@@ -1839,6 +1845,7 @@ async function render() {
   const [n] = await Promise.all([db.groceryList.where('checked').equals(0).count(), ({ plan: renderPlan, pantry: renderPantry, grocery: renderGrocery, settings: renderSettings }[activeTab])()]);
   if (myGen !== renderGen) return;
   if (n !== gBadge) { gBadge = n; drawNav() }
+  push.sync().catch(() => { });
   firstUse(topic(), 450, true);
   if (PERF) console.log(`[perf] ${tab} drawn in ${Math.round(performance.now() - t0)} ms`);
 }
@@ -1955,6 +1962,7 @@ const trDone = () => { if (trc) { trc.remove(); trc = null } };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !sheetStack.length) { cloud.touchOpen(); if (!db.isOpen()) db.open().catch(() => { }); safeRender(); autoSync() } });
     cloud.init().then(async ok => {
       if (!ok || !cloud.signedIn()) return; cloud.touchOpen();
+      push.sync(true).catch(() => { });
       const r = await cloud.sync(); if (r !== 'err') lastPull = Date.now();
       if (r === 'pulled') { await loadPrefs(); render() }
       await refReady;

@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "Manque : pois chiches (100 g)",
     "1 pack (200 g)": "1 paquet (200 g)",
     "Simmer for 10 minutes.": "Laisser mijoter 10 minutes.",
-    "Timer · 10:00": "Minuteur · 10:00"
+    "Timer · 10:00": "Minuteur · 10:00",
+    "Reminder time": "Heure du rappel",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "Jusqu’à trois fois par semaine, les jours habituels. Ignoré si votre semaine est déjà planifiée.",
+    "Language follows your app language.": "La langue suit la langue de l’application.",
+    "Reminders on": "Rappels activés",
+    "Reminders off": "Rappels désactivés",
+    "Reminder time saved": "Heure du rappel enregistrée",
+    "Notifications are blocked in your browser settings.": "Les notifications sont bloquées dans les paramètres du navigateur.",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "Les notifications ne sont pas disponibles ici. Sur iPhone, ajoutez d’abord Prepd à l’écran d’accueil.",
+    "Pick a valid time.": "Choisissez une heure valide."
   }
 }

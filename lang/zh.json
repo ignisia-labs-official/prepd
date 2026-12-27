@@ -210,6 +210,15 @@
     "Missing: chickpeas (100 g)": "缺少：鹰嘴豆（100 克）",
     "1 pack (200 g)": "1 包（200 克）",
     "Simmer for 10 minutes.": "小火炖 10 分钟。",
-    "Timer · 10:00": "计时器 · 10:00"
+    "Timer · 10:00": "计时器 · 10:00",
+    "Reminder time": "提醒时间",
+    "Up to three times a week, on your usual days. Skipped if you already planned.": "每周最多三次，按你通常的日子发送。如果你已经排好餐，就跳过。",
+    "Language follows your app language.": "语言跟随应用语言。",
+    "Reminders on": "提醒已开启",
+    "Reminders off": "提醒已关闭",
+    "Reminder time saved": "提醒时间已保存",
+    "Notifications are blocked in your browser settings.": "浏览器设置中已屏蔽通知。",
+    "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "这里无法使用通知。在 iPhone 上，请先将 Prepd 添加到主屏幕。",
+    "Pick a valid time.": "请选择有效的时间。"
   }
 }

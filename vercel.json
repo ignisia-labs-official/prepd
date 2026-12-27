@@ -56,12 +56,6 @@
       "maxDuration": 60
     }
   },
-  "crons": [
-    {
-      "path": "/api/remind",
-      "schedule": "30 1 * * *"
-    }
-  ],
   "rewrites": [
     {
       "source": "/((?!landing(?:/|$)|(?:es|hi|zh|ar|fr)/landing(?:/|$)).*)",

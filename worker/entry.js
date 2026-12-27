@@ -59,7 +59,7 @@ export default {
     return handler.fetch(req, env, ctx);
   },
 
-  // Cron Trigger entry. Stage 1 deploys with no trigger; Stage 2 adds the 5-minute schedule.
+  // Cron Trigger entry. Runs every 5 minutes from the trigger in wrangler.toml.
   async scheduled(controller, env, ctx) {
     const now = controller && Number.isFinite(controller.scheduledTime) ? controller.scheduledTime : Date.now();
     const result = await runReminders(env, { now });
