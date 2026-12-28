@@ -5,6 +5,7 @@ import { publicReviews } from './feedback.js';
 import { proxyBlocked, clientIp, readLimitedText } from './net.js';
 import { handleReminderRoute, PUSH_PATHS } from './remindersApi.js';
 import { runReminders } from './reminders.js';
+import { handleShort } from './short.js';
 
 const AUTH = new Set(['/auth/signin', '/auth/signup']);
 const AUTH_BODY_MAX = 65536;
@@ -37,6 +38,7 @@ export default {
     let path = '';
     try { path = new URL(req.url).pathname } catch { }
     if (path === '/reviews/public' && req.method === 'GET') return reviewsRead(req, env);
+    if (path.startsWith('/short/')) return handleShort(req, env);
     if (req.method === 'POST') {
       if (await proxyBlocked(req, env)) return fail(403, 'Forbidden');
       if (PUSH_PATHS.has(path)) return handleReminderRoute(req, env, ctx, path);
