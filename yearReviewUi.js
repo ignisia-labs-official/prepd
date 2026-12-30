@@ -1,5 +1,5 @@
 // yearReviewUi.js
-// "Your 2026 in Prepd": a full-screen, step-by-step review built only from the user's stored
+// "Your {year} in Prepd": a full-screen, step-by-step review built only from the user's stored
 // rows. Loaded from boot.js so the rest of the app code stays untouched. All styles use the
 // app's existing theme variables, so the six colour themes keep working. The review carries
 // data-nt so the app translator leaves it alone; its copy comes from yearReviewText.js.
@@ -61,7 +61,7 @@ const CSS = `.yir-entry{display:flex;align-items:center;gap:.9rem;width:100%;tex
 .yir-ref-t{flex:1;min-width:0;color:var(--mute);font-size:.8rem;line-height:1.3;word-break:break-word}
 .yir-copy{flex:none;padding:.45rem .8rem;font-size:.84rem;border-radius:.8rem;box-shadow:none}`;
 
-const yirEntry = tr => `<button class="yir-entry" type="button" data-yir="1" data-nt=""><span class="fem">${ic('sparkles', 26)}</span><div class="t"><b>${esc(tr('Your 2026 in Prepd'))}</b><div class="s">${esc(tr('See your year in the kitchen and share it'))}</div></div><span style="color:var(--mute)" aria-hidden="true">›</span></button>`;
+const yirEntry = tr => `<button class="yir-entry" type="button" data-yir="1" data-nt=""><span class="fem">${ic('sparkles', 26)}</span><div class="t"><b>${esc(tr('Your {year} in Prepd', { year: REVIEW_YEAR }))}</b><div class="s">${esc(tr('See your year in the kitchen and share it'))}</div></div><span style="color:var(--mute)" aria-hidden="true">›</span></button>`;
 
 async function copyLink(text) {
   try { await navigator.clipboard.writeText(text); return true } catch { }
@@ -83,7 +83,7 @@ async function openYearReview() {
   const monthName = mo => new Date(Date.UTC(data.year, mo - 1, 15)).toLocaleDateString(curLang(), { month: 'long', timeZone: 'UTC' });
   const el = document.createElement('div');
   el.className = 'yir'; el.setAttribute('data-nt', ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'yirTitle');
-  el.innerHTML = `<div class="yir-in"><div class="yir-top"><div class="yir-brand"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="16" cy="18" r="11" fill="currentColor"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><button class="yir-x" type="button" aria-label="${esc(tr('Close'))}">✕</button></div><h2 id="yirTitle">${esc(tr('Your 2026 in Prepd'))}</h2><div class="yir-tag">${esc(tr('Your year in the kitchen'))}</div><div class="yir-body"></div></div>`;
+  el.innerHTML = `<div class="yir-in"><div class="yir-top"><div class="yir-brand"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="16" cy="18" r="11" fill="currentColor"/><path d="M16 8c-1-3-4-4-6-3 2 0 3 1 3 3-2 0-4 1-5 2 3-1 6 0 8-1 2 1 5 0 8 1-1-1-3-2-5-2 0-2 1-3 3-3-2-1-5 0-6 3z" fill="#2fb36b"/></svg>Prepd</div><button class="yir-x" type="button" aria-label="${esc(tr('Close'))}">✕</button></div><h2 id="yirTitle">${esc(tr('Your {year} in Prepd', { year: data.year }))}</h2><div class="yir-tag">${esc(tr('Your year in the kitchen'))}</div><div class="yir-body"></div></div>`;
   document.body.append(el);
   const prevFocus = document.activeElement, prevOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
@@ -106,7 +106,7 @@ async function openYearReview() {
   el.querySelector('.yir-x').onclick = closeYir;
   const body = el.querySelector('.yir-body'), stats = data.stats;
   if (!data.hasData) {
-    body.innerHTML = `<div class="yir-stage"><div class="yir-step yir-empty"><span class="ei">${ic('sparkles', 32)}</span><b>${esc(tr('Nothing to show for 2026 yet'))}</b><p>${esc(tr('Start cooking and your 2027 review will have numbers in it.'))}</p><button type="button" id="yirDone">${esc(tr('Back to Prepd'))}</button></div></div>`;
+    body.innerHTML = `<div class="yir-stage"><div class="yir-step yir-empty"><span class="ei">${ic('sparkles', 32)}</span><b>${esc(tr('Nothing to show for {year} yet', { year: data.year }))}</b><p>${esc(tr('Start cooking and your {next} review will have numbers in it.', { next: data.year + 1 }))}</p><button type="button" id="yirDone">${esc(tr('Back to Prepd'))}</button></div></div>`;
     body.querySelector('#yirDone').onclick = closeYir;
     try { body.querySelector('#yirDone').focus({ preventScroll: true }) } catch { }
     return;
@@ -115,7 +115,7 @@ async function openYearReview() {
   if (data.topMonth) steps.push({ type: 'month', m: data.topMonth });
   steps.push({ type: 'summary' });
   let idx = 0;
-  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">${esc(tr('Your 2026 at a glance'))}</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(tr(s.label))}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>${esc(tr('Cooked the most in'))}</span></div>` : ''}</div><div class="yir-ref"><span class="yir-ref-t" data-nt>${esc(reviewShareLine(tr, uname))}</span>${ref ? `<button type="button" class="g yir-copy" id="yirCopy">${esc(tr('Copy'))}</button>` : ''}</div><button type="button" id="yirShare">${esc(tr('Share'))}</button><button type="button" class="g yir-done" id="yirDone">${esc(tr('Back to Prepd'))}</button></div>`;
+  const summary = () => `<div class="yir-step yir-sum"><div class="yir-kicker">${esc(tr('Your {year} at a glance', { year: data.year }))}</div><div class="yir-grid">${stats.map(s => `<div class="yir-gitem"><b>${s.value}</b><span>${esc(tr(s.label))}</span></div>`).join('')}${data.topMonth ? `<div class="yir-gitem yir-wide"><b>${esc(monthName(data.topMonth.month))}</b><span>${esc(tr('Cooked the most in'))}</span></div>` : ''}</div><div class="yir-ref"><span class="yir-ref-t" data-nt>${esc(reviewShareLine(tr, uname))}</span>${ref ? `<button type="button" class="g yir-copy" id="yirCopy">${esc(tr('Copy'))}</button>` : ''}</div><button type="button" id="yirShare">${esc(tr('Share'))}</button><button type="button" class="g yir-done" id="yirDone">${esc(tr('Back to Prepd'))}</button></div>`;
   const draw = () => {
     const step = steps[idx], last = idx === steps.length - 1;
     let html;

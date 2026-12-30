@@ -1,7 +1,8 @@
 // yearReview.js
-// Pure helpers for "Your 2026 in Prepd". Only stored rows go in; only counts come out.
+// Pure helpers for "Your {year} in Prepd". Only stored rows go in; only counts come out.
 // Nothing here estimates, extrapolates or pads a number.
-export const REVIEW_YEAR = 2026;
+// The review year is the current calendar year on this device; it is never hardcoded.
+export const REVIEW_YEAR = new Date().getFullYear();
 
 const yearOfDate = v => { const s = String(v || ''); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? +s.slice(0, 4) : null; };
 const yearOfStamp = v => {
@@ -12,14 +13,14 @@ const yearOfStamp = v => {
 };
 const posInt = v => { const n = Math.floor(+v); return Number.isFinite(n) && n > 0 ? n : 0; };
 
-// Counts for one calendar year from the rows saved on this device:
-// - Dinners planned: 2026 meal plan rows with slot "dinner"
-// - Meals marked eaten: 2026 meal plan rows with logged = 1 (any slot)
-// - Recipes cooked: different recipeIds across those logged 2026 rows
-// - Grocery items checked off: grocery rows still stored with checked = 1 and doneAt in 2026
+// Counts for one calendar year (REVIEW_YEAR by default, the current year) from the rows saved on this device:
+// - Dinners planned: that year's meal plan rows with slot "dinner"
+// - Meals marked eaten: that year's meal plan rows with logged = 1 (any slot)
+// - Recipes cooked: different recipeIds across those logged rows
+// - Grocery items checked off: grocery rows still stored with checked = 1 and doneAt in that year
 // - Items used up: the stored "Used" counter (settings key "saver", value.used)
 // - Pantry items tracked: pantry rows saved right now
-// - Cooked the most in: the 2026 month with the most logged meals (earliest month wins a tie)
+// - Cooked the most in: the month of that year with the most logged meals (earliest month wins a tie)
 export function computeYearReview({ mealPlans = [], pantryItems = [], groceryList = [], saver = null, year = REVIEW_YEAR } = {}) {
   const plans = Array.isArray(mealPlans) ? mealPlans.filter(p => p && yearOfDate(p.date) === year) : [];
   const dinnersPlanned = plans.filter(p => p.slot === 'dinner').length;

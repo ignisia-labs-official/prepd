@@ -219,6 +219,15 @@
     "Reminder time saved": "Heure du rappel enregistrée",
     "Notifications are blocked in your browser settings.": "Les notifications sont bloquées dans les paramètres du navigateur.",
     "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "Les notifications ne sont pas disponibles ici. Sur iPhone, ajoutez d’abord Prepd à l’écran d’accueil.",
-    "Pick a valid time.": "Choisissez une heure valide."
+    "Pick a valid time.": "Choisissez une heure valide.",
+    "Dishes whose ingredients are all in your pantry.": "Des plats dont tous les ingrédients sont dans votre garde-manger.",
+    "Dishes that need a few items, with the exact gap.": "Des plats qui ne demandent que quelques articles, avec le manque exact.",
+    "Logs the meal and takes its ingredients off your pantry.": "Enregistre le repas et retire ses ingrédients de votre garde-manger.",
+    "Adds the missing amount in whole packs.": "Ajoute ce qui manque en paquets entiers.",
+    "Shows the real amount you have left.": "Affiche la quantité réelle qu’il vous reste.",
+    "Plan breakfast, lunch and dinner for any day.": "Planifiez petit-déjeuner, déjeuner et dîner pour n’importe quel jour.",
+    "See the whole week at a glance.": "Voyez toute la semaine d’un coup d’œil.",
+    "Steps with a time get a timer button.": "Les étapes avec une durée ont un bouton minuteur.",
+    "One step at a time in large text.": "Une étape à la fois en grands caractères."
   }
 }

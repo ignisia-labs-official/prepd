@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groceryText, setPrefs, pkgFor } from '../inventoryEngine.js';
+import { groceryText, setPrefs, pkgFor, convertMetricToFractionalUI } from '../inventoryEngine.js';
 
 const PREFS = {
   packs: {
@@ -70,5 +70,35 @@ test('fractional recipe amounts never show fractions in the grocery list', t => 
   for (const row of rows) {
     assert.ok(!/\d\.\d|0\.\d/.test(row.title + ' ' + row.sub), `no fractions: ${row.title} / ${row.sub}`);
     assert.match(row.sub, /^needs \d+ (g|ml|pc|pcs)$/);
+  }
+});
+
+test('a fractional stored pack count still shows whole packs', t => {
+  setPrefs(PREFS);
+  t.after(reset);
+  const row = groceryText({ name: 'canned tomatoes', qty: 160, unit: 'g', pkg: { n: 'pack', size: 1000, unit: 'g' }, packs: 0.2 });
+  assert.equal(row.title, '1 pack (1 kg) · canned tomatoes');
+  assert.equal(row.sub, 'needs 160 g');
+  assert.ok(!/0\.2|\d+\.\d/.test(row.title + ' ' + row.sub));
+});
+
+test('pantry fill text uses clean amounts, never "~N/10ths full"', () => {
+  assert.equal(convertMetricToFractionalUI(0, 300), 'empty');
+  assert.equal(convertMetricToFractionalUI(30, 300), '⅛ full');
+  assert.equal(convertMetricToFractionalUI(75, 300), '¼ full');
+  assert.equal(convertMetricToFractionalUI(100, 300), '⅓ full');
+  assert.equal(convertMetricToFractionalUI(150, 300), 'half full');
+  assert.equal(convertMetricToFractionalUI(225, 300), '¾ full');
+  assert.equal(convertMetricToFractionalUI(270, 300), '⅞ full');
+  assert.equal(convertMetricToFractionalUI(300, 300), 'full');
+  assert.equal(convertMetricToFractionalUI(50, 0), '', 'no capacity gives no fraction text');
+  assert.equal(convertMetricToFractionalUI(NaN, 100), '');
+  const clean = /^(empty|full|half full|[\u00bc\u00bd\u00be\u215b\u2159\u2155\u2153\u215c\u2156\u2157\u215d\u2154\u2158\u215a\u215e] full|\d+% full)$/;
+  for (const cap of [100, 250, 300, 1000, 3, 7]) {
+    for (let i = 0; i <= 37; i++) {
+      const txt = convertMetricToFractionalUI(i * cap / 37, cap);
+      assert.match(txt, clean, `clean text for ${i}/${37} of ${cap}: ${txt}`);
+      assert.ok(!/10ths|~/.test(txt), `no broken fraction copy: ${txt}`);
+    }
   }
 });

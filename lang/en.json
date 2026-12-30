@@ -219,6 +219,15 @@
     "Reminder time saved": "Reminder time saved",
     "Notifications are blocked in your browser settings.": "Notifications are blocked in your browser settings.",
     "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.",
-    "Pick a valid time.": "Pick a valid time."
+    "Pick a valid time.": "Pick a valid time.",
+    "Dishes whose ingredients are all in your pantry.": "Dishes whose ingredients are all in your pantry.",
+    "Dishes that need a few items, with the exact gap.": "Dishes that need a few items, with the exact gap.",
+    "Logs the meal and takes its ingredients off your pantry.": "Logs the meal and takes its ingredients off your pantry.",
+    "Adds the missing amount in whole packs.": "Adds the missing amount in whole packs.",
+    "Shows the real amount you have left.": "Shows the real amount you have left.",
+    "Plan breakfast, lunch and dinner for any day.": "Plan breakfast, lunch and dinner for any day.",
+    "See the whole week at a glance.": "See the whole week at a glance.",
+    "Steps with a time get a timer button.": "Steps with a time get a timer button.",
+    "One step at a time in large text.": "One step at a time in large text."
   }
 }

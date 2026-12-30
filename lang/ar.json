@@ -219,6 +219,15 @@
     "Reminder time saved": "تم حفظ وقت التذكير",
     "Notifications are blocked in your browser settings.": "الإشعارات محظورة في إعدادات المتصفح.",
     "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "الإشعارات غير متاحة هنا. على iPhone، أضف Prepd إلى الشاشة الرئيسية أولًا.",
-    "Pick a valid time.": "اختر وقتًا صالحًا."
+    "Pick a valid time.": "اختر وقتًا صالحًا.",
+    "Dishes whose ingredients are all in your pantry.": "أطباق كل مكوناتها موجودة في مخزنك.",
+    "Dishes that need a few items, with the exact gap.": "أطباق تحتاج إلى بضعة عناصر، مع بيان النقص بالضبط.",
+    "Logs the meal and takes its ingredients off your pantry.": "يسجل الوجبة ويخصم مكوناتها من مخزنك.",
+    "Adds the missing amount in whole packs.": "يضيف الكمية الناقصة في عبوات كاملة.",
+    "Shows the real amount you have left.": "يعرض الكمية الحقيقية المتبقية لديك.",
+    "Plan breakfast, lunch and dinner for any day.": "خطط للفطور والغداء والعشاء في أي يوم.",
+    "See the whole week at a glance.": "شاهد الأسبوع كله في لمحة.",
+    "Steps with a time get a timer button.": "الخطوات التي فيها وقت تحصل على زر مؤقت.",
+    "One step at a time in large text.": "خطوة واحدة في كل مرة بخط كبير."
   }
 }

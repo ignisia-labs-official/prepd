@@ -10,7 +10,7 @@ const at = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
 const plan = (date, slot, recipeId, logged = 0) => ({ date, slot, recipeId, logged, portions: 1 });
 
 test('year in review counts only stored 2026 rows and skips other years', () => {
-  assert.equal(REVIEW_YEAR, 2026);
+  assert.equal(REVIEW_YEAR, new Date().getFullYear(), 'review year is the current year, not a hardcoded year');
   const r = computeYearReview({
     year: 2026,
     mealPlans: [
@@ -92,9 +92,68 @@ test('year in review copy exists in all six languages and keeps its placeholders
     }
   }
   for (const k of ['Share', 'Next', 'Back', 'Close', 'My 2026 in Prepd', 'Nothing to show for 2026 yet']) assert.ok(k in REVIEW_TEXT.en);
+  for (const k of ['Your {year} in Prepd', 'Your {year} at a glance', 'Nothing to show for {year} yet', 'Start cooking and your {next} review will have numbers in it.', 'My {year} in Prepd']) assert.ok(k in REVIEW_TEXT.en, k);
   assert.equal(reviewT('ar')('Share'), REVIEW_TEXT.ar.Share);
   assert.equal(reviewT('fr')('{n} meals marked eaten', { n: 3 }), REVIEW_TEXT.fr['{n} meals marked eaten'].replace('{n}', '3'));
   assert.equal(reviewT('es')('Share'), 'Compartir');
   assert.equal(reviewT('xx')('Share'), 'Share');
   assert.equal(reviewT('en')('Unknown label'), 'Unknown label');
+});
+
+test('review year defaults to the current year and ignores rows from other years', () => {
+  const y = new Date().getFullYear();
+  const r = computeYearReview({
+    mealPlans: [
+      plan(`${y}-03-02`, 'dinner', 1, 1),
+      plan(`${y}-03-03`, 'lunch', 2, 0),
+      plan(`${y - 1}-03-02`, 'dinner', 3, 1),
+      plan(`${y + 1}-01-02`, 'dinner', 4, 1)
+    ],
+    groceryList: [
+      { name: 'beans', checked: 1, doneAt: new Date(y, 2, 2, 12).getTime() },
+      { name: 'old', checked: 1, doneAt: new Date(y - 1, 2, 2, 12).getTime() }
+    ]
+  });
+  assert.equal(r.year, y);
+  assert.equal(REVIEW_YEAR, y);
+  const by = Object.fromEntries(r.stats.map(s => [s.id, s.value]));
+  assert.deepEqual(by, { dinners: 1, eaten: 1, recipes: 1, grocery: 1 });
+  assert.deepEqual(r.topMonth, { month: 3, meals: 1 });
+});
+
+test('review copy takes the year as a placeholder in all six languages', () => {
+  const tr = reviewT('en');
+  assert.equal(tr('Your {year} in Prepd', { year: 2031 }), 'Your 2031 in Prepd');
+  assert.equal(tr('Your {year} at a glance', { year: 2031 }), 'Your 2031 at a glance');
+  assert.equal(tr('Nothing to show for {year} yet', { year: 2031 }), 'Nothing to show for 2031 yet');
+  assert.equal(tr('Start cooking and your {next} review will have numbers in it.', { next: 2032 }), 'Start cooking and your 2032 review will have numbers in it.');
+  assert.equal(tr('My {year} in Prepd', { year: 2031 }), 'My 2031 in Prepd');
+  assert.equal(reviewT('es')('Your {year} in Prepd', { year: 2031 }), 'Tu 2031 en Prepd');
+  const keys = ['Your {year} in Prepd', 'Your {year} at a glance', 'Nothing to show for {year} yet', 'Start cooking and your {next} review will have numbers in it.', 'My {year} in Prepd'];
+  for (const l of ['en', 'zh', 'hi', 'es', 'ar', 'fr']) {
+    for (const k of keys) {
+      assert.ok(Object.prototype.hasOwnProperty.call(REVIEW_TEXT[l], k), `${l} has ${k}`);
+      const ph = k.includes('{next}') ? '{next}' : '{year}';
+      assert.ok(REVIEW_TEXT[l][k].includes(ph), `${l} ${k} keeps ${ph}`);
+    }
+  }
+  for (const l of ['zh', 'hi', 'es', 'ar', 'fr']) assert.notEqual(REVIEW_TEXT[l]['Your {year} in Prepd'], REVIEW_TEXT.en['Your {year} in Prepd'], `${l} keeps its own wording`);
+});
+
+test('review UI and share card build every year string from the data year, not a literal', async () => {
+  const ui = read('yearReviewUi.js'), card = read('shareCard.js');
+  assert.ok(!/2026|2027/.test(ui), 'review UI has no hardcoded year');
+  assert.ok(!/2026|2027/.test(card), 'share card has no hardcoded year');
+  assert.match(ui, /tr\('Your \{year\} in Prepd', \{ year: data\.year \}\)/);
+  assert.match(ui, /tr\('Your \{year\} in Prepd', \{ year: REVIEW_YEAR \}\)/);
+  assert.match(ui, /tr\('Nothing to show for \{year\} yet', \{ year: data\.year \}\)/);
+  assert.match(ui, /tr\('Start cooking and your \{next\} review will have numbers in it\.', \{ next: data\.year \+ 1 \}\)/);
+  assert.match(ui, /tr\('Your \{year\} at a glance', \{ year: data\.year \}\)/);
+  assert.match(card, /tr\('My \{year\} in Prepd', \{ year: data\.year \}\)/);
+  const { cardFileName, cardModel } = await import('../shareCard.js');
+  assert.equal(cardFileName(2031), 'my-2031-in-prepd.png');
+  assert.equal(cardFileName(REVIEW_YEAR), `my-${new Date().getFullYear()}-in-prepd.png`);
+  const model = cardModel({ year: 2031, stats: [{ value: 3, label: 'Dinners planned' }], topMonth: null }, reviewT('en'), 'alex');
+  assert.equal(model.title, 'My 2031 in Prepd');
+  assert.deepEqual(model.stats, [{ value: '3', label: 'Dinners planned' }]);
 });

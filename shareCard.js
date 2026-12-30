@@ -1,10 +1,11 @@
 // shareCard.js
-// Draws the 9:16 share card for "My 2026 in Prepd" from the review numbers, then hands
+// Draws the 9:16 share card for "My {year} in Prepd" from the review numbers, then hands
 // it to the browser share sheet when available or falls back to a plain PNG download.
 import { curLang, isRtl } from './i18n.js';
 import { reviewShareLine } from './shareLinks.js';
 
-const W = 1080, H = 1920, FILE = 'my-2026-in-prepd.png';
+const W = 1080, H = 1920;
+export const cardFileName = year => `my-${year}-in-prepd.png`;
 const css = (name, fallback) => { try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback } catch { return fallback } };
 const monthName = (month, year, lang) => new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString(lang, { month: 'long', timeZone: 'UTC' });
 
@@ -13,7 +14,7 @@ export function cardModel(data, tr = s => s, username = '') {
   const m = data.topMonth, lang = curLang();
   return {
     caption: reviewShareLine(tr, username),
-    title: tr('My 2026 in Prepd'),
+    title: tr('My {year} in Prepd', { year: data.year }),
     brand: 'Prepd',
     site: 'go-prepd.vercel.app',
     rtl: isRtl(lang),
@@ -120,9 +121,10 @@ export function yearCardBlob(data, tr = s => s, username = '') {
 export async function shareYearCard(data, tr = s => s, username = '') {
   const blob = yearCardBlob(data, tr, username);
   const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const FILE = cardFileName(data.year);
   const file = typeof File === 'function' ? new File([blob], FILE, { type: 'image/png' }) : null;
   if (file && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
-    try { await nav.share({ files: [file], title: tr('My 2026 in Prepd'), text: reviewShareLine(tr, username) }); return 'shared' }
+    try { await nav.share({ files: [file], title: tr('My {year} in Prepd', { year: data.year }), text: reviewShareLine(tr, username) }); return 'shared' }
     catch (e) { if (e && e.name === 'AbortError') return 'cancelled' }
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');

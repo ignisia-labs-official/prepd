@@ -219,6 +219,15 @@
     "Reminder time saved": "提醒时间已保存",
     "Notifications are blocked in your browser settings.": "浏览器设置中已屏蔽通知。",
     "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "这里无法使用通知。在 iPhone 上，请先将 Prepd 添加到主屏幕。",
-    "Pick a valid time.": "请选择有效的时间。"
+    "Pick a valid time.": "请选择有效的时间。",
+    "Dishes whose ingredients are all in your pantry.": "食材全都在你储藏室里的菜。",
+    "Dishes that need a few items, with the exact gap.": "只差几样食材的菜，并显示确切缺多少。",
+    "Logs the meal and takes its ingredients off your pantry.": "记录这一餐，并从储藏室扣除它的食材。",
+    "Adds the missing amount in whole packs.": "按整包补上缺少的数量。",
+    "Shows the real amount you have left.": "显示你实际还剩多少。",
+    "Plan breakfast, lunch and dinner for any day.": "为任意一天安排早餐、午餐和晚餐。",
+    "See the whole week at a glance.": "一眼看清整周。",
+    "Steps with a time get a timer button.": "带时间的步骤会显示计时按钮。",
+    "One step at a time in large text.": "一次一步，用大字显示。"
   }
 }

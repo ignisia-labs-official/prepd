@@ -170,3 +170,80 @@ test('module stays pure and does not import the database', () => {
   assert.ok(!/from\s+['"]\.\/db\.js['"]/.test(src));
   assert.ok(!/from\s+['"]\.\/inventoryEngine\.js['"]/.test(src));
 });
+
+test('pantry items with extra words match the base ingredient (partial matches)', () => {
+  const breast = make(1, 'Chicken curry', [{ name: 'Chicken breast', qty: 500, unit: 'g' }]);
+  let res = findMakeable([breast], [{ name: 'Chicken', qty: 300, unit: 'g' }]);
+  assert.equal(res.canMake.length, 0);
+  assert.deepEqual(res.needMore[0].missing, [{ name: 'Chicken breast', qty: 200, unit: 'g' }], 'the gap is what you do not own yet');
+  res = findMakeable([breast], [{ name: 'Chicken', qty: 500, unit: 'g' }]);
+  assert.deepEqual(res.canMake.map(x => x.recipe.name), ['Chicken curry']);
+  assert.equal(res.needMore.length, 0);
+
+  const rice = make(2, 'Rice bowl', [{ name: 'rice', qty: 250, unit: 'g' }]);
+  res = findMakeable([rice], [{ name: 'Basmati rice', qty: 300, unit: 'g' }]);
+  assert.deepEqual(res.canMake.map(x => x.recipe.name), ['Rice bowl']);
+
+  const oil = make(3, 'Dressing', [{ name: 'olive oil', qty: 30, unit: 'ml' }]);
+  res = findMakeable([oil], [{ name: 'Oil', qty: 100, unit: 'ml' }]);
+  assert.equal(res.canMake.length, 1);
+
+  const pepper = make(4, 'Pepper chicken', [{ name: 'Black pepper', qty: 2, unit: 'g' }]);
+  res = findMakeable([pepper], [{ name: 'Pepper', qty: 20, unit: 'g' }]);
+  assert.equal(res.canMake.length, 1);
+
+  const veg = make(5, 'Mixed sabzi', [{ name: 'Mixed vegetables', qty: 200, unit: 'g' }]);
+  res = findMakeable([veg], [{ name: 'Vegetables', qty: 300, unit: 'g' }]);
+  assert.equal(res.canMake.length, 1);
+});
+
+test('partial matches never cover a different product', () => {
+  const milk = make(1, 'Milk drink', [{ name: 'Milk', qty: 200, unit: 'ml' }]);
+  assert.equal(findMakeable([milk], [{ name: 'Coconut milk', qty: 400, unit: 'ml' }]).canMake.length, 0);
+  const rice = make(2, 'Rice plate', [{ name: 'Rice', qty: 100, unit: 'g' }]);
+  assert.equal(findMakeable([rice], [{ name: 'Rice flour', qty: 500, unit: 'g' }]).canMake.length, 0);
+  const flour = make(3, 'Flatbread', [{ name: 'Flour', qty: 100, unit: 'g' }]);
+  assert.equal(findMakeable([flour], [{ name: 'Rice flour', qty: 500, unit: 'g' }]).canMake.length, 0);
+  const butter = make(4, 'Toast', [{ name: 'Butter', qty: 20, unit: 'g' }]);
+  assert.equal(findMakeable([butter], [{ name: 'Peanut butter', qty: 200, unit: 'g' }]).canMake.length, 0);
+  const garlic = make(5, 'Garlic bread', [{ name: 'Garlic', qty: 10, unit: 'g' }]);
+  assert.equal(findMakeable([garlic], [{ name: 'Garlic powder', qty: 100, unit: 'g' }]).canMake.length, 0);
+  const chicken = make(6, 'Chicken soup', [{ name: 'Chicken', qty: 200, unit: 'g' }]);
+  assert.equal(findMakeable([chicken], [{ name: 'Chicken stock', qty: 500, unit: 'ml' }]).canMake.length, 0);
+  const lemon = make(7, 'Lemonade', [{ name: 'Lemon juice', qty: 50, unit: 'ml' }]);
+  assert.equal(findMakeable([lemon], [{ name: 'Lemon', qty: 200, unit: 'g' }]).canMake.length, 0);
+});
+
+test('close single-word typos match when the word is long enough', () => {
+  const paneer = make(1, 'Palak paneer', [{ name: 'paneer', qty: 150, unit: 'g' }]);
+  assert.equal(findMakeable([paneer], [{ name: 'paner', qty: 200, unit: 'g' }]).canMake.length, 1);
+  const cheddar = make(2, 'Cheese toast', [{ name: 'cheddar', qty: 100, unit: 'g' }]);
+  assert.equal(findMakeable([cheddar], [{ name: 'chedder', qty: 100, unit: 'g' }]).canMake.length, 1);
+  // Short words and different first letters are not fuzzy-matched.
+  const peas = make(3, 'Peas', [{ name: 'peas', qty: 100, unit: 'g' }]);
+  assert.equal(findMakeable([peas], [{ name: 'pear', qty: 100, unit: 'g' }]).canMake.length, 0);
+  const cumin = make(4, 'Dal', [{ name: 'cumin', qty: 5, unit: 'g' }]);
+  assert.equal(findMakeable([cumin], [{ name: 'sumin', qty: 100, unit: 'g' }]).canMake.length, 0);
+});
+
+test('partial matching subtracts the stock you own and keeps the skip-what-you-own rule', () => {
+  const recipes = [make(1, 'Chicken wrap', [
+    { name: 'Chicken breast', qty: 400, unit: 'g' },
+    { name: 'Plain flour', qty: 100, unit: 'g' },
+    { name: 'Water', qty: 1, unit: 'cup' }
+  ])];
+  const pantry = [
+    { name: 'Chicken', qty: 150, unit: 'g' },
+    { name: 'Chicken breast', qty: 100, unit: 'g' },
+    { name: 'Flour', qty: 200, unit: 'g' }
+  ];
+  const { canMake, needMore } = findMakeable(recipes, pantry);
+  assert.equal(canMake.length, 0);
+  assert.equal(needMore.length, 1);
+  const missing = needMore[0].missing;
+  assert.equal(missing.length, 1, 'only the truly short ingredient is listed');
+  assert.equal(missing[0].name, 'Chicken breast');
+  assert.equal(missing[0].unit, 'g');
+  assert.ok(Math.abs(missing[0].qty - 150) < 1e-6, `expected 150 g gap, got ${missing[0].qty}`);
+  assert.ok(!missing.some(m => /water/i.test(m.name)), 'water is still skipped');
+});

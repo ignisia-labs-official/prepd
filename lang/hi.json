@@ -219,6 +219,15 @@
     "Reminder time saved": "रिमाइंडर समय सेव हो गया",
     "Notifications are blocked in your browser settings.": "ब्राउज़र सेटिंग्स में सूचनाएँ ब्लॉक हैं।",
     "Notifications aren’t available here. On iPhone, add Prepd to your Home Screen first.": "यहाँ सूचनाएँ उपलब्ध नहीं हैं। iPhone पर पहले Prepd को होम स्क्रीन में जोड़ें।",
-    "Pick a valid time.": "मान्य समय चुनें।"
+    "Pick a valid time.": "मान्य समय चुनें।",
+    "Dishes whose ingredients are all in your pantry.": "वे व्यंजन जिनकी सभी सामग्री आपकी पैंट्री में है।",
+    "Dishes that need a few items, with the exact gap.": "वे व्यंजन जिनमें कुछ ही चीज़ें चाहिए, और ठीक कितनी कम हैं।",
+    "Logs the meal and takes its ingredients off your pantry.": "भोजन दर्ज करता है और उसकी सामग्री पैंट्री से घटा देता है।",
+    "Adds the missing amount in whole packs.": "कम मात्रा को पूरे पैक में जोड़ता है।",
+    "Shows the real amount you have left.": "दिखाता है कि आपके पास वास्तव में कितना बचा है।",
+    "Plan breakfast, lunch and dinner for any day.": "किसी भी दिन का नाश्ता, दोपहर का भोजन और रात का खाना योजना बनाएँ।",
+    "See the whole week at a glance.": "पूरा सप्ताह एक नज़र में देखें।",
+    "Steps with a time get a timer button.": "समय वाले चरणों में टाइमर बटन मिलता है।",
+    "One step at a time in large text.": "एक बार में एक चरण, बड़े अक्षरों में।"
   }
 }

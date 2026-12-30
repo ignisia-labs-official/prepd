@@ -38,7 +38,10 @@ const SYN=[[/^(whole )?wheat flour$|^atta$|^chapati flour$/,'atta'],
  [/^(curd|dahi|yogh?urt|plain yogh?urt)$/,'curd'],[/^(coriander leaves?|cilantro|dhania)$/,'cilantro'],
  [/^(capsicum|bell peppers?)$/,'bell pepper'],[/^(green )?chil+(i|ies|y|is|es)?$|^green chil+(i|ies|y|is|es)?$/,'green chili'],[/^(jeera|cumin|cumin seeds?)$/,'cumin'],
  [/^(haldi|turmeric( powder)?)$/,'turmeric'],[/^(vegetable oil|cooking oil|oil)$/,'oil'],[/^(brinjal|eggplants?|aubergines?)$/,'eggplant'],[/^(spring onions?|scallions?)$/,'scallion']];
-const sing=w=>w.length>3&&/ies$/.test(w)?w.slice(0,-3)+'y':/(ss|us|is)$/.test(w)?w:/oes$/.test(w)?w.slice(0,-2):w.length>3&&/s$/.test(w)?w.slice(0,-1):w;
+// -ves plurals that end in -f/-fe (leaves, loaves, halves, knives...). Other -ves words
+// (cloves, olives, chives) keep the normal -s rule so they do not turn into -f.
+const VES={leaves:'leaf',loaves:'loaf',halves:'half',knives:'knife',shelves:'shelf',calves:'calf',wolves:'wolf',thieves:'thief',sheaves:'sheaf',hooves:'hoof',scarves:'scarf',wharves:'wharf',elves:'elf',lives:'life',wives:'wife'};
+const sing=w=>VES[w]||(w.length>3&&/ies$/.test(w)?w.slice(0,-3)+'y':/(ss|us|is)$/.test(w)?w:/oes$/.test(w)?w.slice(0,-2):w.length>3&&/s$/.test(w)?w.slice(0,-1):w);
 const nkc=new Map();
 export const nk=n=>{const c=nkc.get(n);if(c!==undefined)return c;const v=nk0(n);if(nkc.size>5000)nkc.clear();nkc.set(n,v);return v};
 const nk0=n=>{
@@ -79,7 +82,8 @@ export function groceryText(g){
   if(g.basic){const q=fmtQty(g.qty,'qty');return {title:g.name,sub:`${q} ${unitText(g.unit,q)}`}}
   const p=g.pkg&&g.pkg.size>0?g.pkg:pkgFor(g);
   if(!p){const q=wholeQty(g.qty);return {title:g.name,sub:`${q} ${unitText(g.unit,q)}`}}
-  const packs=Number(g.packs)>0?g.packs:Math.max(1,Math.ceil((g.qty*gp(g.unit,g.name))/(p.size*gp(p.unit||baseUnit(g.unit),g.name))-1e-6));
+  const rawPacks=Number(g.packs);
+  const packs=rawPacks>0?Math.max(1,Math.ceil(rawPacks-1e-9)):Math.max(1,Math.ceil((g.qty*gp(g.unit,g.name))/(p.size*gp(p.unit||baseUnit(g.unit),g.name))-1e-6));
   const bu=baseUnit(p.unit||baseUnit(g.unit)),needQty=convertAmount(g.qty,g.unit,bu,g.name),q=wholeQty(Number.isFinite(needQty)?needQty:g.qty);
   return {title:`${packs} ${plural(p.n,packs)} (${sizeText(p.size,p.unit)}) · ${g.name}`,sub:`needs ${q} ${unitText(bu,q)}`};
 }
@@ -124,17 +128,51 @@ export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMe
   return {missing};
 }
 
-export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=false}={}){
-  const end=new Date(Date.now()+forecastHours*36e5).toLocaleDateString('sv');
-  const [planned,pantry]=await Promise.all([db.mealPlans.where('date').between(today(),end,true,true).toArray(),db.pantryItems.toArray()]);
+// Pure decision step for the automatic grocery rows. It only ever adds rows or updates an
+// existing auto row in place (same id). It never deletes a row, and it never touches manual
+// rows, so a shortage check can not wipe or replace what the user already has on the list.
+// `memory` remembers the need (qty|unit|packs) each ingredient was last auto-added for: once
+// the user removes or checks off that row, the same need does not add it again. A need that
+// has gone away drops its memory entry, so a later new shortage can add the item again.
+export function planAutoGrocery({shortages=[],rows=[],memory={}}={}){
+  const list=Array.isArray(rows)?rows:[],sh=Array.isArray(shortages)?shortages:[],mem=memory&&typeof memory==='object'&&!Array.isArray(memory)?memory:{};
+  const main=g=>!g.listId||g.listId==='main';
+  const open=new Map(),done=new Set();
+  for(const g of list){if(!g||typeof g!=='object'||!main(g))continue;const k=nk(g.name);if(!k)continue;if(g.checked)done.add(k);else if(!open.has(k))open.set(k,g)}
+  const adds=[],puts=[],nextMem={};
+  for(const s of sh){
+    if(!s)continue;const k=nk(s.name);if(!k)continue;
+    const sig=`${s.qty}|${s.unit}|${s.packs}`,ex=open.get(k);
+    nextMem[k]=sig;
+    if(ex){
+      if(ex.auto){
+        const row={...ex,name:s.name,qty:s.qty,unit:s.unit,pkg:s.pkg||null,packs:s.packs,auto:true,food:true};
+        if(ex.qty!==row.qty||ex.unit!==row.unit||ex.packs!==row.packs||ex.name!==row.name||JSON.stringify(ex.pkg||null)!==JSON.stringify(row.pkg))puts.push(row);
+      }
+      continue;
+    }
+    if(done.has(k)||mem[k]===sig)continue;
+    adds.push({name:s.name,qty:s.qty,unit:s.unit,pkg:s.pkg||null,packs:s.packs,auto:true,food:true,checked:0});
+  }
+  const prevKeys=Object.keys(mem),nextKeys=Object.keys(nextMem);
+  const memChanged=prevKeys.length!==nextKeys.length||nextKeys.some(k=>mem[k]!==nextMem[k]);
+  return {adds,puts,memory:nextMem,changed:adds.length>0||puts.length>0||memChanged};
+}
+const sameMem=(a,b)=>{const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>a[k]===b[k])};
+
+export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=false,store=db}={}){
+  const d=store||db,end=new Date(Date.now()+forecastHours*36e5).toLocaleDateString('sv'),start=today();
+  const [allPlans,allPantry]=await Promise.all([d.mealPlans.toArray(),d.pantryItems.toArray()]);
+  const planned=(Array.isArray(allPlans)?allPlans:[]).filter(p=>p&&p.date>=start&&p.date<=end),pantry=Array.isArray(allPantry)?allPantry:[];
   const live=planned.filter(p=>!p.logged),ids=[...new Set(live.map(p=>p.recipeId))];
-  const recs=new Map((ids.length?await db.recipes.bulkGet(ids):[]).filter(Boolean).map(r=>[r.id,r])),need=new Map(),have=new Map();
+  const recRows=!ids.length?[]:(typeof d.recipes.bulkGet==='function'?await d.recipes.bulkGet(ids):(await d.recipes.toArray()).filter(r=>ids.includes(r.id)));
+  const recs=new Map((recRows||[]).filter(Boolean).map(r=>[r.id,r])),need=new Map(),have=new Map();
   for(const p of live){
     const r=recs.get(p.recipeId);if(!r)continue;const sc=planScale(p,r);
-    for(const i of r.ingredients){if(skip(i))continue;const k=nk(i.name);
+    for(const i of (Array.isArray(r.ingredients)?r.ingredients:[])){if(!i||skip(i))continue;const k=nk(i.name);
       const e=need.get(k)||need.set(k,{name:i.name,unit:i.unit,qty:0}).get(k);e.qty+=i.qty*sc*gp(i.unit,i.name)}
   }
-  for(const p of pantry){const k=nk(p.name);have.set(k,(have.get(k)||0)+p.qty*gp(p.unit,p.name))}
+  for(const p of pantry){if(!p)continue;const k=nk(p.name);have.set(k,(have.get(k)||0)+p.qty*gp(p.unit,p.name))}
   const shortages=[];
   for(const [k,n] of need){
     const h=have.get(k)||0;
@@ -144,23 +182,23 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   }
   shortages.changed=false;
   if(addToGrocery){
-    const open=await db.groceryList.where('checked').equals(0).filter(g=>g.auto&&(!g.listId||g.listId==='main')).toArray(),byName=new Map(),keep=new Set(),adds=[],puts=[],dels=[];
-    for(const g of open){const k=nk(g.name);if(byName.has(k))dels.push(g.id);else byName.set(k,g)}
-    for(const s of shortages){
-      const k=nk(s.name);keep.add(k);
-      const row={name:s.name,qty:s.qty,unit:s.unit,pkg:s.pkg||null,packs:s.packs,auto:true,food:true},ex=byName.get(k);
-      if(!ex)adds.push({...row,checked:0});
-      else if(ex.qty!==row.qty||ex.unit!==row.unit||ex.packs!==row.packs||ex.name!==row.name||JSON.stringify(ex.pkg)!==JSON.stringify(row.pkg))puts.push({...ex,...row});
+    const rows=await d.groceryList.toArray();
+    const memRow=typeof d.appSettings?.get==='function'?await d.appSettings.get('autoList'):null;
+    const mem=memRow&&memRow.value&&typeof memRow.value==='object'&&!Array.isArray(memRow.value)?memRow.value:{};
+    const {adds,puts,memory}=planAutoGrocery({shortages,rows,memory:mem}),memChanged=!sameMem(mem,memory),writeMem=memChanged&&typeof d.appSettings?.put==='function';
+    if(adds.length||puts.length||writeMem){
+      const run=async()=>{
+        if(puts.length)await d.groceryList.bulkPut(puts);
+        if(adds.length)await d.groceryList.bulkAdd(adds);
+        if(writeMem)await d.appSettings.put({key:'autoList',value:memory});
+      };
+      if(typeof d.transaction==='function'){
+        if(writeMem)await d.transaction('rw',d.groceryList,d.appSettings,run);
+        else await d.transaction('rw',d.groceryList,run);
+      }else await run();
     }
-    for(const [k,g] of byName)if(!keep.has(k))dels.push(g.id);
-    if(adds.length||puts.length||dels.length){
-      await db.transaction('rw',db.groceryList,async()=>{
-        if(dels.length)await db.groceryList.bulkDelete(dels);
-        if(puts.length)await db.groceryList.bulkPut(puts);
-        if(adds.length)await db.groceryList.bulkAdd(adds);
-      });
-      shortages.changed=true;
-    }
+    // `changed` only reports list rows added or updated, so callers never toast about a change that did not happen.
+    shortages.changed=adds.length>0||puts.length>0;
   }else if(shortages.length&&notifOK()){
     try{
       const reg=await navigator.serviceWorker?.ready;
@@ -171,15 +209,22 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   return shortages;
 }
 
+// Readable fill level only: empty, full, a clean fraction (half, ¾, ⅓...) or a rounded percent.
+// It never returns strings like "~1/10ths full". No capacity or a bad number returns ''. 
+const FRAC=[[1/8,'⅛'],[1/6,'⅙'],[1/5,'⅕'],[1/4,'¼'],[1/3,'⅓'],[3/8,'⅜'],[2/5,'⅖'],[1/2,'½'],[3/5,'⅗'],[5/8,'⅝'],[2/3,'⅔'],[3/4,'¾'],[4/5,'⅘'],[5/6,'⅚'],[7/8,'⅞']];
 export function convertMetricToFractionalUI(remainingQuantity,totalCapacity){
-  if(!totalCapacity)return `${Math.round(remainingQuantity)}`;
-  const r=Math.max(0,Math.min(1,remainingQuantity/totalCapacity));
+  const cap=Number(totalCapacity),qty=Number(remainingQuantity);
+  if(!Number.isFinite(cap)||cap<=0||!Number.isFinite(qty))return '';
+  const r=Math.max(0,Math.min(1,qty/cap));
   if(r<=0.03)return 'empty';
   if(r>=0.97)return 'full';
   if(Math.abs(r-.5)<.06)return 'half full';
   if(Math.abs(r-.75)<.06)return '¾ full';
   if(Math.abs(r-.25)<.06)return '¼ full';
-  const t=Math.round(r*10);return t===10?'full':`~${t}/10ths full`;
+  let best=FRAC[0];
+  for(const f of FRAC)if(Math.abs(r-f[0])<Math.abs(r-best[0]))best=f;
+  if(Math.abs(r-best[0])<=.06)return `${best[1]} full`;
+  return `${Math.round(r*100)}% full`;
 }
 
 export async function stockInMany(list){

@@ -73,7 +73,7 @@ test('review share, card caption, family invite and cache are wired without touc
   assert.match(app, /familyInviteText\(reviewT\(curLang\(\)\), joinLink\(b\.dataset\.flink\), cloud\.signedIn\(\) \? cloud\.username\(\) : ''\)/);
   assert.match(app, /cloud\.familyJoinLink\(/);
   const sw = read('sw.js');
-  assert.match(sw, /const V='sk-v80'/);
+  assert.match(sw, /const V='sk-v81'/);
   assert.ok(sw.includes("'shareLinks.js'"), 'shareLinks.js cached');
   const links = read('shareLinks.js');
   assert.ok(!/\b(SELECT|INSERT|UPDATE|DELETE|CREATE TABLE)\b/i.test(links), 'no SQL');
