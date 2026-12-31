@@ -1,0 +1,49 @@
+{
+  "capture": "recipe_cumin_rice.png",
+  "url": "https://go-prepd.vercel.app/",
+  "app": "Prepd",
+  "guest_mode": true,
+  "account_created": false,
+  "session_id": "8ac6d65ce07b48b0bbdd07376c10ef0a",
+  "captured_at": "2026-12-31T19:06:36+00:00",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "device_scale_factor": 2
+  },
+  "image_size": {
+    "width": 780,
+    "height": 1688
+  },
+  "note": "Recipe: Ingredients Cumin 1 tsp, Add to meal plan",
+  "text_elements": [
+    {"text": "✕", "tag": "button", "x": 702, "y": 359, "w": 28, "h": 40},
+    {"text": "Cumin rice", "tag": "h3", "x": 38, "y": 440, "w": 212, "h": 52},
+    {"text": "1", "tag": "b", "x": 203, "y": 550, "w": 14, "h": 46},
+    {"text": "Serves", "tag": "span", "x": 173, "y": 613, "w": 75, "h": 30},
+    {"text": "804", "tag": "b", "x": 536, "y": 550, "w": 67, "h": 46},
+    {"text": "kcal each", "tag": "span", "x": 518, "y": 613, "w": 103, "h": 30},
+    {"text": "Portions", "tag": "span", "x": 74, "y": 737, "w": 128, "h": 40},
+    {"text": "−", "tag": "button", "x": 481, "y": 733, "w": 21, "h": 48},
+    {"text": "1", "tag": "b", "x": 574, "y": 737, "w": 19, "h": 40},
+    {"text": "+", "tag": "button", "x": 666, "y": 733, "w": 21, "h": 48},
+    {"text": "Ingredients", "tag": "h4", "x": 38, "y": 857, "w": 163, "h": 38},
+    {"text": "rice", "tag": "span", "x": 74, "y": 943, "w": 64, "h": 40},
+    {"text": "1 cup", "tag": "b", "x": 624, "y": 943, "w": 82, "h": 40},
+    {"text": "cumin", "tag": "span", "x": 74, "y": 1023, "w": 99, "h": 40},
+    {"text": "1 tsp", "tag": "b", "x": 632, "y": 1023, "w": 74, "h": 40},
+    {"text": "vegetable oil", "tag": "span", "x": 74, "y": 1104, "w": 198, "h": 40},
+    {"text": "1 tbsp", "tag": "b", "x": 612, "y": 1104, "w": 94, "h": 40},
+    {"text": "salt", "tag": "span", "x": 74, "y": 1184, "w": 56, "h": 40},
+    {"text": "0.5 tsp", "tag": "b", "x": 604, "y": 1184, "w": 102, "h": 40},
+    {"text": "Add to meal plan", "tag": "button", "x": 264, "y": 1308, "w": 252, "h": 40},
+    {"text": "Done", "tag": "button", "x": 349, "y": 1415, "w": 81, "h": 40}
+  ],
+  "controls": [
+    {"tag": "button", "id": "", "label": "✕", "x": 678, "y": 342, "w": 77, "h": 77},
+    {"tag": "button", "id": "", "label": "−", "x": 456, "y": 723, "w": 70, "h": 70},
+    {"tag": "button", "id": "", "label": "+", "x": 642, "y": 723, "w": 70, "h": 70},
+    {"tag": "button", "id": "rpl", "label": "Add to meal plan", "x": 38, "y": 1284, "w": 703, "h": 91},
+    {"tag": "button", "id": "cl", "label": "Done", "x": 38, "y": 1391, "w": 703, "h": 91}
+  ]
+}

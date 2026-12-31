@@ -14,21 +14,20 @@ Concept: the recipe `Cumin rice` needs `Cumin 1 tsp`. The pantry already has
 - `captures/` — real guest-mode screens from one session
   (`8ac6d65ce07b48b0bbdd07376c10ef0a`) with text/control sidecars. PNGs are
   64-colour optimized copies of the full screenshots.
-- `out/` — what is committed: `cumin-third-jar_qa_report.md` and
-  `cumin-third-jar_qa_report.json`. The render outputs
-  (`cumin-third-jar.mp4` 3.9 MB, `cumin-third-jar_cover.jpg`,
-  `cumin-third-jar_contact_sheet.jpg`) are produced by running the pipeline
-  and are not committed: renders are for checking, not for the repo.
+- `out/` — the QA report (`cumin-third-jar_qa_report.md`) is committed. Renders
+  are for checking, not for the repo: the clean MP4 (9.64 MB),
+  `cumin-third-jar_cover.jpg` and `cumin-third-jar_contact_sheet.jpg` are built
+  by the pipeline into `out/` and are not committed.
 
 Reproduce from the repo root:
 
 ```bash
-python3 tools/ads-pipeline/fetch_assets.py        # optional: full fonts
+python3 tools/ads-pipeline/fetch_assets.py        # optional: full fonts + dictionary
 python3 tools/ads-pipeline/capture_prepd.py --scenario cumin-third-jar \
   --out tools/ads-pipeline/examples/cumin-third-jar/captures   # fresh live screens
 python3 tools/ads-pipeline/ads_pipeline.py \
   tools/ads-pipeline/examples/cumin-third-jar/timeline.json
 ```
 
-Last PASS run (2026-12-31): 21.900 s, 657 frames, 3.99 MB.
+Last PASS run (2026-12-31): 21.900 s, 657 frames, 9.64 MB.
 All 7 gates PASS. See `out/cumin-third-jar_qa_report.md` for the numbers.
