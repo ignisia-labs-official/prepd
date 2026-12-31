@@ -14,8 +14,10 @@ from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 
 from .config import (
-    CAPTION_BAND, CORAL, END_CARD_MAX_SECONDS, END_CARD_MIN_SECONDS, END_CARD_SAFE,
-    FONT_BODY, FONT_DISPLAY, FONT_DISPLAY_BOLD, HEIGHT, INK, MILK, SAFE, SOFT, WIDTH,
+    BG_BASE, BG_CIRCLE_A, BG_CIRCLE_B, CAPTION_BAND, CAPTION_BAND_GAP, CAPTION_MAX_LINES,
+    CORAL, END_CARD_MAX_SECONDS, END_CARD_MIN_SECONDS, END_CARD_SAFE,
+    FONT_BODY, FONT_DISPLAY, FONT_DISPLAY_BOLD, HEIGHT, INK, MEDIA_BOTTOM, MEDIA_CARD,
+    MILK, SAFE, SOFT, WIDTH,
 )
 
 # Broken app strings that must never reach a frame (old pantry bug) or a caption.
@@ -60,7 +62,7 @@ def clean_text(text: str) -> str:
 
 
 def word_count(text: str) -> int:
-    return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'’.\-]*", clean_text(text)))
+    return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'’.-]*", clean_text(text)))
 
 
 def banned_hits(text: str) -> list[dict]:
@@ -71,7 +73,7 @@ def banned_hits(text: str) -> list[dict]:
     return hits
 
 
-def wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: float, max_lines: int = 3) -> list[str]:
+def wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: float, max_lines: int = CAPTION_MAX_LINES) -> list[str]:
     words = clean_text(text).split(" ")
     lines: list[str] = []
     cur = ""
@@ -102,7 +104,8 @@ def wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: float, max_lin
 
 
 def layout_caption(text: str, font_path: Path = FONT_DISPLAY, size: int = 64,
-                   pad_x: int = 34, pad_y: int = 26, max_width: int | None = None) -> dict:
+                   pad_x: int = 34, pad_y: int = 26, max_width: int | None = None,
+                   max_lines: int = CAPTION_MAX_LINES) -> dict:
     """Lay out one caption. Returns geometry and fit checks (no drawing)."""
     text = clean_text(text)
     font = load_font(str(font_path), size)
@@ -110,7 +113,7 @@ def layout_caption(text: str, font_path: Path = FONT_DISPLAY, size: int = 64,
     max_pill_w = (SAFE["right"] - SAFE["left"])
     if max_width is None:
         max_width = max_pill_w - 2 * pad_x
-    lines = wrap_text(text, font, max_width, max_lines=3)
+    lines = wrap_text(text, font, max_width, max_lines=max_lines)
     widths = [float(font.getlength(l)) for l in lines]
     text_w = max(widths) if widths else 0.0
     text_h = line_h * len(lines)
@@ -137,16 +140,17 @@ def layout_caption(text: str, font_path: Path = FONT_DISPLAY, size: int = 64,
     ] if line_boxes else [0, 0, 0, 0]
 
     checks = {
-        "line_count_ok": len(lines) <= 3,
+        "line_count_ok": len(lines) <= max_lines,
         "width_ok": text_w <= max_width and pill_w <= max_pill_w,
         "ink_in_safe_x": all_ink[0] >= SAFE["left"] and all_ink[2] <= SAFE["right"],
         "ink_in_safe_y": all_ink[1] >= SAFE["top"] and all_ink[3] <= SAFE["bottom"],
         "pill_in_caption_band": pill_box[1] >= CAPTION_BAND["top"] - 2 and pill_box[3] <= CAPTION_BAND["bottom"] + 2,
+        "pill_below_media_card": pill_box[1] >= MEDIA_BOTTOM + CAPTION_BAND_GAP,
         "pill_in_safe_x": pill_box[0] >= SAFE["left"] and pill_box[2] <= SAFE["right"],
         "no_missing_glyphs": not missing_glyphs(text, font_path),
     }
     return {
-        "text": text, "font": str(font_path), "size": size,
+        "text": text, "font": str(font_path), "size": size, "max_lines": max_lines,
         "lines": lines, "line_widths": [round(w, 1) for w in widths],
         "text_width": round(text_w, 1), "max_width": round(max_width, 1),
         "line_height": line_h, "text_height": text_h,
@@ -180,6 +184,33 @@ def render_caption_png(layout: dict, out_path: Path) -> None:
     img.save(out_path)
 
 
+def render_background_png(out_path: Path) -> Path:
+    """Frame background behind the app card. No text, no icons, no app content."""
+    img = Image.new("RGB", (WIDTH, HEIGHT), BG_BASE)
+    d = ImageDraw.Draw(img)
+    d.ellipse([WIDTH - 460, -340, WIDTH + 320, 440], fill=BG_CIRCLE_A)
+    d.ellipse([-380, HEIGHT - 560, 300, HEIGHT + 120], fill=BG_CIRCLE_B)
+    d.ellipse([WIDTH - 260, HEIGHT - 300, WIDTH + 180, HEIGHT + 140], fill=BG_CIRCLE_A)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path)
+    return out_path
+
+
+def render_card_mask_png(out_path: Path, card: dict | None = None) -> Path:
+    """Alpha mask (white, rounded corners) for the app card, 4x supersampled."""
+    card = card or MEDIA_CARD
+    w, h, r = card["w"], card["h"], card["radius"]
+    ss = 4
+    big = Image.new("L", (w * ss, h * ss), 0)
+    ImageDraw.Draw(big).rounded_rectangle([0, 0, w * ss - 1, h * ss - 1], radius=r * ss, fill=255)
+    mask = big.resize((w, h), Image.LANCZOS)
+    rgba = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    rgba.putalpha(mask)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    rgba.save(out_path)
+    return out_path
+
+
 def render_end_card(timeline: dict, out_path: Path) -> dict:
     """Draw the end card: logo, ask line, URL and comment-word call to action."""
     cfg = timeline.get("end_card") or {}
@@ -205,7 +236,7 @@ def render_end_card(timeline: dict, out_path: Path) -> dict:
     wm = "Prepd"
     wm_w = wordmark_font.getlength(wm)
     wm_box = wordmark_font.getbbox(wm, anchor="ls")
-    d.text(((WIDTH - wm_w) / 2, y - wm_box[1] + 4), wm, font=wordmark_font, fill=CORAL_DEEP if False else CORAL, anchor="ls")
+    d.text(((WIDTH - wm_w) / 2, y - wm_box[1] + 4), wm, font=wordmark_font, fill=CORAL, anchor="ls")
     ink_box = [int((WIDTH - wm_w) / 2 + wm_box[0]), int(y + 4), int((WIDTH - wm_w) / 2 + wm_box[2]), int(y + 4 + wm_box[3] - wm_box[1])]
     blocks.append({"name": "wordmark", "text": wm, "ink_box": ink_box})
     y = ink_box[3] + 110
