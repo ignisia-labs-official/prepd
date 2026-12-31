@@ -30,11 +30,25 @@ WIDTH = 1080
 HEIGHT = 1920
 FPS = 30
 
+# Layout: the app capture sits in a framed card at the top of the frame. The
+# caption band below the card is reserved: no app content, no controls. Every
+# caption must fit inside this band (at most two lines), so it can never cover
+# app text, buttons or the bottom tab bar.
+MEDIA_CARD = {"x": 180, "y": 110, "w": 720, "h": 1280, "radius": 52}
+MEDIA_BOTTOM = MEDIA_CARD["y"] + MEDIA_CARD["h"]          # 1390
+CAPTION_BAND = {"top": 1424, "bottom": 1680}
+CAPTION_MAX_LINES = 2
+CAPTION_BAND_GAP = 8                                       # px between card and pill
+
 # Text safe area (pixels). Keeps captions clear of the TikTok / Instagram UI
-# and of the outer 6% edge.
-SAFE = {"left": 64, "right": 1016, "top": 250, "bottom": 1500}
-CAPTION_BAND = {"top": 1120, "bottom": 1470}
-END_CARD_SAFE = {"left": 100, "right": 980, "top": 300, "bottom": 1470}
+# and of the outer edge.
+SAFE = {"left": 64, "right": 1016, "top": 250, "bottom": 1680}
+END_CARD_SAFE = {"left": 100, "right": 980, "top": 300, "bottom": 1680}
+
+# Frame background behind the app card (dark warm ink, no text or icons).
+BG_BASE = "#1a1012"
+BG_CIRCLE_A = "#2c1a1d"
+BG_CIRCLE_B = "#3a201b"
 
 # Format rules.
 CAPTION_MIN_WORDS = 5
@@ -57,6 +71,12 @@ STATIC_DIFF_MAX = 0.55         # mean abs diff below which a frame counts as sta
 STATIC_HOLD_BACK_HALF = 2.0    # seconds, shots that start after the midpoint
 STATIC_HOLD_FRONT_HALF = 2.5   # seconds, shots in the first half
 GLITCH_DIFF_RATIO = 3.5        # single-frame spike vs its neighbours
+
+# End card gates (analysis-scale 270x480 RGB, 0..255).
+END_CARD_FRAME_DIFF_MAX = 4.0      # mean abs diff vs expected end-card frame
+END_CARD_BAD_PIXEL_FRAC = 0.03     # fraction of pixels off by > 40 (sharp graphic edges)
+CAPTION_PIXEL_FRAC = 0.0005        # same, restricted to the caption band
+SHEET_TILE_DIFF_MAX = 10.0         # contact-sheet tile vs decoded frame (JPEG)
 
 
 def ffmpeg() -> str:
