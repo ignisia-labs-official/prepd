@@ -3,7 +3,7 @@
   "routes": [
     {
       "src": "/cloud/(.*)",
-      "dest": "https://prepd.ameeksinghv.workers.dev/$1",
+      "dest": "https://prepd.ignisialabs.workers.dev/$1",
       "transforms": [
         {
           "type": "request.headers",
@@ -20,7 +20,7 @@
     },
     {
       "src": "/(ig|tt|rd|quora|pin|bsky|x)",
-      "dest": "https://prepd.ameeksinghv.workers.dev/short/$1",
+      "dest": "https://prepd.ignisialabs.workers.dev/short/$1",
       "transforms": [
         {
           "type": "request.headers",
