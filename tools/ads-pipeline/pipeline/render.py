@@ -1,14 +1,18 @@
-"""Video assembly: one ffmpeg graph for all shots, then audio mux and cover.
+"""Video assembly: frames composed with Pillow, then one ffmpeg encode.
 
 Shots are never assembled with hand-written ffmpeg one-liners. Each shot is
-described in the timeline JSON: source image or clip, crop box (9:16), motion
-(push in, pull out, pan) and caption.
+described in the timeline JSON: source image or clip, motion (push in, pull
+out, pan) and caption.
 
 Layout: every app shot is a 720x1280 card inside the 1080x1920 frame
 (background: generated dark artwork, no content) with the caption in a
-reserved band below the card. Captions therefore never cover app text,
-buttons or the tab bar. The end card is a full-frame opaque shot with motion
-and no caption layer at all.
+reserved band below the card. The WHOLE app capture is fitted inside the card
+(scale to fit, never crop the left or right edge; the spare space is filled
+with the card colour). A shot crop, if present, may only trim vertically:
+its width must be the full capture width. Zoom and pan are clamped so the
+fitted capture always stays inside the card, so no app text or control can
+leave the card. The end card is a full-frame opaque shot with motion and no
+caption layer at all.
 """
 from __future__ import annotations
 
@@ -18,17 +22,12 @@ from pathlib import Path
 from PIL import Image
 
 from .config import (
-    CAPTION_BAND, END_CARD_MAX_SECONDS, END_CARD_MIN_SECONDS, FPS, HEIGHT,
-    MEDIA_BOTTOM, MEDIA_CARD, WIDTH, ffmpeg, ffprobe,
+    CAPTION_BAND, CARD_BG, FPS, HEIGHT, MEDIA_BOTTOM, MEDIA_CARD, WIDTH, ffmpeg, ffprobe,
 )
 from . import text as T
 
-# Motion is rendered on a 2x oversampled source and scaled down, so zoom and
-# pan steps stay smooth.
-CARD_MOTION_W, CARD_MOTION_H = 1440, 2560     # 720x1280 card, 2x
-END_MOTION_W, END_MOTION_H = 2160, 3840       # 1080x1920 end card, 2x
-
 MOTION_AMOUNT_MAX = 0.30
+CAPTION_FADE_S = 0.10
 
 
 def _run(cmd: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
@@ -65,75 +64,68 @@ def motion_state(shot: dict, u: float) -> tuple[float, float, float]:
     return 1.0, 0.5, 0.5
 
 
-def _motion_filter(shot: dict, out_w: int, out_h: int) -> tuple[str | None, str]:
-    """Return (zoompan filter or None for static, kind).
+# ------------------------------------------------------- card framing ----
+# The app capture is fitted inside the card. zmax is the largest zoom the shot
+# can reach; the fitted content is sized so that even at zmax it still fits
+# inside the card, so the left and right edges of the app are always visible
+# and no app text or control can be pushed out of the card.
 
-    zoompan evaluates its zoom/x/y expressions on every output frame against
-    the real frame size, so a centred push-in stays centred. (A crop after a
-    per-frame scale pins x/y to the first, unzoomed frame.)
-    """
+def crop_rect(shot: dict, src_size: tuple[int, int]) -> tuple[float, float, float, float]:
+    """Source-pixel window shown for this shot (full capture width)."""
+    crop = shot.get("crop")
+    if crop:
+        return float(crop["x"]), float(crop["y"]), float(crop["w"]), float(crop["h"])
+    return 0.0, 0.0, float(src_size[0]), float(src_size[1])
+
+
+def max_zoom(shot: dict) -> float:
     kind, amount = _motion_params(shot)
-    frames = int(shot.get("frames") or round(float(shot["duration"]) * FPS))
-    span = max(frames - 1, 1)
-    u = f"min(on/{span},1)"
-    if kind == "push_in":
-        z = f"1+{amount:.4f}*{u}"
-    elif kind == "pull_out":
-        z = f"{1.0 + amount:.4f}-{amount:.4f}*{u}"
-    elif kind in ("pan_left", "pan_right", "pan_up", "pan_down"):
-        z = f"{1.0 + max(amount, 0.04):.4f}"
-    else:
-        return None, kind
-    cx = "iw/2-(iw/zoom/2)"
-    cy = "ih/2-(ih/zoom/2)"
-    if kind == "pan_left":
-        x = f"(iw-iw/zoom)*(0.85+(0.15-0.85)*{u})"; y = cy
-    elif kind == "pan_right":
-        x = f"(iw-iw/zoom)*(0.15+(0.85-0.15)*{u})"; y = cy
-    elif kind == "pan_up":
-        x = cx; y = f"(ih-ih/zoom)*(0.85+(0.15-0.85)*{u})"
-    elif kind == "pan_down":
-        x = cx; y = f"(ih-ih/zoom)*(0.15+(0.85-0.15)*{u})"
-    else:
-        x, y = cx, cy
-    return f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={out_w}x{out_h}:fps={FPS}", kind
+    if kind in ("push_in", "pull_out"):
+        return 1.0 + amount
+    if kind in ("pan_left", "pan_right", "pan_up", "pan_down"):
+        return 1.0 + max(amount, 0.04)
+    return 1.0
+
+
+def fit_scale(shot: dict, src_size: tuple[int, int]) -> tuple[float, float]:
+    """Return (base scale, max zoom): base fit of the window into the card."""
+    _, _, cw, ch = crop_rect(shot, src_size)
+    zmax = max_zoom(shot)
+    return min(MEDIA_CARD["w"] / cw, MEDIA_CARD["h"] / ch) / zmax, zmax
+
+
+def content_rect(shot: dict, src_size: tuple[int, int], u: float) -> tuple[float, ...]:
+    """Return (x, y, w, h, crop_x, crop_y, crop_w, crop_h) in output-frame px."""
+    cx, cy, cw0, ch0 = crop_rect(shot, src_size)
+    s0, _ = fit_scale(shot, src_size)
+    z, fx, fy = motion_state(shot, u)
+    cw, ch = cw0 * s0 * z, ch0 * s0 * z
+    x = MEDIA_CARD["x"] + (MEDIA_CARD["w"] - cw) * fx
+    y = MEDIA_CARD["y"] + (MEDIA_CARD["h"] - ch) * fy
+    return x, y, cw, ch, cx, cy, cw0, ch0
 
 
 def map_source_box(shot: dict, src_size: tuple[int, int], box: tuple[float, float, float, float],
-                   u: float) -> list[float] | None:
+                   u: float, clamp: bool = True) -> list[float] | None:
     """Map a source-pixel box (x, y, w, h) to output-frame pixels at shot time u.
 
-    Mirrors the zoompan graph: crop -> zoom window (win = crop / zoom, placed
-    at pan fraction fx, fy) -> scaled to the card -> card offset in the frame.
-    Returns the box clamped to the card, or None when it falls outside it.
+    With clamp=True the box is clipped to the visible card (for the caption
+    overlap check). With clamp=False the true mapped box is returned, even if
+    part of it lies outside the card (for the card clipping check).
     """
-    crop = shot.get("crop")
-    if crop:
-        cx, cy, cw, ch = float(crop["x"]), float(crop["y"]), float(crop["w"]), float(crop["h"])
-    else:
-        cx, cy, cw, ch = 0.0, 0.0, float(src_size[0]), float(src_size[1])
-    z, fx, fy = motion_state(shot, u)
-    win_w, win_h = cw / z, ch / z
-    X = (cw - win_w) * fx
-    Y = (ch - win_h) * fy
-    sx = MEDIA_CARD["w"] / win_w
-    sy = MEDIA_CARD["h"] / win_h
-
-    def mp(px: float, py: float) -> tuple[float, float]:
-        return (MEDIA_CARD["x"] + (px - cx - X) * sx,
-                MEDIA_CARD["y"] + (py - cy - Y) * sy)
-
+    x, y, cw, ch, cx, cy, cw0, ch0 = content_rect(shot, src_size, u)
+    sx, sy = cw / cw0, ch / ch0
     bx, by, bw, bh = box
-    x0, y0 = mp(bx, by)
-    x1, y1 = mp(bx + bw, by + bh)
-    left, top = min(x0, x1), min(y0, y1)
-    right, bottom = max(x0, x1), max(y0, y1)
-    # Clip to the visible card (the card mask hides everything outside it).
-    cl, ct = MEDIA_CARD["x"], MEDIA_CARD["y"]
-    cr, cb = cl + MEDIA_CARD["w"], ct + MEDIA_CARD["h"]
-    left, top, right, bottom = max(left, cl), max(top, ct), min(right, cr), min(bottom, cb)
-    if right - left <= 0.5 or bottom - top <= 0.5:
-        return None
+    left = x + (bx - cx) * sx
+    top = y + (by - cy) * sy
+    right = left + bw * sx
+    bottom = top + bh * sy
+    if clamp:
+        cl, ct = float(MEDIA_CARD["x"]), float(MEDIA_CARD["y"])
+        cr, cb = cl + MEDIA_CARD["w"], ct + MEDIA_CARD["h"]
+        left, top, right, bottom = max(left, cl), max(top, ct), min(right, cr), min(bottom, cb)
+        if right - left <= 0.5 or bottom - top <= 0.5:
+            return None
     return [round(left, 1), round(top, 1), round(right, 1), round(bottom, 1)]
 
 
@@ -151,6 +143,15 @@ def expected_end_card_frame(end_png: Path, shot: dict, u: float,
     return np.asarray(frame, dtype=np.float32)
 
 
+def _end_card_frame(im: Image.Image, shot: dict, u: float) -> Image.Image:
+    z, fx, fy = motion_state(shot, u)
+    win_w, win_h = im.width / z, im.height / z
+    x = (im.width - win_w) * fx
+    y = (im.height - win_h) * fy
+    box = (int(round(x)), int(round(y)), int(round(x + win_w)), int(round(y + win_h)))
+    return im.crop(box).resize((WIDTH, HEIGHT), Image.LANCZOS)
+
+
 def _source_for_shot(shot: dict, timeline: dict, out_dir: Path, idx: int) -> tuple[Path, str]:
     base = Path(timeline["_base_dir"])
     if shot.get("end_card"):
@@ -165,109 +166,112 @@ def _source_for_shot(shot: dict, timeline: dict, out_dir: Path, idx: int) -> tup
     kind = shot.get("type", "image")
     if kind not in ("image", "video"):
         raise RuntimeError(f"shot {shot['id']}: type must be image or video")
+    if kind == "video":
+        raise RuntimeError(f"shot {shot['id']}: video sources are not supported by the card renderer")
     return src, kind
 
 
+def _caption_region(layout: dict, cpath: Path) -> tuple[Image.Image, tuple[int, int]]:
+    """Caption overlay cropped to the area it can paint (fast per-frame paste)."""
+    img = Image.open(cpath).convert("RGBA")
+    x0, y0, x1, y1 = layout["pill_box"]
+    bar_l = (WIDTH - 92) // 2 - 2
+    bar_r = (WIDTH + 92) // 2 + 2
+    box = (max(0, min(x0, bar_l)), max(0, y0 - 26), min(WIDTH, max(x1, bar_r)), min(HEIGHT, y1 + 2))
+    return img.crop(box), (box[0], box[1])
+
+
 def build_video(timeline: dict, out_dir: Path) -> dict:
-    """Render all shots and assemble the video-only MP4. Returns layout info."""
+    """Compose every frame and encode the video-only MP4. Returns layout info."""
     work = out_dir / "work"
     work.mkdir(parents=True, exist_ok=True)
     shots = timeline["shots"]
-    bg_png = T.render_background_png(work / "background.png")
-    mask_png = T.render_card_mask_png(work / "card_mask.png")
+    bg_img = Image.open(T.render_background_png(work / "background.png")).convert("RGB")
+    mask_img = Image.open(T.render_card_mask_png(work / "card_mask.png")).convert("RGBA").getchannel("A")
     card = MEDIA_CARD
+    card_base = Image.new("RGB", (card["w"], card["h"]), CARD_BG)
 
-    inputs: list[str] = []
-    filters: list[str] = []
     caption_layouts: dict[str, dict] = {}
     end_card_info = None
-    idx = 0
+    video_only = work / "video_only.mp4"
 
-    def add_loop_input(path: Path, dur: float) -> int:
-        nonlocal idx
-        # Small tail padding: overlay/alphamerge can drop the last frame of a
-        # stream that ends exactly with the shot; the hard trim cuts to length.
-        inputs.extend(["-loop", "1", "-framerate", str(FPS), "-t", f"{dur + 0.15:.4f}", "-i", str(path)])
-        i = idx
-        idx += 1
-        return i
-
-    for i, shot in enumerate(shots):
-        src, kind = _source_for_shot(shot, timeline, work, i)
-        dur = float(shot["duration"])
+    def shot_frames(i: int, shot: dict):
+        frames = int(shot["frames"])
+        span = max(frames - 1, 1)
         if shot.get("end_card"):
-            si = add_loop_input(src, dur)
-            motion_filter, _ = _motion_filter(shot, WIDTH, HEIGHT)
-            chain = [f"scale={END_MOTION_W}:{END_MOTION_H}:flags=lanczos"]
-            if motion_filter:
-                chain.append(motion_filter)
-            else:
-                chain.append(f"scale={WIDTH}:{HEIGHT}:flags=lanczos")
-            chain += ["setsar=1", f"fps={FPS}", "format=yuv420p", f"trim=duration={dur:.4f}",
-                      "setpts=PTS-STARTPTS", f"settb=1/{FPS}"]
-            filters.append(f"[{si}:v]{','.join(chain)}[seg{i}]")
-            continue
+            png = work / f"end_card_{i:02d}.png"
+            T.render_end_card(timeline, png)
+            im = Image.open(png).convert("RGB")
+            for f in range(frames):
+                yield _end_card_frame(im, shot, f / span)
+            return
 
-        # App shot: background -> rounded app card -> caption in the reserved band.
-        bi = add_loop_input(bg_png, dur)
-        mi = add_loop_input(mask_png, dur)
-        if kind == "image":
-            si = add_loop_input(src, dur)
-            src_chain = []
-        else:
-            inputs += ["-i", str(src)]
-            si = idx
-            idx += 1
-            in_pt = float(shot.get("in", 0.0))
-            src_chain = [f"trim=start={in_pt:.4f}:duration={dur:.4f}", "setpts=PTS-STARTPTS", f"fps={FPS}"]
-        crop = shot.get("crop")
-        if crop:
-            cw, ch, cx, cy = int(crop["w"]), int(crop["h"]), int(crop["x"]), int(crop["y"])
-            src_chain.append(f"crop={cw}:{ch}:{cx}:{cy}")
-        motion_filter, _ = _motion_filter(shot, card["w"], card["h"])
-        src_chain.append(f"scale={CARD_MOTION_W}:{CARD_MOTION_H}:flags=lanczos")
-        if motion_filter:
-            src_chain.append(motion_filter)
-        else:
-            src_chain.append(f"scale={card['w']}:{card['h']}:flags=lanczos")
-        src_chain += [f"fps={FPS}", "format=rgba", f"trim=duration={dur:.4f}", "setpts=PTS-STARTPTS"]
-        filters.append(f"[{si}:v]{','.join(src_chain)}[cardpre{i}]")
-        filters.append(f"[{mi}:v]format=rgba,alphaextract,fps={FPS},trim=duration={dur:.4f},setpts=PTS-STARTPTS[cmask{i}]")
-        filters.append(f"[cardpre{i}][cmask{i}]alphamerge[card{i}]")
-        filters.append(f"[{bi}:v]format=rgb24,fps={FPS},trim=duration={dur:.4f},setpts=PTS-STARTPTS[bg{i}]")
-        filters.append(f"[bg{i}][card{i}]overlay=x={card['x']}:y={card['y']}:format=auto:shortest=1[comp{i}]")
-        current = f"comp{i}"
+        src, _ = _source_for_shot(shot, timeline, work, i)
+        source = Image.open(src).convert("RGB")
+        src_size = source.size
+        cx, cy, cw0, ch0 = crop_rect(shot, src_size)
+        window = source.crop((int(round(cx)), int(round(cy)), int(round(cx + cw0)), int(round(cy + ch0))))
+        s0, _ = fit_scale(shot, src_size)
 
         caption = shot.get("caption")
+        cap_region = None
+        cap_pos = (0, 0)
         if caption:
             size = int(shot.get("caption_size", timeline.get("caption", {}).get("size", 64)))
             layout = T.layout_caption(caption, size=size)
             caption_layouts[shot["id"]] = layout
             cpath = work / f"caption_{shot['id']}.png"
             T.render_caption_png(layout, cpath)
-            ci = add_loop_input(cpath, dur)
-            filters.append(f"[{ci}:v]format=rgba,fade=t=in:st=0:d=0.10:alpha=1,"
-                           f"trim=duration={dur:.4f},setpts=PTS-STARTPTS[cap{i}]")
-            filters.append(f"[{current}][cap{i}]overlay=0:0:format=auto:shortest=1[compc{i}]")
-            current = f"compc{i}"
+            cap_region, cap_pos = _caption_region(layout, cpath)
 
-        # Hard trim after the last overlay: no caption or card pixel can spill
-        # into the next shot.
-        filters.append(f"[{current}]trim=duration={dur:.4f},setpts=PTS-STARTPTS,"
-                       f"format=yuv420p,setsar=1,settb=1/{FPS}[seg{i}]")
+        for f in range(frames):
+            u = f / span
+            z, fx, fy = motion_state(shot, u)
+            s = s0 * z
+            cw = max(1, int(round(window.width * s)))
+            ch = max(1, int(round(window.height * s)))
+            x = card["x"] + (card["w"] - cw) * fx
+            y = card["y"] + (card["h"] - ch) * fy
 
-    concat_in = "".join(f"[seg{i}]" for i in range(len(shots)))
-    filters.append(f"{concat_in}concat=n={len(shots)}:v=1:a=0[vout]")
-    video_only = work / "video_only.mp4"
-    cmd = [ffmpeg(), "-y", "-v", "error", *inputs,
-           "-filter_complex", ";".join(filters), "-map", "[vout]",
-           "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+            content = window.resize((cw, ch), Image.LANCZOS)
+            canvas = card_base.copy()
+            canvas.paste(content, (int(round(x - card["x"])), int(round(y - card["y"]))))
+            frame = bg_img.copy()
+            frame.paste(canvas, (card["x"], card["y"]), mask_img)
+
+            if cap_region is not None:
+                alpha = min(1.0, (f / FPS) / CAPTION_FADE_S)
+                region = cap_region
+                if alpha < 1.0:
+                    r, g, b, a = cap_region.split()
+                    a = a.point(lambda v, k=alpha: int(v * k))
+                    region = Image.merge("RGBA", (r, g, b, a))
+                frame.paste(region, cap_pos, region)
+            yield frame
+
+    err_log = work / "encode.log"
+    cmd = [ffmpeg(), "-y", "-v", "error",
+           "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "pipe:0",
+           "-c:v", "libx264", "-preset", "medium", "-crf", "19",
            "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p",
            "-g", str(FPS * 2), "-keyint_min", str(FPS), "-sc_threshold", "0",
            "-movflags", "+faststart", "-an", str(video_only)]
-    _run(cmd)
+    with open(err_log, "wb") as errf:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
+        try:
+            for i, shot in enumerate(shots):
+                for frame in shot_frames(i, shot):
+                    proc.stdin.write(frame.tobytes())
+        finally:
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+        rc = proc.wait(timeout=900)
+    if rc != 0:
+        msg = err_log.read_text(encoding="utf-8", errors="ignore")[-1200:]
+        raise RuntimeError(f"ffmpeg encode failed ({rc}): {msg}")
 
-    # end card layout info is needed by the gate
     if shots and shots[-1].get("end_card"):
         end_png = work / f"end_card_{len(shots) - 1:02d}.png"
         end_card_info = _end_card_info(timeline, end_png)
