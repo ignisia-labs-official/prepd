@@ -303,6 +303,20 @@ def load_dictionary() -> set[str]:
     global _DICT_CACHE
     if _DICT_CACHE is None:
         p = Path(__file__).resolve().parents[1] / "assets" / "dictionary.txt"
+        if not p.exists():
+            # First run in a fresh clone: fetch the free 10k word list once.
+            try:
+                import urllib.request
+                url = ("https://raw.githubusercontent.com/first20hours/google-10000-english/master/"
+                       "google-10000-english-no-secrets.txt")
+                req = urllib.request.Request(url, headers={"User-Agent": "ads-pipeline"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    p.write_bytes(r.read())
+            except Exception as exc:
+                raise RuntimeError(
+                    f"spelling dictionary missing at {p} and download failed ({exc}); "
+                    "run python3 tools/ads-pipeline/fetch_assets.py once with network access"
+                ) from exc
         _DICT_CACHE = {w.strip().lower() for w in p.read_text(encoding="utf-8").splitlines() if w.strip()}
     return _DICT_CACHE
 
