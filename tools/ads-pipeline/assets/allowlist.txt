@@ -1,0 +1,23 @@
+# Words allowed in authored ad text and voice lines that are names, brands or
+# food words missing from the 10k dictionary.
+prepd
+vercel
+prepd's
+cumin
+jars
+jar
+teaspoon
+teaspoons
+milliliter
+milliliters
+millilitre
+millilitres
+tablespoon
+tablespoons
+grams
+kilogram
+kilograms
+pantry
+groceries
+recipe
+recipes
