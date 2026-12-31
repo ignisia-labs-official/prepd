@@ -205,6 +205,36 @@ def main() -> int:
         expect(not T.layout_caption("Two jars of cumin in your pantry.", size=64)["checks"]["pill_below_media_card"] is False,
                "reserved-band check is active")
 
+        print("== app card clipping gates (no app text or control cut by the card) ==")
+        good = G.element_card_clips(tl_real, tl_real["shots"][5])
+        expect(good["has_sidecar"] and not good["text"] and not good["controls"],
+               "whole-capture shot keeps every app text box and control inside the card",
+               f"{good['elements_checked']} real boxes mapped")
+        # Injected fault: the old side crop (x=40, w=700) cut "Dry goods" on the
+        # left and the Settings tab on the right.
+        bad = copy.deepcopy(tl_real["shots"][5])
+        bad["crop"] = {"x": 40, "y": 444, "w": 700, "h": 1244}
+        cl = G.element_card_clips(tl_real, bad)
+        bad_names = [o["element"] for o in cl["text"]] + [o["element"] for o in cl["controls"]]
+        expect(bool(cl["text"]) and any(o["cut_px"].get("left") for o in cl["text"]),
+               "side-cropped shot is flagged: app text cut at the card edge", str(bad_names[:6]))
+        expect(any("Dry goods" in n for n in [o["element"] for o in cl["text"]]),
+               "clipped element is named from the real sidecar (Dry goods)", str([o["element"] for o in cl["text"]][:5]))
+        expect(bool(cl["controls"]) and any(o["cut_px"].get("right") for o in cl["controls"]),
+               "control cut at the right edge is flagged and named", str([o["element"] for o in cl["controls"]][:5]))
+        tl_bad = copy.deepcopy(tl_real)
+        tl_bad["shots"][5] = bad
+        g = G.gate_text(tl_bad, {"end_card": None})
+        cn = check_names(g)
+        expect(not cn["s06_app_text_not_clipped_by_card"]["pass"], "gate_text fails on clipped app text",
+               cn["s06_app_text_not_clipped_by_card"]["detail"][:120])
+        expect(not cn["s06_app_controls_not_clipped_by_card"]["pass"], "gate_text fails on clipped controls",
+               cn["s06_app_controls_not_clipped_by_card"]["detail"][:120])
+        g_good = G.gate_text(tl_real, {"end_card": None})
+        cn = check_names(g_good)
+        expect(all(cn[f"s0{i}_app_text_not_clipped_by_card"]["pass"] and cn[f"s0{i}_app_controls_not_clipped_by_card"]["pass"] for i in range(1, 9)),
+               "all eight app shots keep their text and controls inside the card")
+
         print("== end card gates (opaque, on a cut, no caption pixels) ==")
         end_png = tmp / "end_card.png"
         T.render_end_card(tl_real, end_png)
