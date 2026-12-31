@@ -15,10 +15,12 @@ from . import text as T
 from . import timeline as TL
 from . import voice as V
 from .config import (
-    BLANK_STD_MAX, BLACK_LUMA_MAX, CAPTION_BAND, CAPTION_MAX_WORDS, CAPTION_MIN_WORDS,
-    DUP_DIFF_MAX, END_CARD_MAX_SECONDS, END_CARD_MIN_SECONDS, FPS, GLITCH_DIFF_RATIO,
-    HEIGHT, LIVE_APP_URL, LUFS_TOLERANCE, MAX_SHOT_SECONDS, MAX_TRUE_PEAK_DB,
-    MIN_SHOT_SECONDS, SAFE, STATIC_DIFF_MAX, STATIC_HOLD_BACK_HALF, STATIC_HOLD_FRONT_HALF,
+    BLANK_STD_MAX, BLACK_LUMA_MAX, CAPTION_BAND, CAPTION_BAND_GAP, CAPTION_MAX_LINES,
+    CAPTION_MAX_WORDS, CAPTION_MIN_WORDS, CAPTION_PIXEL_FRAC, DUP_DIFF_MAX,
+    END_CARD_BAD_PIXEL_FRAC, END_CARD_FRAME_DIFF_MAX, END_CARD_MAX_SECONDS,
+    END_CARD_MIN_SECONDS, FPS, GLITCH_DIFF_RATIO, HEIGHT, LIVE_APP_URL, LUFS_TOLERANCE,
+    MAX_SHOT_SECONDS, MAX_TRUE_PEAK_DB, MEDIA_BOTTOM, MEDIA_CARD, MIN_SHOT_SECONDS, SAFE,
+    SHEET_TILE_DIFF_MAX, STATIC_DIFF_MAX, STATIC_HOLD_BACK_HALF, STATIC_HOLD_FRONT_HALF,
     TARGET_LUFS, WIDTH, ffmpeg, ffprobe,
 )
 from . import render as R
@@ -240,6 +242,56 @@ def gate_motion(mp4: Path, tl: dict) -> dict:
 
 # ------------------------------------------------------------------ text ----
 
+def load_sidecar(tl: dict, shot: dict) -> dict | None:
+    """Capture sidecar (exact screen text and control boxes) for an app-shot source."""
+    if shot.get("end_card") or shot.get("type", "image") != "image" or not shot.get("source"):
+        return None
+    src = Path(tl["_base_dir"]) / shot["source"]
+    side = src.with_suffix(".json")
+    if not side.exists():
+        return None
+    try:
+        return json.loads(side.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _rects_intersect(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def caption_element_overlaps(tl: dict, shot: dict, pill_box: list,
+                             samples=(0.0, 0.25, 0.5, 0.75, 1.0)) -> dict:
+    """Check a caption rectangle against the real app element boxes of the shot.
+
+    Each sidecar text element and control box is mapped through the shot crop
+    and the animation (zoom/pan) into output-frame pixels, then tested against
+    the caption pill rectangle.
+    """
+    side = load_sidecar(tl, shot)
+    out = {"has_sidecar": side is not None, "text": [], "controls": [], "elements_checked": 0}
+    if side is None:
+        return out
+    ims = side.get("image_size") or {}
+    src_size = (int(ims.get("width", 0) or 0), int(ims.get("height", 0) or 0))
+    if not src_size[0] or not src_size[1]:
+        from PIL import Image
+        with Image.open(Path(tl["_base_dir"]) / shot["source"]) as im:
+            src_size = im.size
+    for key, out_key in (("text_elements", "text"), ("controls", "controls")):
+        for el in side.get(key, []):
+            if not all(k in el for k in ("x", "y", "w", "h")):
+                continue
+            out["elements_checked"] += 1
+            label = el.get("text") or el.get("label") or el.get("tag") or "?"
+            for u in samples:
+                box = R.map_source_box(shot, src_size, (el["x"], el["y"], el["w"], el["h"]), u)
+                if box and _rects_intersect(box, pill_box):
+                    out[out_key].append({"element": label, "u": u, "box": box})
+                    break
+    return out
+
+
 def gate_text(tl: dict, video_info: dict) -> dict:
     checks = []
     allow = C.load_allowlist()
@@ -265,9 +317,31 @@ def gate_text(tl: dict, video_info: dict) -> dict:
         bad_spell = C.misspelled(cap, allow)
         checks.append({"name": f"{s['id']}_spelling", "pass": not bad_spell,
                        "detail": "ok" if not bad_spell else f"misspelled: {bad_spell}"})
+        checks.append({"name": f"{s['id']}_caption_max_two_lines", "pass": len(layout["lines"]) <= CAPTION_MAX_LINES,
+                       "detail": f"{len(layout['lines'])} line(s): {' / '.join(layout['lines'])} (max {CAPTION_MAX_LINES})"})
+        checks.append({"name": f"{s['id']}_caption_below_media_card", "pass": layout["pill_box"][1] >= MEDIA_BOTTOM + CAPTION_BAND_GAP,
+                       "detail": f"pill top {layout['pill_box'][1]} px, app card ends at {MEDIA_BOTTOM} px"})
+        ov = caption_element_overlaps(tl, s, layout["pill_box"])
+        if not ov["has_sidecar"]:
+            checks.append({"name": f"{s['id']}_caption_no_app_text_overlap", "pass": True,
+                           "detail": "no capture sidecar (not an app screen); reserved caption band only"})
+            checks.append({"name": f"{s['id']}_caption_no_control_overlap", "pass": True,
+                           "detail": "no capture sidecar (not an app screen); reserved caption band only"})
+        else:
+            bad_t = [f"{o['element']!r} at {o['box']} (t={o['u']:.2f})" for o in ov["text"]]
+            checks.append({"name": f"{s['id']}_caption_no_app_text_overlap", "pass": not bad_t,
+                           "detail": (f"none; {ov['elements_checked']} real element boxes mapped through crop+motion, "
+                                      "caption sits in the reserved band below the app card") if not bad_t
+                           else "caption covers app text: " + "; ".join(bad_t[:4])})
+            bad_c = [f"{o['element']!r} at {o['box']} (t={o['u']:.2f})" for o in ov["controls"]]
+            checks.append({"name": f"{s['id']}_caption_no_control_overlap", "pass": not bad_c,
+                           "detail": "none; caption clear of every button and the bottom tab bar" if not bad_c
+                           else "caption covers controls: " + "; ".join(bad_c[:4])})
         captions.append({"shot": s["id"], "text": cap, "words": n, "lines": layout["lines"],
                          "pill_box": layout["pill_box"], "ink_box": layout["ink_box"],
-                         "text_width": layout["text_width"], "max_width": layout["max_width"]})
+                         "text_width": layout["text_width"], "max_width": layout["max_width"],
+                         "overlap_text": ov["text"], "overlap_controls": ov["controls"],
+                         "elements_checked": ov["elements_checked"]})
 
     # Voice lines are authored text too: spell them and scan for banned words.
     for s in tl["shots"]:
@@ -305,7 +379,9 @@ def gate_text(tl: dict, video_info: dict) -> dict:
             all_one = all(m.group(1).lower() == word for m in re.finditer(r"\bcomment\s+([A-Za-z]+)", blob, flags=re.I))
             checks.append({"name": "comment_word_consistent", "pass": all_one, "detail": f"word {word!r} used in every call to action"})
 
-    details = {"captions": captions, "safe_area": SAFE, "caption_band": CAPTION_BAND,
+    details = {"captions": captions, "safe_area": SAFE,
+               "caption_band": dict(CAPTION_BAND, media_card=MEDIA_CARD, media_bottom=MEDIA_BOTTOM,
+                                    max_lines=CAPTION_MAX_LINES, band_gap=CAPTION_BAND_GAP),
                "end_card": {k: ec.get(k) for k in ("ask", "url", "cta", "wordmark", "blocks", "checks")} if ec else None}
     return _gate("text", "Captions, end card and spelling", checks,
                  summary=f"{len(captions)} captions checked with real font metrics", details=details)
@@ -390,6 +466,98 @@ def gate_cover(cover: Path) -> dict:
         checks.append({"name": "cover_exists", "pass": True, "detail": f"{cover.name} ({cover.stat().st_size} bytes)"})
         checks.append({"name": "cover_size", "pass": img.size == (WIDTH, HEIGHT), "detail": f"{img.size[0]}x{img.size[1]}"})
     return _gate("cover", "Cover image", checks, summary="cover exported next to the video")
+
+
+# ------------------------------------------------------------- end card ----
+
+def gate_end_card(mp4: Path, tl: dict, video_info: dict) -> dict:
+    """End card must be opaque, start on a real cut, and carry no caption pixels."""
+    checks = []
+    shots = tl["shots"]
+    end_shot = shots[-1] if shots else {}
+    if not end_shot.get("end_card"):
+        return _gate("endcard", "End card: opaque, on a cut, no caption",
+                     [{"name": "end_card_present", "pass": False, "detail": "last shot is not an end card"}])
+    ec = video_info.get("end_card") or {}
+    end_png = Path(ec.get("image", ""))
+    frames, err, rc = _decode_frames(mp4)
+    n = len(frames)
+    start, end = end_shot["start_frame"], end_shot["end_frame"]
+    checks.append({"name": "decode_end_card_frames", "pass": rc == 0 and not err and n >= end and end_png.exists(),
+                   "detail": f"decoded {n} frames, end card {start}-{end - 1}" if (rc == 0 and not err and n >= end and end_png.exists())
+                   else f"decode ok={rc == 0 and not err}, frames={n}, end card {start}-{end - 1}, image exists={end_png.exists()}"})
+    if not (rc == 0 and not err and n >= end and end_png.exists() and end > start):
+        return _gate("endcard", "End card: opaque, on a cut, no caption", checks)
+
+    cut_diff = float(np.abs(frames[start].astype(np.int16) - frames[start - 1].astype(np.int16)).mean()) if start > 0 else 0.0
+    checks.append({"name": "end_card_starts_on_cut", "pass": cut_diff >= 0.8,
+                   "detail": f"cut diff {cut_diff:.2f} at frame {start} ({start / FPS:.2f}s), need >= 0.8"})
+
+    ay0 = int(round(CAPTION_BAND["top"] * ANALYSIS_H / HEIGHT))
+    ay1 = int(round(CAPTION_BAND["bottom"] * ANALYSIS_H / HEIGHT))
+    dur = float(end_shot["duration"])
+    worst = {"mean_diff": 0.0, "bad_frac": 0.0, "band_bad_frac": 0.0, "frame": None}
+    per_frame = []
+    for i in range(start, end):
+        u = min(1.0, ((i - start) / FPS) / dur) if dur > 0 else 0.0
+        exp = R.expected_end_card_frame(end_png, end_shot, u, (ANALYSIS_W, ANALYSIS_H))
+        d = np.abs(frames[i].astype(np.float32) - exp)
+        mean_d = float(d.mean())
+        bad_frac = float((d.max(axis=2) > 40).mean())
+        band_d = d[ay0:ay1, :, :]
+        band_bad = float((band_d.max(axis=2) > 40).mean())
+        per_frame.append({"frame": i, "t": round(i / FPS, 3), "mean_diff": round(mean_d, 2),
+                          "bad_frac": round(bad_frac, 5), "band_bad_frac": round(band_bad, 5)})
+        if band_bad > worst["band_bad_frac"] or worst["frame"] is None:
+            worst.update({"band_bad_frac": band_bad, "frame": i})
+        worst["mean_diff"] = max(worst["mean_diff"], mean_d)
+        worst["bad_frac"] = max(worst["bad_frac"], bad_frac)
+    opaque_ok = worst["mean_diff"] <= END_CARD_FRAME_DIFF_MAX and worst["bad_frac"] <= END_CARD_BAD_PIXEL_FRAC
+    checks.append({"name": "end_card_opaque", "pass": opaque_ok,
+                   "detail": f"worst frame mean diff {worst['mean_diff']:.2f} (max {END_CARD_FRAME_DIFF_MAX}), "
+                             f"off pixels {worst['bad_frac']:.5f} (max {END_CARD_BAD_PIXEL_FRAC}); "
+                             + ("matches the opaque end card, nothing shows through" if opaque_ok
+                                else "end card does not match the opaque artwork: transparency or bleed-through")})
+    cap_ok = worst["band_bad_frac"] <= CAPTION_PIXEL_FRAC
+    checks.append({"name": "no_caption_on_end_card", "pass": cap_ok,
+                   "detail": f"caption band off pixels {worst['band_bad_frac']:.5f} of the band (max {CAPTION_PIXEL_FRAC}); "
+                             + ("no caption pixels on any end-card frame" if cap_ok
+                                else f"caption or foreign pixels on end-card frame {worst['frame']} ({worst['frame'] / FPS:.2f}s)")})
+    details = {"end_card_frames": end - start, "first_frame": start, "first_t": round(start / FPS, 3),
+               "cut_diff": round(cut_diff, 3), "caption_band_px": [ay0, ay1], "worst": worst,
+               "thresholds": {"frame_diff_max": END_CARD_FRAME_DIFF_MAX, "bad_pixel_frac": END_CARD_BAD_PIXEL_FRAC,
+                              "caption_pixel_frac": CAPTION_PIXEL_FRAC}}
+    summary = ("opaque, starts on a cut, no caption pixels" if all(c["pass"] for c in checks)
+               else "end card check failed")
+    return _gate("endcard", "End card: opaque, on a cut, no caption", checks, summary=summary, details=details)
+
+
+# --------------------------------------------------------- contact sheet ----
+
+def gate_contact_sheet(sheet: Path, sheet_info: dict, verify: dict) -> dict:
+    samples = sheet_info.get("samples", [])
+    checks = []
+    checks.append({"name": "contact_sheet_exists", "pass": sheet.exists(),
+                   "detail": f"{sheet.name} ({sheet.stat().st_size} bytes)" if sheet.exists() else f"missing {sheet}"})
+    decoded_ok = sheet_info.get("decoded") == len(samples) and not sheet_info.get("error")
+    checks.append({"name": "tiles_decoded_in_order", "pass": decoded_ok,
+                   "detail": f"{sheet_info.get('decoded')} frames decoded from the MP4 for {len(samples)} samples, in frame order"
+                   if decoded_ok else f"decoded {sheet_info.get('decoded')} of {len(samples)}: {sheet_info.get('error', 'count mismatch')}"})
+    labels_ok = all(s["t"] == round(s["frame"] / FPS, 3) for s in samples) and len(samples) > 0
+    checks.append({"name": "labels_from_frame_numbers", "pass": labels_ok,
+                   "detail": "every tile label is the timestamp of the decoded frame it shows" if labels_ok
+                   else "label timestamp does not match its frame number"})
+    worst = verify.get("max_tile_diff")
+    tiles_ok = bool(verify.get("ok")) and verify.get("tiles_compared") == len(samples)
+    checks.append({"name": "every_tile_matches_source_frame", "pass": tiles_ok,
+                   "detail": (f"{verify.get('tiles_compared')} tiles re-opened from the sheet and compared with their decoded frames; "
+                              f"worst diff {worst} (max {SHEET_TILE_DIFF_MAX})") if tiles_ok
+                   else f"tile mismatch: worst diff {worst} (max {SHEET_TILE_DIFF_MAX}), compared {verify.get('tiles_compared')} of {len(samples)}; "
+                        f"bad tiles {verify.get('bad', [])[:4]}"})
+    details = {"sheet": str(sheet), "samples": verify.get("tiles", []), "max_tile_diff": worst,
+               "threshold": SHEET_TILE_DIFF_MAX, "info": {k: v for k, v in sheet_info.items() if k != "samples"}}
+    summary = f"{verify.get('tiles_compared', 0)} tiles rebuilt from decoded frames, worst diff {worst}"
+    return _gate("sheet", "Contact sheet matches the video", checks, summary=summary, details=details)
 
 
 def gate_checklist(tl: dict, cl_path: Path | None = None, end_card: dict | None = None) -> dict:
