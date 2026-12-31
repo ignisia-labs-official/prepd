@@ -1,0 +1,195 @@
+{
+  "id": "cumin-third-jar",
+  "title": "No third jar of cumin",
+  "output_dir": "out",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "voice": {
+    "engine": "edge-tts",
+    "voice": "en-US-AndrewNeural",
+    "rate": "+6%",
+    "pitch": "+0Hz",
+    "volume": "+0%",
+    "pronounce": {
+      "PLAN": "plan"
+    }
+  },
+  "music": {
+    "track": null,
+    "bpm": 96,
+    "seed": 7,
+    "gain_db": -4.0,
+    "duck_db": 10.0,
+    "fade_out": 0.9
+  },
+  "caption": {
+    "size": 64
+  },
+  "voice_offset": 0.18,
+  "cover_at": 0.8,
+  "checklist": "checklist.json",
+  "shots": [
+    {
+      "id": "s01",
+      "source": "captures/recipe_cumin_rice.png",
+      "type": "image",
+      "duration": 2.4,
+      "crop": {
+        "x": 0,
+        "y": 330,
+        "w": 780,
+        "h": 1387
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.05
+      },
+      "caption": "The recipe needs one teaspoon of cumin.",
+      "voice": "The recipe needs one teaspoon of cumin."
+    },
+    {
+      "id": "s02",
+      "source": "captures/recipe_cumin_rice.png",
+      "type": "image",
+      "duration": 1.9,
+      "crop": {
+        "x": 0,
+        "y": 440,
+        "w": 780,
+        "h": 1387
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.08
+      },
+      "caption": "One teaspoon is all it needs.",
+      "voice": "One teaspoon is all it needs."
+    },
+    {
+      "id": "s03",
+      "source": "captures/pantry_cumin.png",
+      "type": "image",
+      "duration": 2.0,
+      "crop": {
+        "x": 0,
+        "y": 60,
+        "w": 780,
+        "h": 1387
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.05
+      },
+      "caption": "Two jars of cumin in your pantry.",
+      "voice": "Two jars of cumin in your pantry."
+    },
+    {
+      "id": "s04",
+      "source": "captures/pantry_cumin.png",
+      "type": "image",
+      "duration": 2.3,
+      "crop": {
+        "x": 40,
+        "y": 150,
+        "w": 700,
+        "h": 1244
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.08
+      },
+      "caption": "Two jars, already in your pantry.",
+      "voice": "Two jars, already in your pantry."
+    },
+    {
+      "id": "s05",
+      "source": "captures/grocery_list.png",
+      "type": "image",
+      "duration": 2.1,
+      "crop": {
+        "x": 0,
+        "y": 100,
+        "w": 780,
+        "h": 1387
+      },
+      "motion": {
+        "type": "pan_down",
+        "amount": 0.06
+      },
+      "caption": "No third jar of cumin on the list.",
+      "voice": "No third jar of cumin on the list."
+    },
+    {
+      "id": "s06",
+      "source": "captures/grocery_list.png",
+      "type": "image",
+      "duration": 1.9,
+      "crop": {
+        "x": 40,
+        "y": 444,
+        "w": 700,
+        "h": 1244
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.06
+      },
+      "caption": "There is no cumin on your list.",
+      "voice": "There is no cumin on your list."
+    },
+    {
+      "id": "s07",
+      "source": "captures/grocery_list.png",
+      "type": "image",
+      "duration": 3.0,
+      "crop": {
+        "x": 30,
+        "y": 385,
+        "w": 690,
+        "h": 1227
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.08
+      },
+      "caption": "One whole bag, not 185 grams.",
+      "voice": "One whole bag, not 185 grams."
+    },
+    {
+      "id": "s08",
+      "source": "captures/grocery_list.png",
+      "type": "image",
+      "duration": 2.8,
+      "crop": {
+        "x": 30,
+        "y": 452,
+        "w": 690,
+        "h": 1227
+      },
+      "motion": {
+        "type": "push_in",
+        "amount": 0.08
+      },
+      "caption": "One bottle of oil, not 15 milliliters.",
+      "voice": "One bottle of oil, not 15 milliliters."
+    },
+    {
+      "id": "s09",
+      "end_card": true,
+      "type": "image",
+      "duration": 3.5,
+      "motion": {
+        "type": "push_in",
+        "amount": 0.05
+      },
+      "voice": "Plan your week free. Comment PLAN."
+    }
+  ],
+  "end_card": {
+    "line": "Plan your week free.",
+    "cta": "Comment PLAN",
+    "url": "go-prepd.vercel.app",
+    "ask_size": 82
+  }
+}

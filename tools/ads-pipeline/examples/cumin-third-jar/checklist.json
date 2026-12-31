@@ -1,0 +1,82 @@
+{
+  "ad_id": "cumin-third-jar",
+  "sources": [
+    {
+      "id": "recipe_screen",
+      "kind": "app_screen",
+      "capture": "captures/recipe_cumin_rice.png",
+      "note": "Guest-mode Recipe sheet for the meal Cumin rice. Real capture from the live app.",
+      "screen_text": ["Cumin", "1 tsp", "Add to meal plan"]
+    },
+    {
+      "id": "recipe_control",
+      "kind": "app_control",
+      "capture": "captures/recipe_cumin_rice.png",
+      "control": "Add to meal plan"
+    },
+    {
+      "id": "pantry_screen",
+      "kind": "app_screen",
+      "capture": "captures/pantry_cumin.png",
+      "note": "Guest-mode Pantry screen after adding cumin 100 g through the Add to pantry sheet.",
+      "screen_text": ["cumin", "100 g"]
+    },
+    {
+      "id": "pantry_control",
+      "kind": "app_control",
+      "capture": "captures/pantry_cumin.png",
+      "control": "Scan receipt"
+    },
+    {
+      "id": "grocery_screen",
+      "kind": "app_screen",
+      "capture": "captures/grocery_list.png",
+      "note": "Guest-mode Grocery screen after planning Cumin rice. Rice, vegetable oil and salt are listed; cumin is not.",
+      "screen_text": ["3 to buy", "1 bag (5 kg) · rice", "needs 185 g", "1 bottle (1 L) · vegetable oil", "needs 15 ml", "1 pack (1 kg) · salt"]
+    },
+    {
+      "id": "cumin_jar_fact",
+      "kind": "app_fact",
+      "fact": "Prepd stocks cumin in a 50 g jar, so 100 g in the pantry is two jars.",
+      "repo_file": "ingredient-engine.js",
+      "contains_all": ["I(\"cumin\"", "container: \"jar\", containerSize: 50"]
+    },
+    {
+      "id": "free_fact",
+      "kind": "app_fact",
+      "fact": "Prepd is free: every feature, no paywall, no paid tier.",
+      "repo_file": "landing/index.html",
+      "contains": "Prepd is free: every feature, no paywall, no paid tier."
+    },
+    {
+      "id": "live_url",
+      "kind": "brand",
+      "fact": "The live app URL is go-prepd.vercel.app.",
+      "repo_file": "sitemap.xml"
+    }
+  ],
+  "claims": [
+    {"id": "s01.caption", "type": "caption", "shot": "s01", "text": "The recipe needs one teaspoon of cumin.", "source": "recipe_screen", "screen_text": ["Cumin", "1 tsp"]},
+    {"id": "s01.voice", "type": "voice", "shot": "s01", "text": "The recipe needs one teaspoon of cumin.", "source": "recipe_screen", "screen_text": ["Cumin", "1 tsp"]},
+    {"id": "s02.caption", "type": "caption", "shot": "s02", "text": "One teaspoon is all it needs.", "source": "recipe_screen", "screen_text": ["Cumin", "1 tsp"]},
+    {"id": "s02.voice", "type": "voice", "shot": "s02", "text": "One teaspoon is all it needs.", "source": "recipe_screen", "screen_text": ["Cumin", "1 tsp"]},
+    {"id": "s03.caption", "type": "caption", "shot": "s03", "text": "Two jars of cumin in your pantry.", "source": "pantry_screen", "screen_text": ["cumin", "100 g"]},
+    {"id": "s03.voice", "type": "voice", "shot": "s03", "text": "Two jars of cumin in your pantry.", "source": "cumin_jar_fact", "note": "100 g shown in the pantry capture equals two 50 g jars (ingredient-engine.js)."},
+    {"id": "s04.caption", "type": "caption", "shot": "s04", "text": "Two jars, already in your pantry.", "source": "cumin_jar_fact", "note": "100 g on the pantry row equals two 50 g jars."},
+    {"id": "s04.voice", "type": "voice", "shot": "s04", "text": "Two jars, already in your pantry.", "source": "pantry_screen", "screen_text": ["cumin", "100 g"]},
+    {"id": "s05.caption", "type": "caption", "shot": "s05", "text": "No third jar of cumin on the list.", "source": "grocery_screen", "screen_text": ["3 to buy", "1 pack (1 kg) · salt"], "screen_absent": ["cumin"]},
+    {"id": "s05.voice", "type": "voice", "shot": "s05", "text": "No third jar of cumin on the list.", "source": "grocery_screen", "screen_text": ["3 to buy", "1 pack (1 kg) · salt"], "screen_absent": ["cumin"]},
+    {"id": "s06.caption", "type": "caption", "shot": "s06", "text": "There is no cumin on your list.", "source": "grocery_screen", "screen_text": ["1 bottle (1 L) · vegetable oil", "needs 15 ml"], "screen_absent": ["cumin"]},
+    {"id": "s06.voice", "type": "voice", "shot": "s06", "text": "There is no cumin on your list.", "source": "grocery_screen", "screen_text": ["1 bottle (1 L) · vegetable oil", "needs 15 ml"], "screen_absent": ["cumin"]},
+    {"id": "s07.caption", "type": "caption", "shot": "s07", "text": "One whole bag, not 185 grams.", "source": "grocery_screen", "screen_text": ["1 bag (5 kg) · rice", "needs 185 g"]},
+    {"id": "s07.voice", "type": "voice", "shot": "s07", "text": "One whole bag, not 185 grams.", "source": "grocery_screen", "screen_text": ["1 bag (5 kg) · rice", "needs 185 g"]},
+    {"id": "s08.caption", "type": "caption", "shot": "s08", "text": "One bottle of oil, not 15 milliliters.", "source": "grocery_screen", "screen_text": ["1 bottle (1 L) · vegetable oil", "needs 15 ml"]},
+    {"id": "s08.voice", "type": "voice", "shot": "s08", "text": "One bottle of oil, not 15 milliliters.", "source": "grocery_screen", "screen_text": ["1 bottle (1 L) · vegetable oil", "needs 15 ml"]},
+    {"id": "s09.voice", "type": "voice", "shot": "s09", "text": "Plan your week free. Comment PLAN.", "source": "free_fact"},
+    {"id": "s09.end_card.ask", "type": "end_card", "shot": "s09", "text": "Plan your week free.", "source": "free_fact"},
+    {"id": "s09.end_card.cta", "type": "end_card", "shot": "s09", "text": "Comment PLAN", "source": "live_url", "note": "Brand call to action on the Prepd end card."},
+    {"id": "s09.end_card.url", "type": "end_card", "shot": "s09", "text": "go-prepd.vercel.app", "source": "live_url"},
+    {"id": "control.add_to_meal_plan", "type": "control", "shot": "*", "text": "Add to meal plan", "source": "recipe_control"},
+    {"id": "control.scan_receipt", "type": "control", "shot": "*", "text": "Scan receipt", "source": "pantry_control"}
+  ]
+}
