@@ -26,25 +26,28 @@ The pipeline needs `ffmpeg` and `ffprobe` (static builds are fine; set
 edge-tts for the voice (no API key), faster-whisper `base.en` for local word
 checks, the built-in procedural music bed, Pillow and fontTools.
 
-Caption/end-card fonts are committed in `assets/fonts/` as small ASCII-subset
-TTFs (Bricolage Grotesque 700/800, Instrument Sans 500/600, SIL OFL), so
-captions render offline. `assets/allowlist.txt` is committed too. The 10k
-English spelling dictionary is not committed: the accuracy gate downloads it
-once on first run (or run the fetch script). To restore the full Latin fonts,
-rebuild the assets, or pre-fetch the dictionary (all free, no key):
+Caption/end-card fonts and the English spelling dictionary are not stored in
+git. Create them once after cloning (free, no key, about 10 s):
 
 ```bash
 python3 tools/ads-pipeline/fetch_assets.py
 ```
 
-Run it if a caption needs a character outside plain ASCII.
+This downloads Bricolage Grotesque and Instrument Sans from Google Fonts
+(SIL OFL), builds the four static TTFs the pipeline uses into `assets/fonts/`
+(ExtraBold 800, Bold 700, SemiBold 600, Medium 500), and downloads the 10k
+English word list into `assets/dictionary.txt`. The accuracy gate also
+fetches the dictionary on first run if it is missing. Without the fonts,
+text layout fails loudly, so run the script before the first ad.
+`assets/allowlist.txt` is committed.
 
 For live app captures, Chromium also needs fonts for emoji and symbols that the
-app uses on screen (`✕`, `⋯`, row icons). In Freebuff cloud the fonts and shared
-libraries live outside the repo:
+app uses on screen (`✕`, `⋯`, row icons). In Freebuff cloud these live outside
+the repo:
 
 ```bash
 python3 tools/ads-pipeline/fetch_assets.py --capture-fonts
+mkdir -p /tmp/adp-fonts/symbols /tmp/adp-fonts/math
 curl -sSL -o /tmp/adp-fonts/symbols/NotoSansSymbols2-Regular.ttf \
   "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf"
 curl -sSL -o /tmp/adp-fonts/math/NotoSansMath-Regular.ttf \
@@ -53,7 +56,8 @@ export FONTCONFIG_FILE="$PWD/tools/ads-pipeline/assets/fonts.conf"
 export LD_LIBRARY_PATH=/tmp/sysroot/usr/lib/x86_64-linux-gnu   # only if Chromium needs it
 ```
 
-On a desktop with normal system fonts you can skip that block.
+On a desktop with normal system fonts you can skip that block. Without the
+symbol fonts the capture shows tofu boxes for `✕` and `⋯`.
 
 ## 2. Capture real guest-mode screens
 
@@ -147,6 +151,9 @@ are not committed to git; keep only the QA report and other small files):
 - `<id>_contact_sheet.jpg` (sampled frames from every shot)
 - `work/` (intermediate stems, caption PNGs, per-line voice wavs; not committed)
 
+A failed run prints the failed checks, exits 1, renames the export to
+`<id>.REJECTED.mp4` and removes the cover. Nothing else can post it by accident.
+
 ## 6. Read the QA report
 
 Open `<id>_qa_report.md`. It has one row per gate: PASS or FAIL, plus the
@@ -208,7 +215,8 @@ tools/ads-pipeline/
   selftest_gates.py        proves the gates fail on bad input
   VOICE.md, VOICE_BAKEOFF.md
   requirements.txt
-  assets/                  fonts (ASCII subset TTFs), allowlist, fonts.conf
+  assets/                  allowlist.txt, fonts.conf (fonts + dictionary are
+                           created by fetch_assets.py; not stored in git)
   pipeline/
     timeline.py            timeline load + format rules
     voice.py               line TTS, trim, ASR alignment
@@ -219,6 +227,7 @@ tools/ads-pipeline/
     gates.py               all gate implementations
     report.py              QA report + contact sheet
   examples/cumin-third-jar/
-    README.md, timeline.json, checklist.json, captures/, out/ (QA report only;
-    the MP4, cover and contact sheet are render outputs and are not committed)
+    README.md, timeline.json, checklist.json, captures/ (sidecars in git;
+    PNGs are real live captures, regenerate with capture_prepd.py), out/ (QA
+    report in git; MP4, cover and contact sheet are render outputs)
 ```
