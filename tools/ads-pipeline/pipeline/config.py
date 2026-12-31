@@ -49,6 +49,7 @@ END_CARD_SAFE = {"left": 100, "right": 980, "top": 300, "bottom": 1680}
 BG_BASE = "#1a1012"
 BG_CIRCLE_A = "#2c1a1d"
 BG_CIRCLE_B = "#3a201b"
+CARD_BG = "#221316"          # fill behind the fitted app capture inside the card
 
 # Format rules.
 CAPTION_MIN_WORDS = 5
@@ -77,6 +78,7 @@ END_CARD_FRAME_DIFF_MAX = 4.0      # mean abs diff vs expected end-card frame
 END_CARD_BAD_PIXEL_FRAC = 0.03     # fraction of pixels off by > 40 (sharp graphic edges)
 CAPTION_PIXEL_FRAC = 0.0005        # same, restricted to the caption band
 SHEET_TILE_DIFF_MAX = 10.0         # contact-sheet tile vs decoded frame (JPEG)
+CARD_CLIP_TOLERANCE = 1.0          # px an app element may touch the card edge
 
 
 def ffmpeg() -> str:

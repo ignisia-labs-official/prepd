@@ -82,12 +82,23 @@ def validate_timeline(tl: dict) -> None:
             for k in ("x", "y", "w", "h"):
                 if k not in crop:
                     errors.append(f"shot {sid}: crop needs x, y, w, h")
-            if all(k in crop for k in ("w", "h")):
-                w, h = float(crop["w"]), float(crop["h"])
-                if w <= 0 or h <= 0:
+            if all(k in crop for k in ("x", "y", "w", "h")):
+                cx, cy, cw, ch = float(crop["x"]), float(crop["y"]), float(crop["w"]), float(crop["h"])
+                if cw <= 0 or ch <= 0:
                     errors.append(f"shot {sid}: crop size must be positive")
-                elif abs(w / h - WIDTH / HEIGHT) > 0.02:
-                    errors.append(f"shot {sid}: crop must be 9:16 ({WIDTH}x{HEIGHT}); got {w}x{h}")
+                if cx != 0:
+                    errors.append(f"shot {sid}: crop cuts the left edge (x={cx}); the whole capture width must stay visible in the card")
+                if shot.get("source") and not shot.get("end_card"):
+                    try:
+                        from PIL import Image
+                        with Image.open(Path(tl["_base_dir"]) / shot["source"]) as im:
+                            src_w, src_h = im.size
+                        if cw != src_w:
+                            errors.append(f"shot {sid}: crop width {cw} is not the full capture width {src_w}; never crop the left or right edge of the app")
+                        if cy < 0 or cy + ch > src_h:
+                            errors.append(f"shot {sid}: crop y={cy} h={ch} is outside the {src_h} px capture height")
+                    except Exception:
+                        pass
         if shot.get("type", "image") not in ("image", "video"):
             errors.append(f"shot {sid}: type must be image or video")
     tl["fps"] = fps

@@ -35,12 +35,6 @@
       "source": "captures/recipe_cumin_rice.png",
       "type": "image",
       "duration": 2.4,
-      "crop": {
-        "x": 0,
-        "y": 330,
-        "w": 780,
-        "h": 1387
-      },
       "motion": {
         "type": "pan_right",
         "amount": 0.12
@@ -53,12 +47,6 @@
       "source": "captures/recipe_cumin_rice.png",
       "type": "image",
       "duration": 1.9,
-      "crop": {
-        "x": 0,
-        "y": 440,
-        "w": 780,
-        "h": 1387
-      },
       "motion": {
         "type": "pan_left",
         "amount": 0.12
@@ -71,14 +59,8 @@
       "source": "captures/pantry_cumin.png",
       "type": "image",
       "duration": 2.0,
-      "crop": {
-        "x": 0,
-        "y": 60,
-        "w": 780,
-        "h": 1387
-      },
       "motion": {
-        "type": "pan_down",
+        "type": "pan_right",
         "amount": 0.12
       },
       "caption": "Two jars of cumin in your pantry.",
@@ -89,14 +71,8 @@
       "source": "captures/pantry_cumin.png",
       "type": "image",
       "duration": 2.3,
-      "crop": {
-        "x": 40,
-        "y": 150,
-        "w": 700,
-        "h": 1244
-      },
       "motion": {
-        "type": "pan_up",
+        "type": "pan_left",
         "amount": 0.12
       },
       "caption": "Two jars, already in your pantry.",
@@ -107,14 +83,8 @@
       "source": "captures/grocery_list.png",
       "type": "image",
       "duration": 2.1,
-      "crop": {
-        "x": 0,
-        "y": 100,
-        "w": 780,
-        "h": 1387
-      },
       "motion": {
-        "type": "pan_down",
+        "type": "pan_right",
         "amount": 0.12
       },
       "caption": "No third jar of cumin on the list.",
@@ -125,12 +95,6 @@
       "source": "captures/grocery_list.png",
       "type": "image",
       "duration": 1.9,
-      "crop": {
-        "x": 40,
-        "y": 444,
-        "w": 700,
-        "h": 1244
-      },
       "motion": {
         "type": "pan_left",
         "amount": 0.12
@@ -143,14 +107,8 @@
       "source": "captures/grocery_list.png",
       "type": "image",
       "duration": 3.0,
-      "crop": {
-        "x": 30,
-        "y": 385,
-        "w": 690,
-        "h": 1227
-      },
       "motion": {
-        "type": "pan_up",
+        "type": "pan_right",
         "amount": 0.12
       },
       "caption": "One whole bag, not 185 grams.",
@@ -161,14 +119,8 @@
       "source": "captures/grocery_list.png",
       "type": "image",
       "duration": 2.8,
-      "crop": {
-        "x": 30,
-        "y": 452,
-        "w": 690,
-        "h": 1227
-      },
       "motion": {
-        "type": "pan_down",
+        "type": "pan_left",
         "amount": 0.12
       },
       "caption": "One bottle of oil, not 15 milliliters.",
