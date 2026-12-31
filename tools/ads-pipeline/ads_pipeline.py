@@ -130,13 +130,25 @@ def main() -> int:
 
     log(f"== {ad_id}: {len(tl['shots'])} shots, {tl['total_frames']} frames, {tl['total_duration']:.3f}s ==")
 
-    # 1. Voice, line by line
-    log("[1/7] voice lines (edge-tts, one line per shot)")
-    voice_info = run_voice(tl, work, max(0, args.voice_rerolls))
-
-    # 2. Music, ducking, mix, loudness
-    log("[2/7] music, ducking and loudness mix")
-    mix_info = A.build_mix(tl, Path(voice_info["track_wav"]), work)
+    # 1+2. Voice line by line, music ducking and mix. A TTS take can still
+    # fault only when it sits under the music (the solo line passes), so the
+    # mixed track is transcribed here and the whole voice take is re-rolled
+    # (up to 2 extra takes) until every word in the premix matches the script.
+    scripts = [s["voice"] for s in tl["shots"] if s.get("voice")]
+    pronounce = (tl.get("voice") or {}).get("pronounce") or {}
+    voice_info = None
+    mix_info = None
+    premix_asr = None
+    for take in range(1, 4):
+        log(f"[1/7] voice lines (edge-tts, one line per shot), take {take}")
+        voice_info = run_voice(tl, work, max(0, args.voice_rerolls))
+        log("[2/7] music, ducking and loudness mix")
+        mix_info = A.build_mix(tl, Path(voice_info["track_wav"]), work)
+        premix_asr = V.final_mix_check(Path(mix_info["mix_wav"]), scripts, pronounce, work / "premix_check")
+        ok = premix_asr["alignment"]["exact"] and not premix_asr["repeats"]
+        if ok:
+            break
+        log(f"  take {take}: premix transcript does not match the script: {premix_asr['text']!r}; re-rolling voice lines")
     log(f"  mix: {mix_info['mix_measured']['integrated_lufs']} LUFS, TP {mix_info['mix_measured']['true_peak_dbfs']} dBFS, "
         f"music {mix_info['music_below_voice_db']} dB under voice (duck {mix_info['duck_depth_db']} dB)")
 
@@ -172,13 +184,16 @@ def main() -> int:
     gates.append(G.gate_voice(tl, voice_info, voice_info["placement"], mixed_asr))
     gates.append(G.gate_audio(final_mp4, mix_info, tl))
     gates.append(G.gate_cover(cover_jpg))
-
-    passed = all(g["pass"] for g in gates)
+    gates.append(G.gate_end_card(final_mp4, tl, video_info))
 
     # Contact sheet is written for both pass and fail so a reviewer can look.
     log("[7/7] contact sheet and QA report")
     cs = out_dir / f"{ad_id}_contact_sheet.jpg"
-    RP.build_contact_sheet(final_mp4, tl, cs, work)
+    sheet_info = RP.build_contact_sheet(final_mp4, tl, cs, work)
+    sheet_verify = RP.verify_contact_sheet(cs, sheet_info)
+    gates.append(G.gate_contact_sheet(cs, sheet_info, sheet_verify))
+
+    passed = all(g["pass"] for g in gates)
 
     if not passed:
         # Loud failure: no shippable-looking export.
