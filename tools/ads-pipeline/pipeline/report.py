@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import json
 import subprocess
-import tempfile
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .config import FONT_BODY, FPS, HEIGHT, INK, MILK, WIDTH, ffmpeg
+from .config import FONT_BODY, FPS, HEIGHT, INK, MILK, SHEET_TILE_DIFF_MAX, WIDTH, ffmpeg
 from . import render as R
 
 TILE_W, TILE_H = 270, 480
@@ -16,51 +16,115 @@ LABEL_H = 30
 COLS = 4
 
 
-def _extract(mp4: Path, t: float, out_png: Path) -> bool:
-    cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{max(0.0, t):.4f}", "-i", str(mp4),
-           "-frames:v", "1", "-vf", f"scale={TILE_W}:{TILE_H}:flags=lanczos", str(out_png)]
-    p = subprocess.run(cmd, capture_output=True, timeout=120)
-    return p.returncode == 0 and out_png.exists()
-
-
-def build_contact_sheet(mp4: Path, tl: dict, out_jpg: Path, work_dir: Path) -> list[dict]:
-    """Sample 2 frames per shot (25% and 75% of each shot) plus the end card midpoint."""
+def contact_sheet_samples(tl: dict) -> list[dict]:
+    """Two frames per shot (25% and 75%), one midpoint frame for the end card."""
     samples = []
     for s in tl["shots"]:
-        fracs = [0.5] if s.get("end_card") else [0.25, 0.75]
-        for fr in fracs:
-            samples.append({"shot": s["id"], "t": round(s["start"] + s["duration"] * fr, 3)})
-    # add evenly spaced frames in case a shot has an issue in the middle
+        if s.get("end_card"):
+            frames = [s["start_frame"] + s["frames"] // 2]
+        else:
+            frames = [s["start_frame"] + s["frames"] // 4,
+                      s["start_frame"] + (3 * s["frames"]) // 4]
+        for fr in frames:
+            samples.append({"shot": s["id"], "frame": int(fr), "t": round(fr / FPS, 3)})
+    return samples
+
+
+def _label_for(smp: dict) -> str:
+    return f"{smp['t']:.2f}s f{smp['frame']} {smp['shot']}"
+
+
+def _label_font():
+    try:
+        return ImageFont.truetype(str(FONT_BODY), 16)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _decode_selected_frames(mp4: Path, frames: list[int], w: int = TILE_W, h: int = TILE_H):
+    """Decode exact frame numbers from the MP4 in one pass, in the given order."""
+    sel = "+".join(f"eq(n\\,{int(f)})" for f in frames)
+    cmd = [ffmpeg(), "-v", "error", "-i", str(mp4),
+           "-vf", f"select='{sel}',scale={w}:{h}:flags=lanczos",
+           "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+    p = subprocess.run(cmd, capture_output=True, timeout=300)
+    arr = np.frombuffer(p.stdout, dtype=np.uint8)
+    n = len(arr) // (w * h * 3)
+    arr = arr[: n * w * h * 3].reshape(n, h, w, 3)
+    return arr, p.stderr.decode("utf-8", "ignore").strip()
+
+
+def build_contact_sheet(mp4: Path, tl: dict, out_jpg: Path, work_dir: Path) -> dict:
+    """Build the contact sheet from decoded MP4 frames; labels come from frame numbers.
+
+    Returns info for the sheet gate: the samples, how many frames were decoded,
+    and where the decoded tile PNGs are kept for the match check.
+    """
+    samples = contact_sheet_samples(tl)
     tmp = Path(work_dir) / "contact_frames"
     tmp.mkdir(parents=True, exist_ok=True)
-    tiles = []
-    for i, smp in enumerate(samples):
-        png = tmp / f"frame_{i:02d}.png"
-        if _extract(mp4, smp["t"], png):
-            tiles.append((png, f"{smp['t']:.2f}s {smp['shot']}"))
-        smp["file"] = png.name
-    if not tiles:
-        return samples
-    rows = (len(tiles) + COLS - 1) // COLS
+    for old in tmp.glob("frame_*.png"):
+        old.unlink()
+    info = {"samples": samples, "decoded": 0, "tiles_dir": str(tmp), "error": None,
+            "labels": [_label_for(s) for s in samples]}
+    arr, err = _decode_selected_frames(mp4, [s["frame"] for s in samples])
+    info["decoded"] = int(len(arr))
+    if err:
+        info["error"] = err[:300]
+    elif len(arr) != len(samples):
+        info["error"] = f"decoded {len(arr)} of {len(samples)} frames"
+    rows = (len(samples) + COLS - 1) // COLS
     sheet = Image.new("RGB", (COLS * TILE_W, rows * (TILE_H + LABEL_H)), INK)
     d = ImageDraw.Draw(sheet)
-    try:
-        font = ImageFont.truetype(str(FONT_BODY), 17)
-    except Exception:
-        font = ImageFont.load_default()
-    for i, (png, label) in enumerate(tiles):
+    font = _label_font()
+    for i, smp in enumerate(samples):
+        if i >= len(arr):
+            break
+        tile = Image.fromarray(arr[i], "RGB")
+        tile.save(tmp / f"frame_{i:02d}.png")
         col, row = i % COLS, i // COLS
         x, y = col * TILE_W, row * (TILE_H + LABEL_H)
-        try:
-            img = Image.open(png).convert("RGB").resize((TILE_W, TILE_H), Image.LANCZOS)
-            sheet.paste(img, (x, y))
-        except Exception:
-            pass
-        d.rectangle([x, y + TILE_H, x + TILE_W, y + TILE_H + LABEL_H], fill="#211012")
-        d.text((x + 8, y + TILE_H + 5), label, font=font, fill=MILK)
+        sheet.paste(tile, (x, y))
+        d.rectangle([x, y + TILE_H, x + TILE_W, y + TILE_H + LABEL_H], fill=INK)
+        d.text((x + 8, y + TILE_H + 5), _label_for(smp), font=font, fill=MILK)
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(out_jpg, quality=86, optimize=True)
-    return samples
+    sheet.save(out_jpg, quality=90, optimize=True, subsampling=0)
+    return info
+
+
+def verify_contact_sheet(sheet_jpg: Path, sheet_info: dict) -> dict:
+    """Re-open the saved sheet and check every tile against its decoded source frame."""
+    samples = sheet_info.get("samples", [])
+    tmp = Path(sheet_info.get("tiles_dir") or "")
+    res = {"ok": False, "tiles_compared": 0, "max_tile_diff": None, "tiles": [], "bad": []}
+    if not sheet_jpg.exists():
+        res["bad"] = ["sheet missing"]
+        return res
+    sheet = np.asarray(Image.open(sheet_jpg).convert("RGB"), dtype=np.float32)
+    worst = 0.0
+    for i, smp in enumerate(samples):
+        col, row = i % COLS, i // COLS
+        png = tmp / f"frame_{i:02d}.png"
+        if not png.exists():
+            res["bad"].append(f"tile {i}: no decoded frame")
+            continue
+        x, y = col * TILE_W, row * (TILE_H + LABEL_H)
+        tile = sheet[y:y + TILE_H, x:x + TILE_W]
+        src = np.asarray(Image.open(png).convert("RGB"), dtype=np.float32)
+        if tile.shape != src.shape:
+            res["bad"].append(f"tile {i}: shape {tile.shape} vs frame {src.shape}")
+            continue
+        diff = float(np.abs(tile - src).mean())
+        res["tiles_compared"] += 1
+        res["tiles"].append({"tile": i, "shot": smp["shot"], "frame": smp["frame"], "t": smp["t"],
+                             "label": _label_for(smp), "tile_vs_frame_diff": round(diff, 2),
+                             "tile_mean": round(float(tile.mean()), 1), "frame_mean": round(float(src.mean()), 1)})
+        worst = max(worst, diff)
+        if diff > SHEET_TILE_DIFF_MAX:
+            res["bad"].append(f"tile {i} ({_label_for(smp)}): diff {diff:.2f} > {SHEET_TILE_DIFF_MAX}")
+    res["max_tile_diff"] = round(worst, 2)
+    res["ok"] = (not res["bad"]) and res["tiles_compared"] == len(samples) and len(samples) > 0
+    return res
 
 
 def _fmt_detail(detail) -> str:
@@ -151,10 +215,16 @@ def write_report(out_dir: Path, tl: dict, gates: list[dict], meta: dict) -> tupl
     if tg:
         lines.append("## Captions (real font metrics)")
         lines.append("")
-        lines.append("| Shot | Caption | Words | Lines | Ink box (px) | Pill box (px) | Fits |")
+        band = tg["details"].get("caption_band", {})
+        lines.append(f"- Layout: app card {band.get('media_card')}; caption band {dict((k, band.get(k)) for k in ('top', 'bottom'))}; max {band.get('max_lines')} lines")
+        lines.append("")
+        lines.append("| Shot | Caption | Words | Lines | Ink box (px) | Pill box (px) | App elements under caption |")
         lines.append("|---|---|---|---|---|---|---|")
         for c in tg["details"].get("captions", []):
-            lines.append(f"| {c['shot']} | {c['text']} | {c['words']} | {' / '.join(c['lines'])} | {c['ink_box']} | {c['pill_box']} | yes |")
+            ov = c.get("overlap_text") or []
+            oc = c.get("overlap_controls") or []
+            under = "none" if not ov and not oc else f"{len(ov)} text, {len(oc)} controls"
+            lines.append(f"| {c['shot']} | {c['text']} | {c['words']} | {' / '.join(c['lines'])} | {c['ink_box']} | {c['pill_box']} | {under} |")
         lines.append("")
 
     # Frame motion table
@@ -175,6 +245,20 @@ def write_report(out_dir: Path, tl: dict, gates: list[dict], meta: dict) -> tupl
             lines.append(f"| {s['shot']} | {s['motion']} | {s['median_diff']} | {s['max_diff']} | {s['first_last_diff']} |")
         lines.append("")
         lines.append("Cuts: " + ", ".join(f"{c['t']:.2f}s (diff {c['diff']})" for c in d.get("cut_report", [])))
+        lines.append("")
+
+    # Contact sheet
+    sg = next((g for g in gates if g["id"] == "sheet"), None)
+    if sg:
+        lines.append("## Contact sheet (built from decoded frames)")
+        lines.append("")
+        lines.append(f"- Worst tile-vs-frame diff: {sg['details'].get('max_tile_diff')} (max {sg['details'].get('threshold')})")
+        lines.append("- Every tile is decoded from the MP4 at its exact frame number; the label is that frame's timestamp.")
+        lines.append("")
+        lines.append("| Tile | Shot | Frame | Time | Label | Tile vs frame diff | Tile mean luma | Frame mean luma |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for t in sg["details"].get("samples", []):
+            lines.append(f"| {t['tile']} | {t['shot']} | {t['frame']} | {t['t']:.2f}s | {t['label']} | {t['tile_vs_frame_diff']} | {t['tile_mean']} | {t['frame_mean']} |")
         lines.append("")
 
     # Audio
