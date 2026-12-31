@@ -42,8 +42,8 @@
         "h": 1387
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.05
+        "type": "pan_right",
+        "amount": 0.12
       },
       "caption": "The recipe needs one teaspoon of cumin.",
       "voice": "The recipe needs one teaspoon of cumin."
@@ -60,8 +60,8 @@
         "h": 1387
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.08
+        "type": "pan_left",
+        "amount": 0.12
       },
       "caption": "One teaspoon is all it needs.",
       "voice": "One teaspoon is all it needs."
@@ -78,8 +78,8 @@
         "h": 1387
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.05
+        "type": "pan_down",
+        "amount": 0.12
       },
       "caption": "Two jars of cumin in your pantry.",
       "voice": "Two jars of cumin in your pantry."
@@ -96,8 +96,8 @@
         "h": 1244
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.08
+        "type": "pan_up",
+        "amount": 0.12
       },
       "caption": "Two jars, already in your pantry.",
       "voice": "Two jars, already in your pantry."
@@ -115,7 +115,7 @@
       },
       "motion": {
         "type": "pan_down",
-        "amount": 0.06
+        "amount": 0.12
       },
       "caption": "No third jar of cumin on the list.",
       "voice": "No third jar of cumin on the list."
@@ -132,8 +132,8 @@
         "h": 1244
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.06
+        "type": "pan_left",
+        "amount": 0.12
       },
       "caption": "There is no cumin on your list.",
       "voice": "There is no cumin on your list."
@@ -150,8 +150,8 @@
         "h": 1227
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.08
+        "type": "pan_up",
+        "amount": 0.12
       },
       "caption": "One whole bag, not 185 grams.",
       "voice": "One whole bag, not 185 grams."
@@ -168,8 +168,8 @@
         "h": 1227
       },
       "motion": {
-        "type": "push_in",
-        "amount": 0.08
+        "type": "pan_down",
+        "amount": 0.12
       },
       "caption": "One bottle of oil, not 15 milliliters.",
       "voice": "One bottle of oil, not 15 milliliters."
