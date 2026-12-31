@@ -26,28 +26,25 @@ The pipeline needs `ffmpeg` and `ffprobe` (static builds are fine; set
 edge-tts for the voice (no API key), faster-whisper `base.en` for local word
 checks, the built-in procedural music bed, Pillow and fontTools.
 
-Caption/end-card fonts and the English spelling dictionary are not stored in
-git. Create them once after cloning (free, no key, about 10 s):
+Caption/end-card fonts are committed in `assets/fonts/` as small ASCII-subset
+TTFs (Bricolage Grotesque 700/800, Instrument Sans 500/600, SIL OFL). The 10k
+English word list and `allowlist.txt` are in `assets/`. To restore the full
+Latin fonts or rebuild the assets (free, no key):
 
 ```bash
 python3 tools/ads-pipeline/fetch_assets.py
 ```
 
-This downloads Bricolage Grotesque and Instrument Sans from Google Fonts
-(SIL OFL), builds the four static TTFs the pipeline uses into `assets/fonts/`
-(ExtraBold 800, Bold 700, SemiBold 600, Medium 500), and downloads the 10k
-English word list into `assets/dictionary.txt`. The accuracy gate also
-fetches the dictionary on first run if it is missing. Without the fonts,
-text layout fails loudly, so run the script before the first ad.
-`assets/allowlist.txt` is committed.
+Run it if a caption needs a character outside plain ASCII.
 
 For live app captures, Chromium also needs fonts for emoji and symbols that the
-app uses on screen (`✕`, `⋯`, row icons). In Freebuff cloud these live outside
-the repo:
+app uses on screen (`✕`, `⋯`, row icons). In Freebuff cloud the fonts and shared
+libraries live outside the repo:
 
 ```bash
-python3 tools/ads-pipeline/fetch_assets.py --capture-fonts
-mkdir -p /tmp/adp-fonts/symbols /tmp/adp-fonts/math
+mkdir -p /tmp/adp-fonts/{emoji,symbols,math}
+curl -sSL -o /tmp/adp-fonts/emoji/NotoEmoji.ttf \
+  "https://raw.githubusercontent.com/google/fonts/main/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf"
 curl -sSL -o /tmp/adp-fonts/symbols/NotoSansSymbols2-Regular.ttf \
   "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf"
 curl -sSL -o /tmp/adp-fonts/math/NotoSansMath-Regular.ttf \
@@ -56,8 +53,7 @@ export FONTCONFIG_FILE="$PWD/tools/ads-pipeline/assets/fonts.conf"
 export LD_LIBRARY_PATH=/tmp/sysroot/usr/lib/x86_64-linux-gnu   # only if Chromium needs it
 ```
 
-On a desktop with normal system fonts you can skip that block. Without the
-symbol fonts the capture shows tofu boxes for `✕` and `⋯`.
+On a desktop with normal system fonts you can skip that block.
 
 ## 2. Capture real guest-mode screens
 
@@ -102,17 +98,24 @@ Each shot:
 | `source` | Path (relative to the timeline) to a capture PNG or a clip |
 | `type` | `image` or `video` (video also takes `in` seconds) |
 | `duration` or `frames` | Length; non-end-card shots are 0.7-3.0 s, end card 3.0-4.2 s |
-| `crop` | `{x, y, w, h}` in source pixels; must be 9:16 (e.g. 780x1387 on a 2x phone capture). Keep real text inside the crop: no cut dish names or cut control labels |
+| `crop` | `{x, y, w, h}` in source pixels; must be 9:16 (e.g. 780x1387 on a 2x phone capture). The crop is shown inside a 720x1280 rounded app card at the top of the frame. Keep real text inside the crop: no cut dish names or cut control labels |
 | `motion` | `push_in`, `pull_out`, `pan_left`, `pan_right`, `pan_up`, `pan_down` (with `amount`) or `static`; every non-end-card shot needs visible motion |
 | `caption` | On-screen caption, 5-8 words, no em dash, no broken app strings |
 | `voice` | Spoken line for this shot (one line per shot, never a blob) |
 
 Total length must be 17-30 s.
 
+Frame layout (fixed, from `pipeline/config.py`): the app capture sits in a
+720x1280 card at (180, 110). Below it is a reserved caption band (y 1424-1680)
+on a plain dark background that holds no app content. Captions are at most two
+lines and must stay in that band, so they can never cover app text, a button or
+the bottom tab bar. The end card is a full-frame opaque shot (no caption, no
+background card) and must start on a visible cut.
+
 ## 4. Write the checklist (`checklist.json`)
 
 Every caption and every voice line needs a claim with the same text, pointing
-at a source that proves it. A claim or caption with no source fails the gate.
+at a source that proves it. A caption with no source fails the gate.
 
 Sources:
 
@@ -144,15 +147,12 @@ Freebuff cloud single commands are cut at 5 minutes, so run it in a terminal
 or background with a log (`... > /tmp/ad.log 2>&1`) and read the log.
 
 Outputs next to the timeline in `out/` (render outputs are for checking and
-are not committed to git; keep only the QA report and other small files):
+are not committed to git; keep only the QA reports and other small files):
 - `<id>.mp4` (or `<id>.REJECTED.mp4` on failure)
 - `<id>_cover.jpg` (only on PASS)
 - `<id>_qa_report.md` and `<id>_qa_report.json`
 - `<id>_contact_sheet.jpg` (sampled frames from every shot)
 - `work/` (intermediate stems, caption PNGs, per-line voice wavs; not committed)
-
-A failed run prints the failed checks, exits 1, renames the export to
-`<id>.REJECTED.mp4` and removes the cover. Nothing else can post it by accident.
 
 ## 6. Read the QA report
 
@@ -161,16 +161,21 @@ measured numbers. If anything is FAIL, read the failures and the contact sheet,
 fix the cause, and run again. Never post while any gate fails.
 
 Gates:
-1. **Container and streams**: 1080x1920, 30 fps, frame count matches the
-   timeline, H.264 yuv420p, AAC 48 kHz stereo, 17-30 s, both streams present.
+1. **Container and streams**: 1080x1920, 30 fps, frames match the timeline,
+   H.264 yuv420p, AAC 48 kHz stereo, 17-30 s, both streams present.
 2. **Frame motion and glitch scan**: decodes every frame; flags black frames,
    blank frames, duplicate/frozen frames held over 0.10 s, static holds over
    2.0 s in the back half (2.5 s in the front half; end card capped at 4.2 s),
    single-frame jumps/glitch frames, weak cuts, and cut cadence.
 3. **Captions, end card and spelling**: 5-8 words, real Pillow font metrics,
-   safe area, no missing glyph boxes, no em dash, no broken app strings, no
-   competitor or paid/signup claim, dictionary spelling, end card layout, one
-   comment word call to action.
+   safe area, at most two lines, pill below the app card, no missing glyph
+   boxes, no em dash, no broken app strings, no competitor or paid/signup
+   claim, dictionary spelling, end card layout, one comment word call to
+   action. Every caption rectangle is also tested against the real capture
+   sidecar: each text element and control box is mapped through the shot crop
+   and zoom/pan into output pixels, and the gate fails if the caption
+   overlaps any of them (it names the element, e.g. `Salt` or `Add to meal
+   plan`).
 4. **Claim checklist and real screen sources**: every caption/voice line and
    end-card claim maps to a real source; screen text visible in the crop; one
    guest session; no broken app strings on screen; spelling of authored text.
@@ -178,17 +183,21 @@ Gates:
    duration vs word count, speaking rate, internal gaps, no repeats, and exact
    word alignment against a local faster-whisper transcript; every line fits
    inside its shot. The final muxed audio is transcribed again and must match
-   the full script.
+   the full script. If the mixed track does not match the script, the whole
+   voice take is re-rolled (up to 3 takes).
 6. **Loudness, peaks and music ducking**: final MP4 is -14 LUFS +/- 0.7, true
    peak <= -1.0 dBFS, zero clipped samples, LRA <= 10 LU, music drops at least
    6 dB under voice and sits at least 8 dB below voice RMS.
 7. **Cover image**: 1080x1920 JPEG written next to the export.
-
-To prove the gates fail on bad input, run the self-test:
-
-```bash
-python3 tools/ads-pipeline/selftest_gates.py
-```
+8. **End card**: every end-card frame is compared with the expected opaque
+   end-card artwork at that moment. The gate fails if the end card is
+   transparent or the previous screen bleeds through, if it does not start on
+   a visible cut, or if any caption pixels appear in the caption band on an
+   end-card frame.
+9. **Contact sheet**: built from the MP4 frames decoded at the exact sample
+   frame numbers (one ffmpeg pass), labelled with those frame timestamps, then
+   re-opened and compared tile by tile with the decoded source frame. A tile
+   that does not match its frame (for example a black tile) fails the gate.
 
 ## 7. Voice
 
@@ -215,19 +224,19 @@ tools/ads-pipeline/
   selftest_gates.py        proves the gates fail on bad input
   VOICE.md, VOICE_BAKEOFF.md
   requirements.txt
-  assets/                  allowlist.txt, fonts.conf (fonts + dictionary are
-                           created by fetch_assets.py; not stored in git)
+  assets/                  fonts, dictionary, allowlist, fonts.conf
   pipeline/
     timeline.py            timeline load + format rules
     voice.py               line TTS, trim, ASR alignment
     audio.py               procedural music, ducking, loudnorm, mix
-    text.py                caption layout with real metrics, end card, cover
-    render.py              one ffmpeg graph for all shots
+    text.py                caption layout with real metrics, app-card background
+                           and mask, end card, cover
+    render.py              one ffmpeg graph for all shots; card + caption band
+                           layout; source-box mapping for the overlap gate
     checklist.py           accuracy gate (claims -> real screens/facts)
     gates.py               all gate implementations
     report.py              QA report + contact sheet
   examples/cumin-third-jar/
-    README.md, timeline.json, checklist.json, captures/ (sidecars in git;
-    PNGs are real live captures, regenerate with capture_prepd.py), out/ (QA
-    report in git; MP4, cover and contact sheet are render outputs)
+    README.md, timeline.json, checklist.json, captures/, out/ (QA reports only;
+    the MP4, cover and contact sheet are render outputs and are not committed)
 ```
