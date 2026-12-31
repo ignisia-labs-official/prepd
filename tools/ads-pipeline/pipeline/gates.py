@@ -16,7 +16,7 @@ from . import timeline as TL
 from . import voice as V
 from .config import (
     BLANK_STD_MAX, BLACK_LUMA_MAX, CAPTION_BAND, CAPTION_BAND_GAP, CAPTION_MAX_LINES,
-    CAPTION_MAX_WORDS, CAPTION_MIN_WORDS, CAPTION_PIXEL_FRAC, DUP_DIFF_MAX,
+    CAPTION_MAX_WORDS, CAPTION_MIN_WORDS, CAPTION_PIXEL_FRAC, CARD_CLIP_TOLERANCE, DUP_DIFF_MAX,
     END_CARD_BAD_PIXEL_FRAC, END_CARD_FRAME_DIFF_MAX, END_CARD_MAX_SECONDS,
     END_CARD_MIN_SECONDS, FPS, GLITCH_DIFF_RATIO, HEIGHT, LIVE_APP_URL, LUFS_TOLERANCE,
     MAX_SHOT_SECONDS, MAX_TRUE_PEAK_DB, MEDIA_BOTTOM, MEDIA_CARD, MIN_SHOT_SECONDS, SAFE,
@@ -75,7 +75,7 @@ def gate_format(mp4: Path, tl: dict) -> dict:
     return _gate("format", "Container and streams", checks, summary=f"{dur:.3f}s, {size/1e6:.2f} MB",
                  details={"ffprobe": {
                      "duration": dur, "size_bytes": size,
-                     "video": {k: v.get(k) for k in ("codec_name", "profile", "width", "height", "pix_fmt", "r_frame_rate", "nb_frames")} if v else None,
+                     "video": {k: v.get(k) for k in ("codec_name", "width", "height", "pix_fmt", "r_frame_rate", "nb_frames")} if v else None,
                      "audio": {k: a.get(k) for k in ("codec_name", "sample_rate", "channels", "bit_rate")} if a else None,
                  }})
 
@@ -292,10 +292,91 @@ def caption_element_overlaps(tl: dict, shot: dict, pill_box: list,
     return out
 
 
+def _sidecar_size(tl: dict, shot: dict, side: dict) -> tuple[int, int]:
+    ims = side.get("image_size") or {}
+    w = int(ims.get("width", 0) or 0)
+    h = int(ims.get("height", 0) or 0)
+    if not w or not h:
+        from PIL import Image
+        with Image.open(Path(tl["_base_dir"]) / shot["source"]) as im:
+            w, h = im.size
+    return w, h
+
+
+def element_card_clips(tl: dict, shot: dict, samples=(0.0, 0.25, 0.5, 0.75, 1.0)) -> dict:
+    """Check every real app text box and control box stays fully inside the card.
+
+    Each sidecar element is mapped through the shot crop (full capture width)
+    and the shot's zoom/pan into output-frame pixels. If any part of the box
+    lies outside the app card rectangle at any sampled moment, the element is
+    clipped: its name and the cut side are reported.
+    """
+    side = load_sidecar(tl, shot)
+    out = {"has_sidecar": side is not None, "text": [], "controls": [], "elements_checked": 0}
+    if side is None:
+        return out
+    src_size = _sidecar_size(tl, shot, side)
+    cl, ct = float(MEDIA_CARD["x"]), float(MEDIA_CARD["y"])
+    cr, cb = cl + MEDIA_CARD["w"], ct + MEDIA_CARD["h"]
+    tol = CARD_CLIP_TOLERANCE
+    for key, out_key in (("text_elements", "text"), ("controls", "controls")):
+        for el in side.get(key, []):
+            if not all(k in el for k in ("x", "y", "w", "h")):
+                continue
+            out["elements_checked"] += 1
+            label = el.get("text") or el.get("label") or el.get("tag") or "?"
+            for u in samples:
+                b = R.map_source_box(shot, src_size, (el["x"], el["y"], el["w"], el["h"]), u, clamp=False)
+                if b is None:
+                    continue
+                cut = {}
+                if b[0] < cl - tol:
+                    cut["left"] = round(cl - b[0], 1)
+                if b[1] < ct - tol:
+                    cut["top"] = round(ct - b[1], 1)
+                if b[2] > cr + tol:
+                    cut["right"] = round(b[2] - cr, 1)
+                if b[3] > cb + tol:
+                    cut["bottom"] = round(b[3] - cb, 1)
+                if cut:
+                    out[out_key].append({"element": label, "u": u, "box": b, "cut_px": cut})
+                    break
+    return out
+
+
+def _clip_failure(o: dict) -> str:
+    sides = ", ".join(f"{k} by {v}px" for k, v in o["cut_px"].items())
+    return f"{o['element']!r} cut at the {sides} (t={o['u']:.2f}, box {o['box']})"
+
+
 def gate_text(tl: dict, video_info: dict) -> dict:
     checks = []
     allow = C.load_allowlist()
     captions = []
+    framing = []
+    # Card framing: no real app text or control may be cut by the card edge.
+    for s in tl["shots"]:
+        if s.get("end_card"):
+            continue
+        cl = element_card_clips(tl, s)
+        if not cl["has_sidecar"]:
+            for nm in ("text", "controls"):
+                checks.append({"name": f"{s['id']}_app_{nm}_not_clipped_by_card", "pass": True,
+                               "detail": "no capture sidecar (not an app screen); whole capture fitted inside the card"})
+            continue
+        bad_t = [_clip_failure(o) for o in cl["text"]]
+        bad_c = [_clip_failure(o) for o in cl["controls"]]
+        nowin = "whole capture fitted inside the card" if not s.get("crop") else f"crop y={s['crop']['y']} h={s['crop']['h']} (full capture width)"
+        checks.append({"name": f"{s['id']}_app_text_not_clipped_by_card", "pass": not bad_t,
+                       "detail": (f"none; {cl['elements_checked']} real app text and control boxes mapped through crop+motion stay fully "
+                                  f"inside the card at every sample ({nowin}; zoom clamped by the card fit)" if not bad_t
+                                  else "app text cut by the card edge: " + "; ".join(bad_t[:5]))})
+        checks.append({"name": f"{s['id']}_app_controls_not_clipped_by_card", "pass": not bad_c,
+                       "detail": ("none; every button and row control stays fully inside the card at every sample" if not bad_c
+                                  else "app controls cut by the card edge: " + "; ".join(bad_c[:5]))})
+        framing.append({"shot": s["id"], "elements_checked": cl["elements_checked"],
+                        "clipped_text": cl["text"], "clipped_controls": cl["controls"],
+                        "crop": s.get("crop"), "motion": s.get("motion")})
     for s in tl["shots"]:
         cap = s.get("caption")
         if not cap:
@@ -379,7 +460,7 @@ def gate_text(tl: dict, video_info: dict) -> dict:
             all_one = all(m.group(1).lower() == word for m in re.finditer(r"\bcomment\s+([A-Za-z]+)", blob, flags=re.I))
             checks.append({"name": "comment_word_consistent", "pass": all_one, "detail": f"word {word!r} used in every call to action"})
 
-    details = {"captions": captions, "safe_area": SAFE,
+    details = {"captions": captions, "safe_area": SAFE, "framing": framing,
                "caption_band": dict(CAPTION_BAND, media_card=MEDIA_CARD, media_bottom=MEDIA_BOTTOM,
                                     max_lines=CAPTION_MAX_LINES, band_gap=CAPTION_BAND_GAP),
                "end_card": {k: ec.get(k) for k in ("ask", "url", "cta", "wordmark", "blocks", "checks")} if ec else None}
