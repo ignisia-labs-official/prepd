@@ -1,7 +1,7 @@
 // Short channel links: count the visit in D1, then send the visitor to the app home "/".
 // Writes happen only on GET /short/<channel> (or GET /short/hit?c=<channel>).
 // Counts are read-only at GET /short/stats. A counting failure never blocks the redirect.
-import { proxyBlocked } from './net.js';
+import { proxyBlocked, clientIp } from './net.js';
 
 export const SHORT_CHANNELS = ['ig', 'tt', 'rd', 'quora', 'pin', 'bsky', 'x'];
 const HOME = '/';
@@ -29,6 +29,25 @@ async function ensureSchema(env) {
 }
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+
+// The stats read is public, so it shares the 300/min per-visitor API budget (RL_API binding
+// when present, otherwise a fixed in-memory window). A limited caller gets 429, no data.
+const RL_MEM = new Map(), RL_LIMIT = 300, RL_WINDOW = 60000;
+async function statsAllowed(req, env) {
+  let ip = 'x';
+  try { ip = await clientIp(req, env) } catch { }
+  const key = 'api:' + ip;
+  const b = env && env.RL_API;
+  if (b && typeof b.limit === 'function') {
+    try { const r = await b.limit({ key }); if (r && typeof r.success === 'boolean') return r.success } catch { }
+  }
+  const w = Math.floor(Date.now() / RL_WINDOW);
+  let e = RL_MEM.get(key);
+  if (!e || e.w < w) { RL_MEM.delete(key); e = { n: 0, w }; RL_MEM.set(key, e) }
+  const ok = (++e.n) <= RL_LIMIT;
+  if (RL_MEM.size > 2000) { for (const [k, v] of RL_MEM) if (v.w < w) RL_MEM.delete(k); while (RL_MEM.size > 2000) RL_MEM.delete(RL_MEM.keys().next().value) }
+  return ok;
+}
 
 async function bump(env, ch, now) {
   const day = dayOf(now);
@@ -89,6 +108,7 @@ export async function handleShort(req, env) {
 
   if (path === '/short/stats') {
     if (method !== 'GET' && method !== 'HEAD') return json({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD' });
+    if (!(await statsAllowed(req, env))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, { 'Retry-After': '60' });
     try { return json(await readCounts(env, Date.now())); }
     catch { return json({ error: 'Counts are unavailable.' }, 503); }
   }

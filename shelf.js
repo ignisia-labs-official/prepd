@@ -35,7 +35,10 @@ let LRN=dict();
 export async function loadShelf(){LRN=dict((await db.appSettings.get('shelfLearn'))?.value)}
 export function shelf(name){
   const b=base(name),k=nk(name),p=Object.prototype.hasOwnProperty.call(LRN,k)?LRN[k]:null;
-  return p?{days:Math.max(1,Math.round(p.days??b.days)),loc:p.loc||b.loc}:b;
+  // Learned values are untrusted settings: keep them only when they are a sane number and a known place.
+  const d=p&&Number.isFinite(+p.days)&&+p.days>0?Math.max(1,Math.min(730,Math.round(+p.days))):b.days;
+  const loc=p&&LOCS.includes(p.loc)?p.loc:b.loc;
+  return {days:d,loc};
 }
 export async function learnShelf(name,{days,loc,w=.5}={}){
   const k=nk(name),b=base(name),p=(Object.prototype.hasOwnProperty.call(LRN,k)?LRN[k]:null)||{n:0};
@@ -44,15 +47,19 @@ export async function learnShelf(name,{days,loc,w=.5}={}){
   p.n=(p.n||0)+1;LRN[k]=p;
   await db.appSettings.put({key:'shelfLearn',value:JSON.parse(JSON.stringify(LRN))});scheduleAutoBackup();
 }
-export const addD=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return d.toLocaleDateString('sv')};
-export const diffD=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+// A real calendar day (rejects junk strings and impossible days like 2026-02-31), else ''.
+const validDay=s=>{const v=String(s??'');if(!DAY.test(v))return '';const d=new Date(v+'T12:00');return Number.isFinite(d.getTime())&&d.toLocaleDateString('sv')===v?v:''};
+const dayMs=s=>{const v=String(s??'');if(!v)return NaN;if(DAY.test(v)){const t=validDay(v);return t?new Date(t+'T12:00').getTime():NaN}const d=new Date(v);return Number.isFinite(d.getTime())?d.getTime():NaN};
+export const addD=(s,n)=>{const d=new Date((validDay(s)||today())+'T12:00');d.setDate(d.getDate()+(Number.isFinite(+n)?Math.round(+n):0));return d.toLocaleDateString('sv')};
+export const diffD=(a,b)=>{const x=dayMs(a),y=dayMs(b);return Number.isFinite(x)&&Number.isFinite(y)?Math.round((x-y)/864e5):NaN};
 export function stamp(name,o={}){
-  const s=shelf(name),bought=o.bought||today(),loc=o.loc||s.loc;
+  const s=shelf(name),bought=validDay(o.bought)||today(),loc=LOCS.includes(o.loc)?o.loc:s.loc;
   const days=loc==='freezer'&&s.days<60?Math.max(s.days,90):s.days;
-  return {bought,loc,expiry:o.expiry||addD(bought,days)};
+  return {bought,loc,expiry:validDay(o.expiry)||addD(bought,days)};
 }
-export const left=i=>i.expiry?diffD(i.expiry,today()):null;
-export const status=i=>{const l=left(i);return l===null||l>SOON?'ok':l<0?'expired':'soon'};
+export const left=i=>{if(!i||!i.expiry)return null;const d=diffD(i.expiry,today());return Number.isFinite(d)?d:null};
+export const status=i=>{if(!i)return 'ok';const l=left(i);return l===null||l>SOON?'ok':l<0?'expired':'soon'};
 export async function backfill(){
   const rows=(await db.pantryItems.toArray()).filter(i=>!i.expiry||!i.loc);
   if(!rows.length)return false;

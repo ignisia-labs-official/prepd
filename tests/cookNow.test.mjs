@@ -247,3 +247,41 @@ test('partial matching subtracts the stock you own and keeps the skip-what-you-o
   assert.ok(Math.abs(missing[0].qty - 150) < 1e-6, `expected 150 g gap, got ${missing[0].qty}`);
   assert.ok(!missing.some(m => /water/i.test(m.name)), 'water is still skipped');
 });
+
+test('a derived product never covers the base ingredient (regression)', () => {
+  const blocked = [
+    ['Milk', 200, 'ml', 'Milk chocolate', 300, 'g'],
+    ['Egg', 2, 'pcs', 'Egg noodles', 250, 'g'],
+    ['Coconut', 50, 'g', 'Coconut oil', 500, 'ml'],
+    ['Olive', 50, 'g', 'Olive oil', 500, 'ml'],
+    ['Ginger', 20, 'g', 'Ginger tea', 200, 'ml'],
+    ['Tomato', 300, 'g', 'Tomato soup', 500, 'g'],
+    ['Rice', 200, 'g', 'Rice noodles', 500, 'g'],
+    ['Rice', 200, 'g', 'Rice paper', 100, 'g'],
+    ['Onion', 100, 'g', 'Onion rings', 200, 'g'],
+    ['Chicken', 500, 'g', 'Chicken curry', 400, 'g'],
+    ['Lemon', 2, 'pcs', 'Lemon cake', 300, 'g'],
+    ['Coffee', 10, 'g', 'Coffee granules', 200, 'g'],
+    ['Almond', 50, 'g', 'Almond bread', 400, 'g']
+  ];
+  for (const [need, qty, unit, have, hqty, hunit] of blocked) {
+    const res = findMakeable([make(1, 'Dish', [{ name: need, qty, unit }])], [{ name: have, qty: hqty, unit: hunit }]);
+    assert.equal(res.canMake.length, 0, `${have} must not cover ${need}`);
+    assert.equal(res.needMore.length, 1, `${need} stays missing when only ${have} is owned`);
+    assert.equal(res.needMore[0].missing[0].qty, qty, `${have} adds no stock toward ${need}`);
+  }
+  // Sensible partial matches keep working.
+  const allowed = [
+    ['Chicken breast', 500, 'g', 'Chicken', 500, 'g'],
+    ['Rice', 250, 'g', 'Basmati rice', 300, 'g'],
+    ['olive oil', 30, 'ml', 'Oil', 100, 'ml'],
+    ['Black pepper', 2, 'g', 'Pepper', 20, 'g'],
+    ['Mixed vegetables', 200, 'g', 'Vegetables', 300, 'g'],
+    ['Coriander leaves', 20, 'g', 'Coriander', 50, 'g']
+  ];
+  for (const [need, qty, unit, have, hqty, hunit] of allowed) {
+    const res = findMakeable([make(1, 'Dish', [{ name: need, qty, unit }])], [{ name: have, qty: hqty, unit: hunit }]);
+    assert.equal(res.canMake.length, 1, `${have} should cover ${need}`);
+    assert.equal(res.needMore.length, 0);
+  }
+});

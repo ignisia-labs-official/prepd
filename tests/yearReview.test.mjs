@@ -157,3 +157,21 @@ test('review UI and share card build every year string from the data year, not a
   assert.equal(model.title, 'My 2031 in Prepd');
   assert.deepEqual(model.stats, [{ value: '3', label: 'Dinners planned' }]);
 });
+
+test('year in review counts only real logged values as eaten', () => {
+  const date = '2026-03-04';
+  const r = computeYearReview({
+    year: 2026,
+    mealPlans: [
+      { date, slot: 'lunch', recipeId: 10, logged: '0' },
+      { date, slot: 'lunch', recipeId: 11, logged: 0 },
+      { date, slot: 'lunch', recipeId: 12, logged: 1 },
+      { date, slot: 'dinner', recipeId: 13, logged: true },
+      { date, slot: 'dinner', recipeId: 14, logged: '1' }
+    ]
+  });
+  assert.equal(r.stats.find(s => s.id === 'eaten').value, 3);
+  assert.equal(r.stats.find(s => s.id === 'recipes').value, 3);
+  const none = computeYearReview({ year: 2026, mealPlans: [{ date, slot: 'lunch', recipeId: 10, logged: '0' }] });
+  assert.equal(none.stats.find(s => s.id === 'eaten'), undefined);
+});

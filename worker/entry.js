@@ -9,19 +9,47 @@ import { handleShort } from './short.js';
 
 const AUTH = new Set(['/auth/signin', '/auth/signup']);
 const AUTH_BODY_MAX = 65536;
+const RL_MEM = new Map();
+const RL_LIMIT = 300, RL_WINDOW = 60000;
 
 const fail = (status, msg) => new Response(JSON.stringify({ error: msg }), {
   status,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+  headers: {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=63072000'
+  }
 });
+
+// Rate limit for the public GET routes handled here and before handler.fetch, so they count
+// against the same 300/min per-visitor API budget as every other route. Uses the RL_API
+// binding when it exists, otherwise a fixed in-memory window like the main handler.
+export async function apiAllowed(req, env) {
+  let ip = 'x';
+  try { ip = await clientIp(req, env) } catch { }
+  const key = 'api:' + ip;
+  const b = env && env.RL_API;
+  if (b && typeof b.limit === 'function') {
+    try { const r = await b.limit({ key }); if (r && typeof r.success === 'boolean') return r.success } catch { }
+  }
+  const w = Math.floor(Date.now() / RL_WINDOW);
+  let e = RL_MEM.get(key);
+  if (!e || e.w < w) { RL_MEM.delete(key); e = { n: 0, w }; RL_MEM.set(key, e) }
+  const ok = (++e.n) <= RL_LIMIT;
+  if (RL_MEM.size > 2000) { for (const [k, v] of RL_MEM) if (v.w < w) RL_MEM.delete(k); while (RL_MEM.size > 2000) RL_MEM.delete(RL_MEM.keys().next().value) }
+  return ok;
+}
 
 // Public read of 4 and 5 star reviews with a username. GET only, no account needed.
 async function reviewsRead(req, env) {
   const o = req.headers.get('Origin') || '';
   const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
   const cors = o && allowed.includes(o) ? { 'Access-Control-Allow-Origin': o, Vary: 'Origin' } : {};
-  const sec = { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...cors };
+  const sec = { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=63072000', ...cors };
   if (await proxyBlocked(req, env)) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...sec, 'Cache-Control': 'no-store' } });
+  if (!(await apiAllowed(req, env))) return new Response(JSON.stringify({ error: 'Too many requests. Wait a minute and try again.' }), { status: 429, headers: { ...sec, 'Cache-Control': 'no-store', 'Retry-After': '60' } });
   const u = new URL(req.url);
   try {
     const out = await publicReviews(env, { cursor: u.searchParams.get('cursor'), limit: u.searchParams.get('limit') });

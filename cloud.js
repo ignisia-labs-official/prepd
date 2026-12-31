@@ -4,9 +4,12 @@ import {collectDelta,applyRemote,clearUserData} from './db.js';
 import {clearAll as clearTimers} from './timers.js';
 import {forgetDynamic} from './i18n.js';
 export const enabled=!!cfg.API_URL;
-const OV=5e6,GZ_MIN=16384;
-// These match the Worker /sync limits: 128 KiB of JSON per stored item, 500 rows per request.
+const OV=5e6,GZ_MIN=16384,GZ_MAX=6e5;
+// These match the Worker /sync limits: 128 KiB of JSON per stored item, 500 rows per request,
+// and 600000 chars for the base64 gzip envelope (worker/sync-gzip.js MAX_COMPRESSED_CHARS).
 export const ROW_LIMIT=131072,CHUNK_ROWS=500,CHUNK_CHARS=4e5;
+// Tables that live in the family space when the user belongs to a family.
+export const SHARED_TABLES=['recipes','pantryItems','mealPlans','groceryList'];
 let user=null,lastError='',busy=null,again=false,touched=0,invalidated=false;
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null};
 const lsClear=p=>{try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(p))localStorage.removeItem(k)}}catch{}};
@@ -29,12 +32,16 @@ const drop=()=>{
 export const sessionLost=()=>{if(user)drop()};
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)};
 // Compress a large sync body before upload. The Worker reads this plain JSON envelope.
+// A chunk of poorly compressible multibyte text can gzip to an envelope over the Worker cap;
+// the plain JSON for a compliant chunk is always under the body cap, so fall back to it instead
+// of failing the same chunk on every sync.
 export async function encodeSyncBody(body){
   const raw=JSON.stringify(body||{});
   if(raw.length<=GZ_MIN||typeof CompressionStream==='undefined'||typeof Blob==='undefined'||typeof Response==='undefined')return raw;
   try{
     const gz=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-    return JSON.stringify({__sync_gz:b64(new Uint8Array(gz))});
+    const env=JSON.stringify({__sync_gz:b64(new Uint8Array(gz))});
+    return env.length>GZ_MAX?raw:env;
   }catch{return raw}
 }
 async function api(path,body,timeoutMs=20000){
@@ -262,9 +269,23 @@ export async function syncLoop({state,chunks,commit,send,apply,save,check,stamp}
   }catch(e){e.conflicts=dedupeConf(conflicts);throw e}
   return {pushed,pulled,top,conflicts:dedupeConf(conflicts)};
 }
+// State change for a shared-table resync: restart the pull cursor and mark the next run to send
+// every shared row and tombstone again under the current space (own account or family).
+export function resyncState(s){s.pull=0;s.push=0;delete s.pushAt;s.reshare=1;return s}
+// Call after a family is created, joined or left (before/around cloud.sync()). Rows edited while
+// in a family live under the family id on the server; this copies every local shared row and
+// tombstone into the new space and pulls what the new space holds. Never throws: offline or
+// signed out it returns 'off'.
+export async function resyncShared(){
+  if(!enabled||!user||!storedAccountMatches())return 'off';
+  if(busy){try{await busy}catch{}}
+  if(!user||!storedAccountMatches())return 'off';
+  ls(sk(),JSON.stringify(resyncState(st())));
+  return sync();
+}
 async function run(){
   if(!user||!storedAccountMatches())return 'off';
-  const s=st(),t0=Date.now(),{rows,commit}=await collectDelta(s.push,s.pushAt);
+  const s=st(),t0=Date.now(),reshare=s.reshare===1,{rows,commit}=await collectDelta(reshare?0:s.push,reshare?undefined:s.pushAt,reshare?SHARED_TABLES:undefined);
   const {chunks,big}=planPush(rows),bigNames=big.map(b=>b.name).filter(Boolean).slice(0,10);
   let res;
   try{
@@ -274,6 +295,7 @@ async function run(){
     throw e;
   }
   commit(undefined,new Set(big.map(b=>b.t+'|'+b.id)));
+  if(reshare)delete s.reshare;
   s.pull=res.top;s.push=Math.max(+s.push||0,t0-1);delete s.pushAt;s.lastOk=Date.now();
   applyNotes(s,bigNames,res.conflicts.length?res.conflicts:null);ls(sk(),JSON.stringify(s));
   lastError='';return res.pulled?'pulled':res.pushed?'dirty':'same';

@@ -24,7 +24,7 @@ const posInt = v => { const n = Math.floor(+v); return Number.isFinite(n) && n >
 export function computeYearReview({ mealPlans = [], pantryItems = [], groceryList = [], saver = null, year = REVIEW_YEAR } = {}) {
   const plans = Array.isArray(mealPlans) ? mealPlans.filter(p => p && yearOfDate(p.date) === year) : [];
   const dinnersPlanned = plans.filter(p => p.slot === 'dinner').length;
-  const eaten = plans.filter(p => p.logged);
+  const eaten = plans.filter(p => p.logged === 1 || p.logged === true || p.logged === '1');
   const recipesCooked = new Set(eaten.map(p => p.recipeId).filter(id => id !== undefined && id !== null && id !== '')).size;
   const months = new Map();
   for (const p of eaten) {

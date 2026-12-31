@@ -11,15 +11,15 @@ export const SECTION_LABELS = {
 
 const FROZEN = /\b(?:frozen|freezer|ice cream|ice loll(?:y|ies)|popsicles?)\b/i;
 const COCONUT_DRY = /\bcoconut (?:milk|cream|powder)\b/i;
-const NUT_BUTTER = /\b(?:peanut|almond|cashew|nut|seed)s?\s+butters?\b/i;
+const NUT_BUTTER = /\b(?:peanut|almond|cashew|nut|seed|cocoa|sunflower|soy|shea|apple)s?\s+butters?\b/i;
 const BUTTER_BEANS = /\bbutter beans?\b/i;
-const CANNED_PRODUCE = /\b(?:canned|tinned)\s+(?:tomato(?:es)?|beans?|corn|peas|fruit|vegetables?|chickpeas?|mushrooms?)\b/i;
+const CANNED_PRODUCE = /\b(?:canned|tinned)\s+(?:tomato(?:es)?|beans?|corn|peas|fruit|vegetables?|chickpeas?|mushrooms?|tuna|fish|meat|chicken|sardines?|salmon|poultry)\b/i;
 const MEAT = /\b(?:chicken|mutton|lamb|beef|pork|fish|prawns?|shrimps?|salmon|tuna|turkey|bacon|sausages?|ham|keema|mince|meat|seafood|poultry)\b/i;
 // Egg noodles and egg pasta are dry goods, not dairy.
 const DAIRY = /\b(?:milk|curd|yogh?urt|dahi|paneer|cheese|butter|cream|ghee|eggs?(?!\s*(?:noodles?|pasta|vermicelli)\b)|buttermilk)\b/i;
 // Prepared goods (sauces, ketchup, vinegar, jam, tea, powders, pastes) are shelf-stable dry goods,
 // even when their name starts with a fruit, vegetable or spice.
-const PREPARED = /\b(?:ketchup|sauces?|vinegar|jam|jelly|marmalade|chutney|pickles?|tea|coffee|powder|masala|paste|extract|essence|seasoning|puree)\b/i;
+const PREPARED = /\b(?:ketchup|sauces?|vinegar|jam|jelly|marmalade|chutney|pickles?|tea|coffee|powder|masala|paste|extract|essence|seasoning|puree|stock|broths?|bouillons?|soups?|chips|crisps|flakes)\b/i;
 const PRODUCE = new RegExp('\\b(?:' + [
   'onions?', 'potatoes?', 'potato', 'tomatoes?', 'tomato', 'garlic', 'ginger',
   'green chil(?:i|li|ly|ies|es)s?', 'red chil(?:i|li|ly|ies|es)s?', 'chil(?:i|li|ly|ies|es)(?!\\s*(?:powder|flakes|sauce|paste))',
@@ -47,12 +47,12 @@ export function grocerySection(itemOrName) {
   // Plant milks and nut butters are shelf goods, not dairy.
   if (COCONUT_DRY.test(name) || NUT_BUTTER.test(name)) return 'dry';
   if (PREPARED.test(name)) return 'dry';
+  // Tinned fish, meat and vegetables live in dry goods even though the meat or vegetable name is in them.
+  if (CANNED_PRODUCE.test(name)) return 'dry';
   if (MEAT.test(text)) return 'meat';
   // Butter beans are a vegetable, not dairy.
   if (BUTTER_BEANS.test(name)) return 'produce';
   if (DAIRY.test(text)) return 'dairy';
-  // Tinned vegetables live in dry goods even though the vegetable name is in them.
-  if (CANNED_PRODUCE.test(name)) return 'dry';
   if (PRODUCE.test(name) && !PRODUCE_GUARD.test(name)) return 'produce';
   // Produce categories on unknown items still count as produce.
   if (/\b(?:produce|vegetables?|fruits?|fresh herbs?)\b/i.test(category) && !PRODUCE_GUARD.test(text)) return 'produce';

@@ -105,3 +105,29 @@ test('formatEstimate shows a whole-dollar rough total', () => {
   assert.equal(formatEstimate(NaN), '$0');
   assert.equal(formatEstimate('12.2'), '$12');
 });
+
+test('cost uses whole packs only, matching the grocery list display', () => {
+  assert.equal(packCount({ pkg: { n: 'bag', size: 1000, unit: 'g' }, packs: 0.2 }), 1);
+  assert.equal(packCount({ pkg: { n: 'bag', size: 1000, unit: 'g' }, packs: 2.01 }), 3);
+  assert.equal(packCount({ pkg: { n: 'bag' }, packs: -3 }), 1);
+  assert.equal(packCount({ pkg: { n: 'bag' }, packs: 'abc' }), 1);
+  assert.equal(packCount({ pkg: { n: 'bag' }, packs: 1e12 }), 10000);
+  const est = estimateWeekly([{ name: 'Tomato puree', packs: 0.2, pkg: { n: 'pack', size: 1000, unit: 'g' } }], { 'tomato puree': 100 });
+  assert.deepEqual(est, { total: 100, priced: 1, missing: 0, count: 1 });
+});
+
+test('audit regression: stocks, soups, plant butters, chips, flakes and tinned fish are dry goods', () => {
+  const dry = ['chicken stock', 'beef broth', 'fish stock', 'vegetable stock', 'chicken soup', 'tomato soup',
+    'cocoa butter', 'sunflower butter', 'soy butter', 'potato chips', 'banana chips', 'chilli flakes',
+    'canned tuna', 'tinned fish', 'tinned meat', 'canned chicken'];
+  for (const name of dry) assert.equal(grocerySection(name), 'dry', name);
+  // Fresh meat, dairy, eggs and butter beans keep their own sections.
+  assert.equal(grocerySection('tuna'), 'meat');
+  assert.equal(grocerySection('chicken breast'), 'meat');
+  assert.equal(grocerySection('butter'), 'dairy');
+  assert.equal(grocerySection('cocoa'), 'other');
+  assert.equal(grocerySection('potato'), 'produce');
+  assert.equal(grocerySection('banana'), 'produce');
+  assert.equal(grocerySection('butter beans'), 'produce');
+  assert.equal(grocerySection('egg noodles'), 'dry');
+});

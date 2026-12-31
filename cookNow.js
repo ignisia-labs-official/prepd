@@ -18,7 +18,8 @@ const defaultStaple = i => i?.staple === true || i?.taste === true || STAPLE_RE.
 // so "basmati rice" covers "rice" but "coconut milk" never covers "milk".
 const GUARD_WORDS = new Set(['flour', 'butter', 'milk', 'cream', 'cheese', 'powder', 'sauce', 'paste', 'juice', 'stock', 'broth',
   'extract', 'essence', 'seeds', 'sugar', 'syrup', 'vinegar', 'ketchup', 'puree', 'jam', 'spread', 'curd', 'yogurt',
-  'rice', 'corn', 'almond', 'soy', 'oat', 'coconut', 'peanut', 'wheat', 'gram', 'potato', 'tapioca']);
+  'rice', 'corn', 'almond', 'soy', 'oat', 'coconut', 'peanut', 'wheat', 'gram', 'potato', 'tapioca',
+  'oil', 'chocolate', 'cocoa', 'noodles', 'noodle', 'pasta', 'macaroni', 'spaghetti', 'vermicelli', 'soup', 'bouillon', 'cube', 'cubes', 'gravy', 'curry', 'tea', 'coffee', 'chips', 'crisps', 'candy', 'sweets', 'cake', 'mix', 'dough', 'batter', 'bread', 'breadcrumbs', 'crumbs', 'flakes', 'seasoning', 'granules', 'paper', 'wrapper', 'wrappers', 'rings', 'sticks']);
 // At most one insertion, deletion or substitution between two spellings.
 function withinOneEdit(a, b) {
   if (a === b) return true;

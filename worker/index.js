@@ -115,13 +115,16 @@ async function rlExec(env,mode,sql,...p){
     return go();
   }
 }
-const once=async(env,t)=>(await rlExec(env,'run','INSERT OR IGNORE INTO rl(k,n,w) VALUES(?,1,?)','ch:'+await sha(t),Math.floor(Date.now()/6e4)+10)).meta.changes===1;
+// Delete rate-limit rows from old windows so attacker-chosen keys cannot grow the table forever.
+// A ch: row carries w = minute + 10 and survives at least 15 minutes, past the 5 minute token expiry.
+const pruneRl=(env,w)=>rlExec(env,'run','DELETE FROM rl WHERE w<?',w-5).catch(()=>{});
+const once=async(env,t)=>{const w=Math.floor(Date.now()/6e4)+10,ins=(await rlExec(env,'run','INSERT OR IGNORE INTO rl(k,n,w) VALUES(?,1,?)','ch:'+await sha(t),w)).meta.changes===1;if(ins)await pruneRl(env,w);return ins};
 // Fixed-window limiter. An optional max overrides the default for a bucket; buckets with an
 // override always use the rl table or memory so they can be stricter than the RL_* bindings.
 async function limit(c,kind,id,max){
   const {env}=c,[bn,def]=LIM[kind],who=id==null?(c.ip||'x'):id,k=kind+':'+who,w=Math.floor(Date.now()/6e4),cap=max||def;let ok=true;
   if(env[bn]&&!max)ok=(await env[bn].limit({key:k})).success;
-  else if(kind==='auth'){const r=await rlExec(env,'first','INSERT INTO rl(k,n,w) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN w<excluded.w THEN 1 ELSE n+1 END,w=excluded.w RETURNING n',k,w);ok=(r?.n||0)<=cap}
+  else if(kind==='auth'){const r=await rlExec(env,'first','INSERT INTO rl(k,n,w) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN w<excluded.w THEN 1 ELSE n+1 END,w=excluded.w RETURNING n',k,w);if(r&&r.n===1)await pruneRl(env,w);ok=(r?.n||0)<=cap}
   else{
     let e=MEM.get(k);if(!e||e.w<w){MEM.delete(k);e={n:0,w};MEM.set(k,e)}
     ok=(++e.n)<=cap;
@@ -240,7 +243,7 @@ H['/auth/recovery-new']=async c=>{
   return {ok:1,codes:await issueRecoveryCodes(env,u.id,true)};
 };
 H['/auth/delete']=async c=>{
-  const {env}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,st=[];
+  const {env}=c;await H['/auth/verify'](c);const u=await who(c),id=u.id,uk=String(u.name||'').toLowerCase(),st=[];
   try{await ensureRecovery(env);await ensureSignups(env)}catch{}
   const tables=new Set((await all(env,"SELECT name FROM sqlite_master WHERE type='table'")).map(r=>r.name));
   const hasInv=tables.has('family_invites'),handled=new Set();
@@ -266,13 +269,19 @@ H['/auth/delete']=async c=>{
   for(const f of await all(env,'SELECT id FROM families WHERE owner_id=?',id))hand(f.id);
   st.push(env.DB.prepare('DELETE FROM family_members WHERE user_id=?').bind(id));
   if(hasInv)st.push(env.DB.prepare('DELETE FROM family_invites WHERE from_user=? OR to_user=?').bind(id,id));
-  st.push(env.DB.prepare("DELETE FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'").bind(id,id));
+  st.push(env.DB.prepare("DELETE FROM unit_profiles WHERE name_key>=?1||':' AND name_key<?1||';'").bind(id));
   for(const t of ['sync_rows','sessions','passkeys','push_subs','push_state','corr_votes'])st.push(env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id));
   if(!tables.has('recipe_uses'))await run(env,'CREATE TABLE IF NOT EXISTS recipe_uses(recipe_id TEXT NOT NULL, user_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(recipe_id, user_id))');
   st.push(env.DB.prepare('DELETE FROM recipe_uses WHERE user_id=?').bind(id));
   if(tables.has('recovery_codes'))st.push(env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(id));
   if(tables.has('signup_events'))st.push(env.DB.prepare('DELETE FROM signup_events WHERE user_id=?').bind(id));
   if(tables.has('user_feedback'))st.push(env.DB.prepare('DELETE FROM user_feedback WHERE user_id=?').bind(id));
+  // Rate-limit rows can hold the deleted username (and the user id) in their keys; remove them too.
+  if(tables.has('rl')){
+    const rk=['auth:su:'+uk,'auth:u:'+uk,'auth:r:'+uk,'auth:pkr:'+uk,'auth:'+id,'auth:rn:'+id,'auth:pkreg:'+id];
+    for(const p of await all(env,'SELECT credential_id FROM passkeys WHERE user_id=?',id))rk.push('auth:pkv:'+await sha(p.credential_id));
+    st.push(env.DB.prepare(`DELETE FROM rl WHERE k IN (${rk.map(()=>'?').join(',')})`).bind(...rk));
+  }
   st.push(env.DB.prepare('DELETE FROM users WHERE id=?').bind(id));
   await env.DB.batch(st);c.clearSession();
   try{await purgeUserCodes(env,id)}catch{}
@@ -284,7 +293,8 @@ H['/sync']=async c=>{
   const {env,b}=c,u=await who(c),dev=cs(b.dev,40),cap=Date.now()+864e5,since=Math.max(0,Math.min(cap*1000,+b.since||0));
   if(!dev)throw new E('Bad request');
   const uniq=new Map();
-  for(const r of Array.isArray(b.rows)?b.rows.slice(0,500):[]){
+  if(Array.isArray(b.rows)&&b.rows.length>500)throw new E('Too many rows in one sync request.',413);
+  for(const r of Array.isArray(b.rows)?b.rows:[]){
     if(!r||!TBL.has(r.t)||r.id==null||String(r.id).length>60)continue;
     if(r.t==='settings'&&BADKEY.has(String(r.id)))continue;
     const d=r.d?1:0;
@@ -328,8 +338,8 @@ H['/sync']=async c=>{
   }
   const userRows=[],famRows=[];
   for(const r of rows)(fid&&SHARED_TBL.has(r.t)?famRows:userRows).push(r);
-  const selU=env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(u.id,since,dev);
-  const selF=fid?env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND dev!=?3 ORDER BY st LIMIT 501').bind(fid,since,dev):null;
+  const selU=env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND (dev IS NULL OR dev!=?3) ORDER BY st LIMIT 501').bind(u.id,since,dev);
+  const selF=fid?env.DB.prepare('SELECT t,id,u,del d,data v,st FROM sync_rows WHERE user_id=?1 AND st>?2 AND (dev IS NULL OR dev!=?3) ORDER BY st LIMIT 501').bind(fid,since,dev):null;
   const stmts=[],ts=Date.now()*1000;
   if(userRows.length)stmts.push(env.DB.prepare(INS).bind(u.id,ts,dev,JSON.stringify(userRows)));
   const uIdx=stmts.length;stmts.push(selU);
@@ -438,7 +448,7 @@ H['/profile/put']=async c=>{
   const k=cs(c.b.key,80),pk=(u.id+':'+k).slice(0,120),pc=+c.b.pc>0&&+c.b.pc<5000?+c.b.pc:null,d=+c.b.d>0&&+c.b.d<20?+c.b.d:null;
   if(k&&(pc||d)){
     const ex=await first(c.env,'SELECT 1 x FROM unit_profiles WHERE name_key=?',pk);
-    if(!ex){const n=await first(c.env,"SELECT COUNT(*) n FROM unit_profiles WHERE substr(name_key,1,length(?)+1)=?||':'",u.id,u.id);if((n?.n||0)>=AUX_CAP)throw new E('Too many saved unit entries. Remove some first.',413)}
+    if(!ex){const n=await first(c.env,"SELECT COUNT(*) n FROM unit_profiles WHERE name_key>=?1||':' AND name_key<?1||';'",u.id);if((n?.n||0)>=AUX_CAP)throw new E('Too many saved unit entries. Remove some first.',413)}
     await run(c.env,'INSERT INTO unit_profiles(name_key,pc,d) VALUES(?,?,?) ON CONFLICT(name_key) DO UPDATE SET pc=COALESCE(excluded.pc,unit_profiles.pc),d=COALESCE(excluded.d,unit_profiles.d)',pk,pc,d);
   }
   return {ok:1};

@@ -207,17 +207,20 @@ db.appSettings.hook('creating',(pk,o,tx)=>{if(isRemoteTx(tx)||!o)return;if(!bk(o
 });
 db.appSettings.hook('updating',(m,pk,o,tx)=>{if(isRemoteTx(tx))return;if(!bk(pk)){if(!LOCAL_SETTING.test(pk))mark('settings',pk);scheduleAutoBackup()}return {_u:nextStamp(o&&o._u)}});
 db.appSettings.hook('deleting',(pk,o,tx)=>{if(isRemoteTx(tx)||bk(pk)||LOCAL_SETTING.test(pk))return;markGone('settings',pk,nextStamp(o&&o._u));markDeleteIntent();scheduleAutoBackup()});
-export async function collectDelta(since,at){
+// `onlyTables` (optional) limits the delta to the listed data tables and skips settings. The client
+// uses it after a family change to re-upload every shared row and tombstone under the new space.
+export async function collectDelta(since,at,onlyTables){
   await loadTombstones();
-  const t0=now(),full=fullScan||(!since&&!at),out=[],keys=[...dirty.keys()];
+  const only=Array.isArray(onlyTables)&&onlyTables.length?onlyTables.filter(t=>TABLES.includes(t)):null,tables=only||TABLES,whole=!only;
+  const t0=now(),full=fullScan||(!since&&!at),out=[],keys=[...dirty.keys()].filter(k=>tables.includes(k.slice(0,k.indexOf('|'))));
   if(full){
-    const [rows,st]=await Promise.all([Promise.all(TABLES.map(t=>db[t].toArray())),db.appSettings.toArray()]),all=!since&&!at;
+    const [rows,st]=await Promise.all([Promise.all(tables.map(t=>db[t].toArray())),whole?db.appSettings.toArray():[]]),all=!since&&!at;
     // New for this device: edited after the saved push cursor (edit time, then table|id), or still dirty.
     // A dirty row is always sent, so a row with an older timestamp can never be dropped by a moved cursor.
     const after=(u,key)=>all||u>since||(u===since&&!!at&&key>at);
-    TABLES.forEach((t,i)=>{for(const r of rows[i]){const u=r._u||0,key=t+'|'+r.id;if(after(u,key)||dirty.has(key))out.push({t,id:String(r.id),u,d:0,v:r})}});
-    for(const s of st){if(LOCAL_SETTING.test(s.key))continue;const u=s._u||0,key='settings|'+s.key;if(after(u,key)||dirty.has(key))out.push({t:'settings',id:s.key,u,d:0,v:s})}
-    for(const t of [...TABLES,'settings'])for(const [id,ts] of Object.entries(tomb[t]||{})){const key=t+'|'+id;if(after(ts,key)||dirty.has(key))out.push({t,id,u:ts,d:1,v:null})}
+    tables.forEach((t,i)=>{for(const r of rows[i]){const u=r._u||0,key=t+'|'+r.id;if(after(u,key)||dirty.has(key))out.push({t,id:String(r.id),u,d:0,v:r})}});
+    if(whole)for(const s of st){if(LOCAL_SETTING.test(s.key))continue;const u=s._u||0,key='settings|'+s.key;if(after(u,key)||dirty.has(key))out.push({t:'settings',id:s.key,u,d:0,v:s})}
+    for(const t of [...TABLES,'settings'])for(const [id,ts] of Object.entries(tomb[t]||{})){if(!whole&&!tables.includes(t))continue;const key=t+'|'+id;if(after(ts,key)||dirty.has(key))out.push({t,id,u:ts,d:1,v:null})}
   }else{
     const by={};
     for(const k of keys){const i=k.indexOf('|');(by[k.slice(0,i)]||(by[k.slice(0,i)]=[])).push(k.slice(i+1))}
@@ -238,7 +241,7 @@ export async function collectDelta(since,at){
       for(const r of sent){const k=r.t+'|'+r.id,d=dirty.get(k);if(d!==undefined&&d<=t0)dirty.delete(k)}
     }else{
       for(const k of keys)if(dirty.get(k)<=t0&&!(keep&&keep.has(k)))dirty.delete(k);
-      if(full)fullScan=false;
+      if(full&&whole)fullScan=false;
     }
   }};
 }

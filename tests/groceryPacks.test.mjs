@@ -102,3 +102,18 @@ test('pantry fill text uses clean amounts, never "~N/10ths full"', () => {
     }
   }
 });
+
+test('D8: grocery rows keep the item unit and sensible pack guesses', t => {
+  setPrefs({ packs: {}, staples: [] });
+  t.after(reset);
+  assert.deepEqual(pkgFor({ name: 'Rice vinegar', unit: 'ml' }), { n: 'bottle', size: 500, unit: 'ml' });
+  assert.deepEqual(groceryText({ name: 'Rice vinegar', qty: 250, unit: 'ml' }), {
+    title: '1 bottle (500 ml) · Rice vinegar', sub: 'needs 250 ml'
+  });
+  const ghee = groceryText({ name: 'Ghee', qty: 200, unit: 'g' });
+  assert.equal(ghee.title, '1 jar (500 ml) · Ghee');
+  assert.equal(ghee.sub, 'needs 200 g', 'a gram need is not relabelled in millilitres');
+  assert.deepEqual(pkgFor({ name: 'Butter beans', unit: 'g' }), { n: 'can', size: 400, unit: 'g' });
+  assert.deepEqual(pkgFor({ name: 'Milk chocolate', unit: 'g' }), { n: 'bar', size: 100, unit: 'g' });
+  assert.deepEqual(pkgFor({ name: 'Rice paper', unit: 'g' }), { n: 'pack', size: 250, unit: 'g' });
+});

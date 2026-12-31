@@ -53,9 +53,9 @@ const nk0=n=>{
 };
 const PK=[
 [/coconut milk/,'can',400,'ml'],[/ice[- ]?cream/,'tub',500,'ml'],[/noodles?|pasta|spaghetti|macaroni|vermicelli/,'pack',250,'g'],[/besan|gram flour/,'pack',500,'g'],[/atta|whole wheat flour|wheat flour/,'bag',5000,'g'],[/rice flour/,'pack',500,'g'],
-[/maida|all[- ]purpose flour|flour/,'bag',1000,'g'],[/semolina|rava|suji|sooji|poha|oats/,'pack',500,'g'],[/rice/,'bag',5000,'g'],[/sugar/,'bag',1000,'g'],
+[/maida|all[- ]purpose flour|flour/,'bag',1000,'g'],[/semolina|rava|suji|sooji|poha|oats/,'pack',500,'g'],[/rice paper|rice cakes?/,'pack',250,'g'],[/vinegar|\bsauces?\b|juice|nectar|syrup|broth|stock/,'bottle',500,'ml'],[/rice/,'bag',5000,'g'],[/sugar/,'bag',1000,'g'],
 [/jaggery/,'pack',500,'g'],[/\bsalt\b/,'pack',1000,'g'],[/dal\b|lentil|moong|toor|chana|masoor|urad|rajma|chickpea/,'pack',1000,'g'],
-[/milk/,'carton',1000,'ml'],[/curd|yogh?urt|dahi/,'tub',500,'g'],[/paneer/,'pack',200,'g'],[/butter/,'pack',200,'g'],[/cheese/,'pack',200,'g'],
+[/milk chocolate|chocolate bar/,'bar',100,'g'],[/milk/,'carton',1000,'ml'],[/curd|yogh?urt|dahi/,'tub',500,'g'],[/paneer/,'pack',200,'g'],[/butter beans?/,'can',400,'g'],[/butter/,'pack',200,'g'],[/cheese/,'pack',200,'g'],
 [/cream/,'carton',200,'ml'],[/ghee/,'jar',500,'ml'],[/\boil\b/,'bottle',1000,'ml'],[/\beggs?\b/,'tray',600,'g'],[/onion|potato/,'bag',2000,'g'],
 [/tomato/,'pack',1000,'g'],[/ginger|garlic|green chil/,'pack',100,'g'],[/^curry$|curry leaves?|curry leaf/,'bunch',30,'g'],[/coriander leaves|cilantro|\bmint\b/,'bunch',100,'g'],
 [/spinach|palak|methi|fenugreek leaves/,'bunch',250,'g'],[/chicken/,'pack',1000,'g'],[/mutton|lamb|beef|pork/,'pack',500,'g'],[/fish|prawn|shrimp/,'pack',500,'g'],
@@ -84,10 +84,12 @@ export function groceryText(g){
   if(!p){const q=wholeQty(g.qty);return {title:g.name,sub:`${q} ${unitText(g.unit,q)}`}}
   const rawPacks=Number(g.packs);
   const packs=rawPacks>0?Math.max(1,Math.ceil(rawPacks-1e-9)):Math.max(1,Math.ceil((g.qty*gp(g.unit,g.name))/(p.size*gp(p.unit||baseUnit(g.unit),g.name))-1e-6));
-  const bu=baseUnit(p.unit||baseUnit(g.unit)),needQty=convertAmount(g.qty,g.unit,bu,g.name),q=wholeQty(Number.isFinite(needQty)?needQty:g.qty);
-  return {title:`${packs} ${plural(p.n,packs)} (${sizeText(p.size,p.unit)}) · ${g.name}`,sub:`needs ${q} ${unitText(bu,q)}`};
+  // Show the need in a unit the row can be checked against: spoons and cups keep the pack's base unit,
+  // measured items keep their own base unit (200 g of ghee must not read "needs 200 ml").
+  const gu=UNITS.includes(g.unit)?g.unit:'g',ibu=baseUnit(gu),pbu=baseUnit(p.unit||ibu),subU=['tsp','tbsp','cup'].includes(gu)?pbu:ibu,needQty=convertAmount(g.qty,gu,subU,g.name),q=wholeQty(Number.isFinite(needQty)?needQty:g.qty);
+  return {title:`${packs} ${plural(p.n,packs)} (${sizeText(p.size,p.unit)}) · ${g.name}`,sub:`needs ${q} ${unitText(subU,q)}`};
 }
-export const isStaple=i=>{const n=(i.name||i.canonical_name||'').trim();return !!i.staple||extra.has(nk(n))||/^((tap|cold|hot|warm|boiling|filtered|cool|lukewarm|plain|running)\s+)?water$|^ice(\s+cubes?)?$/i.test(n)};
+export const isStaple=i=>{const obj=!!i&&typeof i==='object',n=String(obj?(i.name||i.canonical_name||''):(i??'')).trim();return (obj&&!!i.staple)||extra.has(nk(n))||/^((tap|cold|hot|warm|boiling|filtered|cool|lukewarm|plain|running)\s+)?water$|^ice(\s+cubes?)?$/i.test(n)};
 const notifOK=()=>typeof Notification!=='undefined'&&Notification.permission==='granted';
 const skip=i=>isStaple(i)||i.taste;
 export const planScale=(p,r)=>p.portions!=null?p.portions/(r.servings||1):(p.scale||1);
@@ -95,13 +97,21 @@ const safeNum=(v,def=0)=>{const n=Number(v);return Number.isFinite(n)?n:def};
 const sumMacros=(ings,scale)=>ings.reduce((a,i)=>{const m=i&&typeof i==='object'?i.macros:null;if(!m||typeof m!=='object')return a;
   for(const k of['calories','protein','carbs','fat'])a[k]+=Math.max(0,safeNum(m[k]))*scale;return a},{calories:0,protein:0,carbs:0,fat:0});
 
-export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMeal=true,store=db}={}){
+export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMeal=true,store=db,planId=null}={}){
   const d=store||db;
   const r=await d.recipes.get(recipeId);if(!r)throw new Error('Recipe not found');
   const rawScale=safeNum(portionScale,1),scale=rawScale>0?Math.min(rawScale,1000):1;
   const ings=Array.isArray(r.ingredients)?r.ingredients:[];
   const missing=[];
-  await d.transaction('rw',d.pantryItems,d.nutritionLogs,async()=>{
+  let alreadyLogged=false;
+  const claim=planId!=null&&d.mealPlans&&typeof d.mealPlans.get==='function'&&typeof d.mealPlans.update==='function';
+  const run=async()=>{
+    if(claim){
+      // Claim the meal in the same transaction: a second tap, tab or device sees logged=1 and skips the deduction and log.
+      const plan=await d.mealPlans.get(planId);
+      if(!plan||plan.logged){alreadyLogged=true;return}
+      await d.mealPlans.update(planId,{logged:1});
+    }
     const pantry=await d.pantryItems.toArray(),by=new Map(),puts=new Map(),dels=new Set();
     for(const p of Array.isArray(pantry)?pantry:[]){if(!p||typeof p!=='object')continue;const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
     for(const ing of ings){
@@ -124,8 +134,10 @@ export async function deductIngredientsFromPantry(recipeId,portionScale=1,{logMe
     if(dels.size)await d.pantryItems.bulkDelete([...dels]);
     if(puts.size)await d.pantryItems.bulkPut([...puts.values()]);
     if(logMeal)await d.nutritionLogs.add({date:today(),recipeId,name:r.name,...sumMacros(ings,scale)});
-  });
-  return {missing};
+  };
+  if(claim)await d.transaction('rw',d.mealPlans,d.pantryItems,d.nutritionLogs,run);
+  else await d.transaction('rw',d.pantryItems,d.nutritionLogs,run);
+  return alreadyLogged?{missing:[],alreadyLogged:true}:{missing};
 }
 
 // Pure decision step for the automatic grocery rows. It only ever adds rows or updates an
@@ -161,7 +173,9 @@ export function planAutoGrocery({shortages=[],rows=[],memory={}}={}){
 const sameMem=(a,b)=>{const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>a[k]===b[k])};
 
 export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=false,store=db}={}){
-  const d=store||db,end=new Date(Date.now()+forecastHours*36e5).toLocaleDateString('sv'),start=today();
+  // Bad forecast values must not widen the window (an invalid date string-compares as "every future plan").
+  const fh=Number(forecastHours),hours=Number.isFinite(fh)?Math.min(24*366,Math.max(1,fh)):24;
+  const d=store||db,end=new Date(Date.now()+hours*36e5).toLocaleDateString('sv'),start=today();
   const [allPlans,allPantry]=await Promise.all([d.mealPlans.toArray(),d.pantryItems.toArray()]);
   const planned=(Array.isArray(allPlans)?allPlans:[]).filter(p=>p&&p.date>=start&&p.date<=end),pantry=Array.isArray(allPantry)?allPantry:[];
   const live=planned.filter(p=>!p.logged),ids=[...new Set(live.map(p=>p.recipeId))];
@@ -169,10 +183,11 @@ export async function checkUpcomingMenuShortages(forecastHours=24,{addToGrocery=
   const recs=new Map((recRows||[]).filter(Boolean).map(r=>[r.id,r])),need=new Map(),have=new Map();
   for(const p of live){
     const r=recs.get(p.recipeId);if(!r)continue;const sc=planScale(p,r);
-    for(const i of (Array.isArray(r.ingredients)?r.ingredients:[])){if(!i||skip(i))continue;const k=nk(i.name);
-      const e=need.get(k)||need.set(k,{name:i.name,unit:i.unit,qty:0}).get(k);e.qty+=i.qty*sc*gp(i.unit,i.name)}
+    for(const i of (Array.isArray(r.ingredients)?r.ingredients:[])){if(!i||typeof i!=='object'||skip(i))continue;const q=Number(i.qty);if(!Number.isFinite(q)||q<=0)continue;const k=nk(i.name);if(!k)continue;
+      const add=q*sc*gp(i.unit,i.name);if(!Number.isFinite(add)||add<=0)continue;
+      const e=need.get(k)||need.set(k,{name:i.name,unit:i.unit,qty:0}).get(k);e.qty+=add}
   }
-  for(const p of pantry){if(!p)continue;const k=nk(p.name);have.set(k,(have.get(k)||0)+p.qty*gp(p.unit,p.name))}
+  for(const p of pantry){if(!p||typeof p!=='object')continue;const q=Number(p.qty);if(!Number.isFinite(q)||q<0)continue;const k=nk(p.name);if(!k)continue;const add=q*gp(p.unit,p.name);if(!Number.isFinite(add))continue;have.set(k,(have.get(k)||0)+add)}
   const shortages=[];
   for(const [k,n] of need){
     const h=have.get(k)||0;
@@ -227,30 +242,49 @@ export function convertMetricToFractionalUI(remainingQuantity,totalCapacity){
   return `${Math.round(r*100)}% full`;
 }
 
-export async function stockInMany(list){
-  if(!list.length)return;
-  const pan=await db.pantryItems.toArray(),by=new Map(),upd=new Map(),adds=[];
-  for(const p of pan){const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
-  for(const {name,qty,unit,o={}} of list){
-    const s=stamp(name,o),k=nk(name),arr=by.get(k)||by.set(k,[]).get(k),p=arr.find(x=>!x.expiry||Math.abs(diffD(x.expiry,s.expiry))<=2);
-    if(p){
-      const nq=p.qty+qty*gp(unit,name)/gp(p.unit,name);
-      Object.assign(p,{qty:nq,capacity:Math.max(p.capacity||0,nq),expiry:p.expiry||s.expiry,bought:p.bought||s.bought,loc:p.loc||s.loc});
-      if(p.id!=null)upd.set(p.id,p);
-    }else{const n={name,qty,unit,capacity:qty,...s};arr.push(n);adds.push(n)}
-  }
-  await db.transaction('rw',db.pantryItems,async()=>{
-    if(upd.size)await db.pantryItems.bulkPut([...upd.values()]);
-    if(adds.length)await db.pantryItems.bulkAdd(adds);
+export async function stockInMany(list,{store=db}={}){
+  const d=store||db;
+  if(!Array.isArray(list)||!list.length)return;
+  // Only finite, positive amounts and known units reach the pantry: a tampered shared row can never write NaN or a negative stock.
+  const clean=list.map(({name,qty,unit,o}={})=>({name:String(name??'').trim(),qty:Number(qty),unit:UNITS.includes(unit)?unit:'g',o:o&&typeof o==='object'?o:{}})).filter(x=>x.name&&Number.isFinite(x.qty)&&x.qty>0);
+  if(!clean.length)return;
+  await d.transaction('rw',d.pantryItems,async()=>{
+    const pan=await d.pantryItems.toArray(),by=new Map(),upd=new Map(),adds=[];
+    for(const p of (Array.isArray(pan)?pan:[])){if(!p||typeof p!=='object')continue;const k=nk(p.name);(by.get(k)||by.set(k,[]).get(k)).push(p)}
+    for(const {name,qty,unit,o} of clean){
+      const s=stamp(name,o),k=nk(name),arr=by.get(k)||by.set(k,[]).get(k),p=arr.find(x=>!x.expiry||Math.abs(diffD(x.expiry,s.expiry))<=2);
+      const per=gp(unit,name),cur=p?gp(p.unit,name):0;
+      if(p){
+        const add=qty*per/cur,nq=Number(p.qty)+add;
+        if(!Number.isFinite(per)||per<=0||!Number.isFinite(cur)||cur<=0||!Number.isFinite(add)||add<=0||!Number.isFinite(nq)||nq<=0)continue;
+        Object.assign(p,{qty:nq,capacity:Math.max(Number.isFinite(+p.capacity)?+p.capacity:0,nq),expiry:p.expiry||s.expiry,bought:p.bought||s.bought,loc:p.loc||s.loc});
+        if(p.id!=null)upd.set(p.id,p);
+      }else{const n={name,qty,unit,capacity:qty,...s};arr.push(n);adds.push(n)}
+    }
+    if(upd.size)await d.pantryItems.bulkPut([...upd.values()]);
+    if(adds.length)await d.pantryItems.bulkAdd(adds);
   });
 }
-export const stockIn=(name,qty,unit,o)=>stockInMany([{name,qty,unit,o}]);
+export const stockIn=(name,qty,unit,o,store)=>stockInMany([{name,qty,unit,o}],{store});
 
 export async function restockFromGrocery(id,opts={}){
-  const g=await db.groceryList.get(id);if(!g)return {pantry:false};
-  if(g.food===false||opts.skipPantry){await db.groceryList.delete(id);return {pantry:false}}
-  const pk=g.pkg&&g.packs,un=pk?(g.pkg.unit||baseUnit(g.unit)):g.unit,amt=pk?g.pkg.size*g.packs:g.qty;
-  await stockIn(g.name,amt,un);
-  await db.groceryList.delete(id);
+  const d=opts.store||db;
+  const g=await d.groceryList.get(id);if(!g)return {pantry:false};
+  if(g.food===false||opts.skipPantry){await d.groceryList.delete(id);return {pantry:false}}
+  // A grocery row can come from a shared family list, an old client or a backup: never trust packs/pkg/qty unchecked.
+  const name=String(g.name??'').trim(),gu=UNITS.includes(g.unit)?g.unit:'g',gq=Number(g.qty);
+  const size=g.pkg&&typeof g.pkg==='object'&&!Array.isArray(g.pkg)?Number(g.pkg.size):NaN;
+  const punit=g.pkg&&typeof g.pkg.unit==='string'?g.pkg.unit:baseUnit(gu);
+  const pkgOk=!!(g.pkg&&typeof g.pkg==='object'&&!Array.isArray(g.pkg)&&typeof g.pkg.n==='string'&&g.pkg.n.trim()&&Number.isFinite(size)&&size>0&&size<=1e6&&UNITS.includes(punit));
+  const raw=Number(g.packs);
+  let packs=Number.isFinite(raw)&&raw>0?Math.max(1,Math.ceil(raw-1e-9)):0;
+  if(!packs&&pkgOk&&Number.isFinite(gq)&&gq>0){
+    // Missing or bad packs on a valid pack: count whole packs the way the list shows them.
+    const per=size*gp(punit,g.name);
+    if(Number.isFinite(per)&&per>0)packs=Math.max(1,Math.ceil(gq*gp(gu,g.name)/per-1e-6));
+  }
+  const pk=pkgOk&&packs>0,amt=pk?size*packs:gq,un=pk?punit:gu;
+  if(name&&Number.isFinite(amt)&&amt>0)await stockInMany([{name,qty:amt,unit:un}],{store:d});
+  await d.groceryList.delete(id);
   return {pantry:true};
 }

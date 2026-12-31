@@ -7,8 +7,9 @@ export function priceKey(name) {
 
 export function packCount(item) {
   if (!item || typeof item !== 'object') return 1;
-  const n = +item.packs;
-  return item.pkg && Number.isFinite(n) && n > 0 ? n : 1;
+  // Whole packs only: the grocery list rounds up to whole packs, so the cost must use the same count.
+  const n = Math.ceil(+item.packs - 1e-9);
+  return item.pkg && Number.isFinite(n) && n > 0 ? Math.min(10000, n) : 1;
 }
 
 export function normalizePrices(raw) {

@@ -234,3 +234,30 @@ test('plural leaves and similar words normalise to one key', () => {
   assert.equal(nk('cloves'), 'clove', 'cloves is not turned into clof');
   assert.equal(nk('olives'), 'olive');
 });
+
+test('D4: a bad forecast value cannot widen the shortage window', async t => {
+  reset(); t.after(reset);
+  const far = new Date(Date.now() + 60 * 864e5).toLocaleDateString('sv');
+  const store = makeStore({ recipes: [recipe()], mealPlans: [plan({ date: far })], pantryItems: [] });
+  for (const bad of [NaN, Infinity, -Infinity, 'soon']) {
+    const out = await run(store, bad);
+    assert.equal(out.length, 0, `forecast ${String(bad)} falls back to 24 hours`);
+    assert.deepEqual(store.groceryList.rows, []);
+  }
+  // A wide explicit forecast still sees the plan.
+  const wide = await run(store, 24 * 60);
+  assert.equal(wide.length, 2);
+});
+
+test('D4: invalid ingredient and pantry quantities are skipped instead of poisoning the total', async t => {
+  reset(); t.after(reset);
+  const dal = { id: 2, name: 'Dal', servings: 2, steps: [], ingredients: [{ name: 'Toor dal', qty: undefined, unit: 'g' }, { name: 'Toor dal', qty: 50, unit: 'g' }, { name: 'Cumin', qty: '1,5', unit: 'tsp' }, { name: 'Salt', qty: -3, unit: 'g' }] };
+  const store = makeStore({ recipes: [dal], mealPlans: [plan({ recipeId: 2 })], pantryItems: [{ id: 21, name: 'Toor dal', qty: 'abc', unit: 'g' }] });
+  const out = await run(store);
+  assert.equal(out.length, 1, 'only the valid line counts');
+  assert.equal(out[0].name, 'Toor dal');
+  assert.equal(out[0].qty, 50);
+  assert.ok(out.every(s => Number.isFinite(s.qty) && s.qty > 0 && Number.isFinite(s.packs)));
+  assert.deepEqual(store.groceryList.rows.map(r => r.name), ['Toor dal']);
+  assert.equal(store.groceryList.rows[0].qty, 50);
+});

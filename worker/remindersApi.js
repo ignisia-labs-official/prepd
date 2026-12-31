@@ -1,7 +1,7 @@
 import { usualDays, nextReminderAt, pushSlotMinute, PUSH_DEFAULT_MINUTE, PUSH_MAX_WEEK } from '../reminders.mjs';
 import { normalizeSub, pushConfigured, sendPush } from './pushSend.js';
 import { buildTestReminder } from './pushTemplates.mjs';
-import { readLimitedText } from './net.js';
+import { readLimitedText, clientIp } from './net.js';
 
 export const PUSH_PATHS = new Set([
   '/push/save', '/push/delete', '/push/claim', '/push/test',
@@ -16,7 +16,13 @@ const MEM = new Map();
 
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), {
   status,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra }
+  headers: {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...extra
+  }
 });
 const first = (env, sql, ...p) => env.DB.prepare(sql).bind(...p).first();
 const all = async (env, sql, ...p) => (await env.DB.prepare(sql).bind(...p).all()).results || [];
@@ -191,7 +197,7 @@ async function accountDelete(req, env, b, res) {
 }
 
 async function guestRegister(req, env, b, res) {
-  const ip = req.headers.get('CF-Connecting-IP') || 'x';
+  const ip = await clientIp(req, env);
   if (!(await allow(env, '', 'pushreg:' + (await sha(ip)).slice(0, 20), 20, 3600000))) { res.status = 429; return { error: 'Too many requests. Wait a minute and try again.' } }
   const sub = normalizeSub(b.sub);
   if (!sub) { res.status = 400; return { error: 'Bad request' } }
@@ -335,7 +341,9 @@ async function testSend(req, env, b, res) {
 export async function handleReminderRoute(req, env, ctx, path) {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   if (!originAllowed(env, originOf(req))) return json({ error: 'Origin not allowed' }, 403);
-  const ip = req.headers.get('CF-Connecting-IP') || 'x';
+  // Key the API bucket on the visitor IP when the request came through the Vercel proxy
+  // (x-prepd-proxy + x-real-ip), not on the shared Vercel egress address.
+  const ip = await clientIp(req, env);
   if (!(await allow(env, 'RL_API', 'rapi:' + (await sha(ip)).slice(0, 20), 300))) {
     return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, { 'Retry-After': '60' });
   }
@@ -352,7 +360,7 @@ export async function handleReminderRoute(req, env, ctx, path) {
     else if (path === '/push/guest/update') out = await guestUpdate(req, env, b, res);
     else if (path === '/push/guest/delete') out = await guestDelete(req, env, b);
     else return json({ error: 'Not found' }, 404);
-    return json(out, res.status);
+    return json(out, res.status, res.status === 429 ? { 'Retry-After': '60' } : {});
   } catch (e) {
     console.error('reminder route failed', path, e && e.message);
     return json({ error: 'Something went wrong. Please try again.' }, 500);

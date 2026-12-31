@@ -50,7 +50,7 @@ const safeId = id => /^[A-Za-z0-9_-]{1,60}$/.test(String(id || '')) ? String(id)
 const clampQty = v => { v = +v; return Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0 };
 const normIngredients = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(i => i && typeof i.name === 'string').map(i => ({ name: clean(i.name), qty: clampQty(i.qty), unit: okUnit(String(i.unit || '')) })).filter(i => i.name);
 const normSteps = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(s => typeof s === 'string').map(s => cleanText(s, 1000)).filter(Boolean);
-const pwField = (id, ph, ac) => `<div style="position:relative"><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="128" style="padding-right:3rem"><button type="button" class="r" data-pv="1" aria-label="Show password" aria-pressed="false" style="position:absolute;right:.3rem;top:.25rem;padding:.55rem .6rem;color:var(--mute)">${ic('eye', 20)}</button></div>`;
+const pwField = (id, ph, ac) => `<div style="position:relative"><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="128" style="padding-inline-end:3rem"><button type="button" class="r" data-pv="1" aria-label="Show password" aria-pressed="false" style="position:absolute;inset-inline-end:.3rem;top:.25rem;padding:.55rem .6rem;color:var(--mute)">${ic('eye', 20)}</button></div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-pv]'); if (!b) return;
   e.stopPropagation();
@@ -544,7 +544,7 @@ async function surprise(slot, b, sh) {
   try { ({ f, bad } = await pickMeal(slot, t => busy(b, 1, t))) } catch (x) { er.textContent = x.message; busy(b, 0, lab); return }
   const draw = () => {
     const ingsBad = bad.filter(v => !v.title), by = new Map(ingsBad.map(v => [v.line, v]));
-    body.innerHTML = `<h3>${esc(f.title)}</h3><div class="note">${(l => l ? `From ${l} · ` : '')(link(f.url))}${f.lines.length} ingredients · ${f.steps.length} steps</div>${ingsBad.length ? `<div class="sus" style="margin:.2rem 0 .6rem">${ingsBad.length} ingredient${ingsBad.length > 1 ? 's don’t' : ' doesn’t'} fit your diet. Adding the meal swaps them or leaves them out.</div>` : ''}${bad.some(v => v.title) ? '<div class="sus" style="margin:.2rem 0 .6rem">The recipe name mentions something that doesn’t fit your diet. Check before adding.</div>' : ''}<ul style="margin:.2rem 0 .9rem;padding-left:1.2rem;line-height:1.5">${f.lines.map(x => { const v = by.get(x); return `<li>${esc(x)}${v ? `<div class="sus" style="margin:0">${esc(v.why)}${v.alts.length ? `. Swap: ${v.alts.map(esc).join(', ')}` : '. No direct swap, left out'}</div>` : ''}</li>` }).join('')}</ul><div class="err" id="er"></div><button id="yes" style="width:100%">${bad.length ? 'Add with swaps' : 'Add it'}</button><button class="g" id="again" style="width:100%;margin-top:.5rem">Show me another</button><button class="r" id="bk" style="width:100%">Back</button>`;
+    body.innerHTML = `<h3>${esc(f.title)}</h3><div class="note">${(l => l ? `From ${l} · ` : '')(link(f.url))}${f.lines.length} ingredients · ${f.steps.length} steps</div>${ingsBad.length ? `<div class="sus" style="margin:.2rem 0 .6rem">${ingsBad.length} ingredient${ingsBad.length > 1 ? 's don’t' : ' doesn’t'} fit your diet. Adding the meal swaps them or leaves them out.</div>` : ''}${bad.some(v => v.title) ? '<div class="sus" style="margin:.2rem 0 .6rem">The recipe name mentions something that doesn’t fit your diet. Check before adding.</div>' : ''}<ul style="margin:.2rem 0 .9rem;padding-inline-start:1.2rem;line-height:1.5">${f.lines.map(x => { const v = by.get(x); return `<li>${esc(x)}${v ? `<div class="sus" style="margin:0">${esc(v.why)}${v.alts.length ? `. Swap: ${v.alts.map(esc).join(', ')}` : '. No direct swap, left out'}</div>` : ''}</li>` }).join('')}</ul><div class="err" id="er"></div><button id="yes" style="width:100%">${bad.length ? 'Add with swaps' : 'Add it'}</button><button class="g" id="again" style="width:100%;margin-top:.5rem">Show me another</button><button class="r" id="bk" style="width:100%">Back</button>`;
   };
   draw();
   sh.el.onclick = async e => {
@@ -591,9 +591,12 @@ async function basicAddSheet(slot) {
     if (b.id === 'sur') return surprise(slot, b, sh);
     if (b.id !== 'go') return;
     const name = clean(sh.q('#nm').value); if (!name) return sh.q('#er').textContent = 'Give your meal a name.';
-    const same = rs.find(r => r.name.trim().toLowerCase() === name.toLowerCase());
-    const id = same ? same.id : await db.recipes.add({ name, ingredients: [], servings: 1, basic: true, steps: [] });
-    sh.close(); plan(slot, id, 1);
+    if (b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true;
+    try {
+      const same = rs.find(r => r.name.trim().toLowerCase() === name.toLowerCase());
+      const id = same ? same.id : await db.recipes.add({ name, ingredients: [], servings: 1, basic: true, steps: [] });
+      sh.close(); plan(slot, id, 1);
+    } catch (x) { delete b.dataset.busy; b.disabled = false; sh.q('#er').textContent = x.message || 'Couldn’t add that meal.' }
   };
 }
 async function basicMealSheet(id) {
@@ -620,7 +623,10 @@ function basicGrocerySheet() {
     if (e.target.id !== 'sv') return;
     const name = clean(sh.q('#nm').value), note = clean(sh.q('#nt').value, 60);
     if (!name) return sh.q('#er').textContent = 'What do you need?';
-    await db.groceryList.add({ name, note, qty: 1, unit: 'pcs', checked: 0, food: false, basic: true, listId: ACTIVE }); ghAdd(name, 1, 'pcs', note); sh.close(); render();
+    const btn = e.target.closest('#sv'); if (btn.dataset.busy) return; btn.dataset.busy = '1'; btn.disabled = true;
+    try {
+      await db.groceryList.add({ name, note, qty: 1, unit: 'pcs', checked: 0, food: false, basic: true, listId: ACTIVE }); ghAdd(name, 1, 'pcs', note); sh.close(); render();
+    } catch (x) { delete btn.dataset.busy; btn.disabled = false; sh.q('#er').textContent = x.message || 'Couldn’t add that item.' }
   };
 }
 async function addSheet(slot, pre, mid) {
@@ -628,7 +634,7 @@ async function addSheet(slot, pre, mid) {
   if (!KITCHEN) return basicAddSheet(slot);
   const label = SLOTS.find(s => s[0] === slot)[1].toLowerCase(), saved = await db.recipes.toArray();
   const FIND = 'Find recipe online';
-  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" aria-label="My portions" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${esc(r.id)}"><button class="r" data-r="${esc(r.id)}" style="flex:1;text-align:left;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${esc(r.id)}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
+  const sh = sheet(`<h3>Add ${label}</h3><input id="nm" value="${esc(pre || '')}" placeholder="Meal name, e.g. Paneer butter masala" autocomplete="off" maxlength="80"><button class="g" id="find" style="width:100%;margin-bottom:.5rem">${FIND}</button><button class="g" id="sur" style="width:100%;margin-bottom:.8rem">Surprise me</button><textarea id="tx" maxlength="5000" placeholder="Or paste ingredients, one per line&#10;2 eggs&#10;a splash of milk"></textarea><details class="fold" style="margin:.2rem 0 .8rem"><summary>Steps <span class="s" style="font-weight:500">optional</span></summary><textarea id="stx" maxlength="5000" placeholder="One step per line, e.g.&#10;Heat oil and add cumin.&#10;Simmer for 10 minutes." style="min-height:7rem"></textarea></details><div class="f" style="align-items:center"><span>This dish serves</span><input id="sr" type="number" min="1" step="1" value="1" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="pp" type="number" min="0.5" step="0.5" value="1" aria-label="My portions" style="margin:0"></div><div class="err" id="er"></div><button id="go" style="width:100%">Add meal</button>${saved.length ? `<h4>Saved meals</h4>${saved.map(r => `<div class="row" data-row="${esc(r.id)}"><button class="r" data-r="${esc(r.id)}" style="flex:1;text-align:start;color:var(--ink);padding:0"><b>${esc(r.name)}</b><div class="s">${kcal(r)} kcal · tap to add</div></button><button class="r" data-del="${esc(r.id)}" style="padding:.4rem .6rem">Delete</button></div>`).join('')}` : ''}`);
   const body = sh.q('.sb'), mainHTML = body.innerHTML; let rv, stash = {}; if (pre) setTimeout(() => sh.q('#find').click(), 0);
   const flag = it => { it.diet = diet.check(it.display || it.name, { uncertain: !!(it.unknown || it.review) }); return it };
   const draw = () => { body.innerHTML = `<h3>Check ingredients</h3><div class="note">From ${link(rv.url) || 'online'} · whole recipe${rv.steps?.length ? ` · ${rv.steps.length} steps found` : ''}. Fix anything that looks off. Prepd learns from your fixes.</div><input id="nm" aria-label="Meal name" value="${esc(rv.name)}" maxlength="80"><div class="f" style="align-items:center"><span>This dish serves</span><input id="yd" type="number" min="1" step="1" value="${esc(rv.yield)}" aria-label="This dish serves" style="margin:0"></div><div class="f" style="align-items:center;margin:.5rem 0 .8rem"><span>My portions</span><input id="mk" type="number" min="0.25" step="0.25" value="${esc(rv.making)}" aria-label="My portions" style="margin:0"></div>${rv.items.map((i, k) => `<div class="row rvr"><div class="t"><input class="ni${i.suspect ? ' warnb' : ''}" data-k="${k}" value="${esc(i.name)}" maxlength="80" aria-label="Ingredient name">${i.unknown ? '<div class="sus">Not recognised, so calories aren’t counted. Check the name.</div>' : i.suspect ? '<div class="sus">This might be wrong. Check the name.</div>' : ''}${i.alts?.length && (i.suspect || i.unknown) ? `<div class="alts">${i.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${i.diet ? `<div class="sus">Doesn’t fit your diet: ${esc(i.diet.why)}.${i.diet.alts.length ? ' Swap with:' : ' No direct swap. Remove it or edit the name.'}</div>${i.diet.alts.length ? `<div class="alts">${i.diet.alts.map(a => `<button class="cp" data-alt="${k}|${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}` : ''}<div class="s" style="margin-bottom:.4rem">${esc(i.display || '')}</div><div class="f"><input class="qi" data-k="${k}" type="number" step="any" inputmode="decimal" value="${q1(i.qty)}" aria-label="Amount">${unitSel('', okUnit(i.unit), `class="ui" data-k="${k}" aria-label="Unit"`)}</div></div><button class="r" data-rm="${k}" aria-label="Remove">✕</button></div>`).join('')}<div class="err" id="er"></div><button id="ok" style="width:100%">Add meal</button><button class="g" id="back" style="width:100%;margin-top:.5rem">Back</button>` };
@@ -673,8 +679,11 @@ async function addSheet(slot, pre, mid) {
       const name = clean(rv.name); if (!name) return er.textContent = 'Give your meal a name.';
       if (!items.length) return er.textContent = 'Keep at least one ingredient.';
       if (diet.strict() && items.some(i => i.diet)) return er.textContent = 'Swap or remove the flagged ingredients first, or turn off strict mode in Settings.';
-      await learnCorr(items, rv.removed || []);
-      finish(name, items.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), items.map(({ orig, ...i }) => i), rv.url, rv.yield, rv.making, (rv.steps || []).map(s => cleanText(s, 1000)))
+      if (b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true;
+      try {
+        await learnCorr(items, rv.removed || []);
+        await finish(name, items.map(i => `${q1(i.qty)} ${i.unit} ${i.name}`).join('\n'), items.map(({ orig, ...i }) => i), rv.url, rv.yield, rv.making, (rv.steps || []).map(s => cleanText(s, 1000)));
+      } catch (x) { delete b.dataset.busy; b.disabled = false; const e2 = sh.q('#er'); if (e2) e2.textContent = x.message || 'Couldn’t save that meal.' }
     }
     if (b.id === 'go') {
       const name = clean(sh.q('#nm').value), text = cleanText(sh.q('#tx').value); er.textContent = '';
@@ -732,6 +741,7 @@ function planPick(r, por) {
     if (b.dataset.sl) { slot = b.dataset.sl; sh.el.querySelectorAll('#ps button').forEach(x => x.classList.toggle('on', x === b)); return }
     if (b.id === 'go') {
       const d = sh.q('#pd').value; if (!d) return sh.q('#er').textContent = 'Pick a date.';
+      if (b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true;
       sel = d; tab = 'plan'; const pp = Math.max(.25, +sh.q('#pp').value || 1);[...sheetStack].forEach(s => s.close()); plan(slot, r.id, pp)
     }
   };
@@ -758,7 +768,8 @@ async function stepsSheet(r, steps0, p) {
     return `${wait ? '<div class="sk" style="height:1.7rem;width:65%;margin-bottom:.9rem"></div>' : `<h3>${esc(name)}</h3>`}<div class="rm">${mins ? `<div><b>~${mins} min</b><span>Time</span></div>` : ''}<div><b>${sv0}</b><span>Serves</span></div>${kc ? `<div><b>${kc}</b><span>kcal each</span></div>` : ''}</div><div class="rs"><span>Portions</span><div class="stp"><button class="g" data-sc="-1" aria-label="Fewer portions">−</button><b id="mk">${q1(mk)}</b><button class="g" data-sc="1" aria-label="More portions">+</button></div></div>${ings.length ? `<h4>Ingredients</h4>${wait ? sk(Math.min(ings.length, 6), 2.6) : `<div class="ing" id="ig">${igs()}</div>`}` : ''}${steps.length ? `<h4>Steps</h4>${wait ? sk(Math.min(steps.length, 5), 5.2) : `<button class="g" id="ltm" style="width:100%;margin-bottom:.7rem">Low-touch cook mode</button>` + steps.map((t, i) => `<div class="step"><button class="chk" data-done="${i}" aria-label="Mark step ${i + 1} done"></button><div class="t"><div class="sn">Step ${i + 1}</div><p>${esc(t)}</p>${detectTimers(steps0[i]).map((d, k) => `<button class="tm" data-tk="${esc(key(i, k))}" data-secs="${d.seconds}" data-lab="${esc(d.label)}">${ic('clock', 14, 'bi')}${esc(d.label)}</button>`).join('')}</div></div>`).join('')}` : ''}<button id="rpl" style="width:100%;margin-top:.4rem">Add to meal plan</button><button class="g" id="cl" style="width:100%;margin-top:.5rem">Done</button><div style="height:5rem"></div>`;
   };
   const pc = { id: r.id, name, steps, orig: steps0, ings: ings.map((i, k) => ({ ...i, name: inames[k] })), sv0, mk: () => mk };
-  const sh = sheet(html());
+  let off = () => {};
+  const sh = sheet(html(), () => off());
   const upd = () => {
     if (!document.body.contains(sh.el)) { off(); return }
     sh.el.querySelectorAll('.tm').forEach(b => {
@@ -766,7 +777,7 @@ async function stepsSheet(r, steps0, p) {
       b.innerHTML = ic('clock', 14, 'bi') + esc(t ? `${b.dataset.lab.split(' · ')[0]} · ${fmtTime(timers.left(t))}` : b.dataset.lab)
     })
   };
-  const off = timers.onTick(upd); upd();
+  off = timers.onTick(upd); upd();
   const redraw = () => {
     if (!document.body.contains(sh.el)) return;
     pc.name = name; pc.steps = steps; pc.ings = ings.map((i, k) => ({ ...i, name: inames[k] }));
@@ -859,7 +870,7 @@ async function familySheet(prefill = '') {
   sh.el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     try {
-      if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Family created'); cloud.sync() }
+      if (b.id === 'fmake') { const nm = sh.q('#fname').value.trim(); if (!nm) return toast('Enter a family name'); busy(b, 1, 'Creating…'); await cloud.createFamily(nm); st = await cloud.familyStatus(); await loadCodes(); draw(); toast('Family created'); await cloud.resyncShared?.(); cloud.sync() }
       else if (b.id === 'fgen') { busy(b, 1, 'Generating…'); await cloud.createFamilyCode(); codes = (await cloud.familyCodes()).codes; draw(); toast('Code created') }
       else if (b.dataset.fcopy) { await copyText(b.dataset.fcopy, 'Code copied') }
       else if (b.dataset.flink) { await copyText(familyInviteText(reviewT(curLang()), joinLink(b.dataset.flink), cloud.signedIn() ? cloud.username() : ''), 'Link copied') }
@@ -868,10 +879,10 @@ async function familySheet(prefill = '') {
         const code = cloud.normalizeJoinCode(sh.q('#fcode').value);
         if (!code) return toast('Enter a valid invite code.');
         busy(b, 1, '…');
-        try { await cloud.joinFamilyWithCode(code); st = await cloud.familyStatus(); codes = []; joinCode = ''; draw(); toast('Joined family'); cloud.sync() }
+        try { await cloud.joinFamilyWithCode(code); st = await cloud.familyStatus(); codes = []; joinCode = ''; draw(); toast('Joined family'); await cloud.resyncShared?.(); cloud.sync() }
         catch (x) { busy(b, 0, 'Join'); toast(x.message) }
       }
-      else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); codes = []; draw(); toast('Left family'); cloud.sync() }
+      else if (b.id === 'fleave') { await cloud.leaveFamily(); st = await cloud.familyStatus(); codes = []; draw(); toast('Left family'); await cloud.resyncShared?.(); cloud.sync() }
     } catch (x) { toast(x.message); draw() }
   };
 }
@@ -916,7 +927,15 @@ async function mealSheet(id) {
     if (b.id === 'bk') body.innerHTML = view;
     if (b.id === 'rm') { await db.mealPlans.delete(id); sh.close(); render(); syncSoon() }
     if (b.id === 'dm' && await confirmDel(b)) { await delRecipe(r.id); sh.close(); toast('Meal deleted'); render(); syncSoon() }
-    if (b.id === 'eat') { const { missing } = await deductIngredientsFromPantry(r.id, planScale(p, r)); await db.mealPlans.update(id, { logged: 1 }); burst(b); sh.close(); toast(missing.length ? `Logged. Pantry was short on ${missing[0].name}` : 'Logged. Pantry updated'); render(); syncSoon(); setTimeout(maybeSavePrompt, 450) }
+    if (b.id === 'eat') {
+      if (b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true;
+      try {
+        const { missing, alreadyLogged } = await deductIngredientsFromPantry(r.id, planScale(p, r), { planId: id });
+        burst(b); sh.close();
+        if (!alreadyLogged) toast(missing.length ? `Logged. Pantry was short on ${missing[0].name}` : 'Logged. Pantry updated');
+        render(); syncSoon(); setTimeout(maybeSavePrompt, 450)
+      } catch (x) { delete b.dataset.busy; b.disabled = false; toast(x.message || 'Couldn’t log that meal. Try again.') }
+    }
     if (b.id === 'sv') {
       const name = clean(sh.q('#nm').value), text = cleanText(sh.q('#tx').value), er = sh.q('#er');
       if (!name || (!text && r.ingredients.length)) return er.textContent = 'Name and ingredients can’t be empty.';
@@ -987,7 +1006,7 @@ async function useSheet() {
   if (soon.length) sv.ideas(soon.map(i => i.name)).then(x => { if (document.body.contains(sh.el)) draw(x) });
   sh.el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.plan) { sh.close(); sel = today(); plan(slot, +b.dataset.plan, 1) }
+    if (b.dataset.plan) { if (b.dataset.busy) return; b.dataset.busy = '1'; sh.close(); sel = today(); plan(slot, +b.dataset.plan, 1) }
     if (b.dataset.idea) { sh.close(); sel = today(); addSheet(slot, b.dataset.idea, b.dataset.mid) }
   };
 }
@@ -1070,11 +1089,14 @@ function itemSheet(it) {
       if (!name || !(qty > 0) || !UNITS.includes(unit)) return sh.q('#er').textContent = 'Enter a name, an amount, and unit g, ml, pcs, tsp, tbsp or cup.';
       let capacity = qty;
       if (it) { let cap = it.capacity || 0; if (it.unit !== unit && cap) cap = convertAmount(cap, it.unit, unit, name); capacity = Math.max(cap, qty) }
-      const s = stamp(name, { loc, expiry: ex || undefined, bought: it?.bought });
-      if (ex && ex !== estEx && loc !== 'freezer') learnShelf(name, { days: diffD(ex, s.bought), w: .5 }).catch(() => { });
-      if (loc !== loc0 && loc !== 'freezer') learnShelf(name, { loc }).catch(() => { });
-      it ? await db.pantryItems.update(it.id, { name, qty, unit, capacity, ...s }) : await db.pantryItems.add({ name, qty, unit, capacity, ...s });
-      sh.close(); render(); syncSoon(); setTimeout(maybeSavePrompt, 450)
+      if (b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true;
+      try {
+        const s = stamp(name, { loc, expiry: ex || undefined, bought: it?.bought });
+        if (ex && ex !== estEx && loc !== 'freezer') learnShelf(name, { days: diffD(ex, s.bought), w: .5 }).catch(() => { });
+        if (loc !== loc0 && loc !== 'freezer') learnShelf(name, { loc }).catch(() => { });
+        it ? await db.pantryItems.update(it.id, { name, qty, unit, capacity, ...s }) : await db.pantryItems.add({ name, qty, unit, capacity, ...s });
+        sh.close(); render(); syncSoon(); setTimeout(maybeSavePrompt, 450)
+      } catch (x) { delete b.dataset.busy; b.disabled = false; sh.q('#er').textContent = x.message || 'Couldn’t save that item.' }
     }
   };
 }
@@ -1818,10 +1840,13 @@ async function renderGrocery() {
         if (ev.target.id !== 'sv') return;
         const name = clean(sh.q('#nm').value), qty = +sh.q('#q').value, unit = sh.q('#u').value;
         if (!name || !(qty > 0) || !UNITS.includes(unit)) return sh.q('#er').textContent = 'Enter a name and an amount greater than 0.';
+        const btn = ev.target.closest('#sv'); if (btn.dataset.busy) return; btn.dataset.busy = '1'; btn.disabled = true;
         const c = classifyFast(name, known), un = !c.food && (unit === 'g' || unit === 'ml') ? 'pcs' : unit;
-        await db.groceryList.add({ name, qty, unit: un, checked: 0, food: c.food, why: c.why, listId: ACTIVE });
-        ghAdd(name, qty, un);
-        sh.close(); render();
+        try {
+          await db.groceryList.add({ name, qty, unit: un, checked: 0, food: c.food, why: c.why, listId: ACTIVE });
+          ghAdd(name, qty, un);
+          sh.close(); render();
+        } catch (x) { delete btn.dataset.busy; btn.disabled = false; sh.q('#er').textContent = x.message || 'Couldn’t add that item.' }
       }
     }
   };

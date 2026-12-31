@@ -92,6 +92,15 @@ const CORPUS = [
   ['1 cup spinach', 'jain', 'safe'], ['1 cup mushrooms', 'jain', 'flag'], ['2 tbsp honey', 'jain', 'flag'], ['1 cup yogurt', 'jain', 'safe'],
   ['2 eggs', 'jain', 'flag'], ['1 cup chicken', 'jain', 'flag'], ['1 cup paneer', 'jain', 'safe'], ['1 cup tomato', 'jain', 'safe'],
   ['1 tsp cumin', 'jain', 'safe'], ['1 cup sweet potato', 'jain', 'flag'], ['1 cup spring onions', 'jain', 'flag'], ['1 tbsp tamarind', 'jain', 'safe'],
+  // Audit regression rows: foods that used to be reported safe
+  ['1 cup khoya', 'vegan', 'flag'], ['1 cup mawa', 'vegan', 'flag'], ['1 cup spam', 'vegan', 'flag'], ['1 cup spam', 'vegetarian', 'flag'],
+  ['1 cup khoya', 'dairy_free', 'flag'], ['1 cup gulab jamun', 'dairy_free', 'maybe'], ['1 cup barfi', 'dairy_free', 'maybe'],
+  ['1 cup chocolate mousse', 'eggless', 'maybe'], ['1 cup marshmallow fluff', 'eggless', 'maybe'], ['1 cup royal icing', 'eggless', 'maybe'],
+  ['1 cup kaju', 'nut_free', 'flag'], ['1 cup badam', 'nut_free', 'flag'],
+  ['1 cup rigatoni', 'gluten_free', 'flag'], ['1 cup capellini', 'gluten_free', 'flag'], ['1 cup cous cous', 'gluten_free', 'flag'],
+  ['1 cup pie crust', 'gluten_free', 'flag'], ['1 cup pierogi', 'gluten_free', 'flag'], ['1 cup empanada', 'gluten_free', 'flag'],
+  ['1 cup samosa', 'gluten_free', 'flag'], ['1 cup spring roll wrappers', 'gluten_free', 'flag'],
+  ['1 cup spam', 'no_pork', 'flag'], ['1 cup spam', 'halal', 'flag'],
   // Custom avoids
   ['1 cup coconut', 'custom', 'flag'], ['1 cup coconut milk', 'custom', 'flag'], ['1 cup almonds', 'custom', 'safe'],
   // Empty / non-string safety
@@ -168,4 +177,20 @@ test('repeated checks with combined presets do not leak regex state', () => {
     assert.ok(diet.check('1 cup cream'));
     assert.equal(diet.check('1 cup oat milk'), null);
   }
+});
+
+test('new dairy, nut, gluten, pork and maybe items are flagged, and buttered/creamy words still count as dairy', () => {
+  const got = (text, preset) => { diet.setDiet({ p: [preset], c: [], s: 0 }); const r = diet.check(text); return !r ? 'safe' : r.maybe ? 'maybe' : 'flag' };
+  assert.equal(got('Khoya barfi', 'vegan'), 'flag');
+  assert.equal(got('Mawa cake', 'dairy_free'), 'flag');
+  assert.equal(got('Kaju curry', 'nut_free'), 'flag');
+  assert.equal(got('Badam halwa', 'nut_free'), 'flag');
+  assert.equal(got('Rigatoni', 'gluten_free'), 'flag');
+  assert.equal(got('Spring roll wrappers', 'gluten_free'), 'flag');
+  assert.equal(got('Spam musubi', 'halal'), 'flag');
+  assert.equal(got('Chocolate mousse', 'eggless'), 'maybe');
+  assert.equal(got('1 cup buttered toast', 'dairy_free'), 'flag');
+  assert.equal(got('creamy tomato soup', 'dairy_free'), 'flag');
+  assert.equal(got('1 cup butter beans', 'dairy_free'), 'safe');
+  assert.equal(got('2 tbsp cocoa butter', 'dairy_free'), 'safe');
 });
