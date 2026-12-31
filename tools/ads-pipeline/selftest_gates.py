@@ -7,6 +7,7 @@ folder. Fast (no TTS, no render of a full ad).
 """
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 import subprocess
@@ -15,14 +16,18 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from pipeline import checklist as C  # noqa: E402
 from pipeline import gates as G  # noqa: E402
+from pipeline import render as R  # noqa: E402
+from pipeline import report as RP  # noqa: E402
 from pipeline import text as T  # noqa: E402
 from pipeline import timeline as TL  # noqa: E402
 from pipeline.config import FONT_DISPLAY, HEIGHT, WIDTH, ffmpeg  # noqa: E402
+from pipeline.report import TILE_H, TILE_W  # noqa: E402
 
 EXAMPLE = HERE / "examples" / "cumin-third-jar"
 END_CARD = {"ask": "Plan your week free.", "cta": "Comment PLAN", "url": "go-prepd.vercel.app"}
@@ -40,7 +45,7 @@ def fake_timeline(frames: int = 90) -> dict:
         "id": "selftest", "fps": 30, "width": WIDTH, "height": HEIGHT,
         "total_frames": frames, "total_duration": frames / 30.0, "cut_frames": [],
         "shots": [{"id": "a", "start_frame": 0, "end_frame": frames, "start": 0.0,
-                   "end": frames / 30.0, "duration": frames / 30.0}],
+                   "end": frames / 30.0, "duration": frames / 30.0, "frames": frames}],
     }
 
 
@@ -174,6 +179,100 @@ def main() -> int:
         p = tmp / "bad_orphan.json"; p.write_text(json.dumps(cl))
         res = C.run_accuracy_gate(tl_real, p, end_card=END_CARD)
         expect(not res["pass"] and any("does not match any shot" in f for f in res["failures"]), "invented caption claim fails", "; ".join(res["failures"])[:120])
+
+        print("== caption band gates (reserved band, real element boxes) ==")
+        lay = T.layout_caption("The recipe needs one teaspoon of cumin.")
+        s01 = tl_real["shots"][0]
+        ov_ok = G.caption_element_overlaps(tl_real, s01, lay["pill_box"])
+        expect(ov_ok["has_sidecar"] and not ov_ok["text"] and not ov_ok["controls"],
+               "caption in the reserved band covers no app text and no control",
+               f"{ov_ok['elements_checked']} real boxes mapped; pill {lay['pill_box']}")
+        # Same caption moved onto the "Add to meal plan" button: caught by element name.
+        side01 = json.loads((EXAMPLE / "captures" / "recipe_cumin_rice.json").read_text())
+        btn = next(c for c in side01["controls"] if c["label"] == "Add to meal plan")
+        bad_pill = R.map_source_box(s01, (780, 1688), (btn["x"], btn["y"], btn["w"], btn["h"]), 0.5)
+        ov_bad = G.caption_element_overlaps(tl_real, s01, bad_pill)
+        names = [o["element"] for o in ov_bad["text"] + ov_bad["controls"]]
+        expect(bool(ov_bad["text"]), "caption moved over the app screen is caught as app-text overlap", str(names[:6]))
+        expect(any("Add to meal plan" in n for n in [o["element"] for o in ov_bad["controls"]]),
+               "caption over a button is caught as a control overlap", str([o["element"] for o in ov_bad["controls"]][:4]))
+        expect(any("Add to meal plan" in n for n in [o["element"] for o in ov_bad["text"]]),
+               "the overlapped element names come from the real capture sidecar", str([o["element"] for o in ov_bad["text"]][:4]))
+        long3 = T.layout_caption("Two jars of cumin in your pantry.", size=110)
+        expect(not long3["pass"] and len(long3["lines"]) > 2 and not long3["checks"]["line_count_ok"],
+               "caption that needs more than two lines fails the line cap", f"{len(long3['lines'])} lines at size 110")
+        expect(lay["checks"]["pill_below_media_card"], "normal caption sits below the media card")
+        expect(not T.layout_caption("Two jars of cumin in your pantry.", size=64)["checks"]["pill_below_media_card"] is False,
+               "reserved-band check is active")
+
+        print("== end card gates (opaque, on a cut, no caption pixels) ==")
+        end_png = tmp / "end_card.png"
+        T.render_end_card(tl_real, end_png)
+        n_pre, n_end = 20, 30
+        total = n_pre + n_end
+        tl_ec = {"id": "selftest-ec", "fps": 30, "width": WIDTH, "height": HEIGHT, "total_frames": total,
+                 "total_duration": total / 30.0, "cut_frames": [n_pre],
+                 "shots": [{"id": "pre", "start_frame": 0, "end_frame": n_pre, "start": 0.0, "end": n_pre / 30.0,
+                            "duration": n_pre / 30.0, "frames": n_pre},
+                           {"id": "s09", "start_frame": n_pre, "end_frame": total, "start": n_pre / 30.0,
+                            "end": total / 30.0, "duration": n_end / 30.0, "frames": n_end,
+                            "end_card": True, "motion": {"type": "push_in", "amount": 0.05}}]}
+        ec_shot = tl_ec["shots"][-1]
+        end_exp = [R.expected_end_card_frame(end_png, ec_shot, i / (n_end - 1)) for i in range(n_end)]
+        pre_frames = moving_frames(n_pre)
+        vi = {"end_card": {"image": str(end_png)}}
+
+        v = tmp / "ec_clean.mp4"; make_clip(v, pre_frames + [f for f in end_exp])
+        g = G.gate_end_card(v, tl_ec, vi); cn = check_names(g)
+        expect(cn["end_card_starts_on_cut"]["pass"] and cn["end_card_opaque"]["pass"] and cn["no_caption_on_end_card"]["pass"],
+               "clean opaque end card on a real cut passes", g["summary"])
+
+        # previous caption still on screen during the end card (ghost caption layer)
+        T.render_caption_png(lay, tmp / "caption_s01.png")
+        cap_img = Image.open(tmp / "caption_s01.png").convert("RGBA").resize((270, 480), Image.LANCZOS)
+        ghost = []
+        for f in end_exp:
+            base = Image.fromarray(f.astype(np.uint8), "RGB").convert("RGBA")
+            ghost.append(np.asarray(Image.alpha_composite(base, cap_img).convert("RGB"), dtype=np.float32))
+        v = tmp / "ec_caption.mp4"; make_clip(v, pre_frames + ghost)
+        g = G.gate_end_card(v, tl_ec, vi); cn = check_names(g)
+        expect(not cn["no_caption_on_end_card"]["pass"], "caption pixels on end-card frames fail", cn["no_caption_on_end_card"]["detail"][:110])
+
+        # transparent end card: grocery screen showing through
+        groc = Image.open(EXAMPLE / "captures" / "recipe_cumin_rice.png").convert("RGB")
+        gw = groc.crop((0, 330, 780, 1717)).resize((270, 480), Image.LANCZOS)
+        ga = np.asarray(gw, dtype=np.float32)
+        blend = [0.5 * f + 0.5 * ga for f in end_exp]
+        v = tmp / "ec_alpha.mp4"; make_clip(v, pre_frames + blend)
+        g = G.gate_end_card(v, tl_ec, vi); cn = check_names(g)
+        expect(not cn["end_card_opaque"]["pass"], "semi-transparent end card with screen bleed fails", cn["end_card_opaque"]["detail"][:110])
+
+        # no real cut into the end card (previous frames almost identical to it)
+        v = tmp / "ec_nocut.mp4"; make_clip(v, [end_exp[0].copy() for _ in range(n_pre)] + [f for f in end_exp])
+        g = G.gate_end_card(v, tl_ec, vi); cn = check_names(g)
+        expect(not cn["end_card_starts_on_cut"]["pass"], "end card that does not start on a real cut fails", cn["end_card_starts_on_cut"]["detail"])
+
+        print("== contact sheet gates (built from decoded frames) ==")
+        sheet_mp4 = tmp / "sheet_src.mp4"; make_clip(sheet_mp4, moving_frames(90))
+        tl_sheet = fake_timeline(90)
+        sheet = tmp / "sheet.jpg"
+        info = RP.build_contact_sheet(sheet_mp4, tl_sheet, sheet, tmp / "sheetwork")
+        ver = RP.verify_contact_sheet(sheet, info)
+        g = G.gate_contact_sheet(sheet, info, ver); cn = check_names(g)
+        expect(all(c["pass"] for c in g["checks"]), "contact sheet built from decoded frames passes its match check", g["summary"])
+        expect(info["decoded"] == len(info["samples"]) == 2 and all(s["t"] == round(s["frame"] / 30, 3) for s in info["samples"]),
+               "sheet labels come from the decoded frame numbers", str([(s["frame"], s["t"]) for s in info["samples"]]))
+        # Corrupt one tile to black, exactly the reported fault.
+        img = Image.open(sheet).convert("RGB")
+        x0, y0 = TILE_W, 0
+        for yy in range(y0, y0 + 480):
+            for xx in range(x0, x0 + TILE_W):
+                img.putpixel((xx, yy), (0, 0, 0))
+        bad_sheet = tmp / "sheet_bad.jpg"; img.save(bad_sheet, quality=90, subsampling=0)
+        ver2 = RP.verify_contact_sheet(bad_sheet, info)
+        g2 = G.gate_contact_sheet(bad_sheet, info, ver2); cn2 = check_names(g2)
+        expect(not cn2["every_tile_matches_source_frame"]["pass"], "black tile that does not match its source frame fails",
+               cn2["every_tile_matches_source_frame"]["detail"][:110])
 
         print("== timeline validation / exit code ==")
         bad_tl = json.loads((EXAMPLE / "timeline.json").read_text())
