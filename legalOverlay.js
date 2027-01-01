@@ -17,7 +17,7 @@
     '.legal-titles{min-width:0}',
     '.legal-head h2{margin:0;font:800 clamp(1.2rem,4.4vw,1.45rem)/1.15 var(--display,inherit);letter-spacing:-.02em;color:var(--ink,#2a1517)}',
     '.legal-updated{margin:4px 0 0;font-size:.8rem;color:var(--quiet,#7a6466)}',
-    '.legal-close{flex:none;width:44px;height:44px;margin:-6px -8px 0 0;border:0;border-radius:50%;background:rgba(33,16,18,.06);color:var(--ink,#2a1517);font:400 1.7rem/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}',
+    '.legal-close{flex:none;width:44px;height:44px;margin:0;border:0;border-radius:50%;background:rgba(33,16,18,.06);color:var(--ink,#2a1517);font:400 1.7rem/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}',
     '.legal-close:hover{background:rgba(33,16,18,.12)}',
     '.legal-close:focus-visible{outline:2px solid var(--acc);outline-offset:2px}',
     '.legal-body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 20px 22px;font-size:1rem;line-height:1.58;flex:1 1 auto;min-height:0}',
