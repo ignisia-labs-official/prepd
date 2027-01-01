@@ -146,6 +146,23 @@ test('applyImport restores recipes, meals and pantry, merges duplicates and is i
   assert.equal(db.pantryItems.rows.length, 3);
 });
 
+test('applyImport hydrates imported recipe ingredients when a parser is supplied', async () => {
+  const db = { recipes: fakeTable(), mealPlans: fakeTable(), pantryItems: fakeTable() };
+  const data = { meals: [], recipes: [{ name: 'Soup', servings: 2, ingredients: '2 cups water\n1 pcs onion', steps: ['Boil'] }], pantry: [] };
+  const seen = [];
+  const r = await applyImport(db, data, { parse: async text => { seen.push(text); return [{ name: 'water', qty: 2, unit: 'cup' }, { name: 'onion', qty: 1, unit: 'pcs' }] } });
+  assert.deepEqual(r, { recipes: 1, meals: 0, pantry: 0 });
+  assert.deepEqual(seen, ['2 cups water\n1 pcs onion']);
+  assert.equal(db.recipes.rows[0].text, '2 cups water\n1 pcs onion');
+  assert.equal(db.recipes.rows[0].ingredients.length, 2);
+  assert.equal(db.recipes.rows[0].ingredients[0].name, 'water');
+  // A recipe that the parser cannot read is still imported with its original text.
+  const db2 = { recipes: fakeTable(), mealPlans: fakeTable(), pantryItems: fakeTable() };
+  await applyImport(db2, data, { parse: async () => { throw new Error('bad line') } });
+  assert.equal(db2.recipes.rows[0].text, '2 cups water\n1 pcs onion');
+  assert.deepEqual(db2.recipes.rows[0].ingredients, []);
+});
+
 test('applyImport creates a minimal recipe when a meal has no recipe row', async () => {
   const db = { recipes: fakeTable(), mealPlans: fakeTable(), pantryItems: fakeTable() };
   const data = { meals: [{ date: '2026-12-22', slot: 'dinner', recipe: 'Mystery stew', portions: 2, logged: 0 }], recipes: [], pantry: [] };

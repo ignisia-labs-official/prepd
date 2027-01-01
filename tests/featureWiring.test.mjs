@@ -11,7 +11,7 @@ test('app wires export, cook now, grocery sections, cost estimate and family cod
   assert.match(app, /exportCSV\(data\)/);
   assert.match(app, /exportICS\(data\)/);
   assert.match(app, /parseExport\(await readImportFile\(f\)\)/);
-  assert.match(app, /applyImport\(db, data\)/);
+  assert.match(app, /applyImport\(db, data, \{ parse: parseIngredients \}\)/);
   assert.match(app, /Your data is yours\./);
   assert.match(app, /id="exptxt"/);
   assert.match(app, /id="expcsv"/);

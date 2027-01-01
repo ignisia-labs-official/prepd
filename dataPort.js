@@ -483,10 +483,11 @@ export function toICS(data) {
 }
 
 // ---- import into Dexie-like db --------------------------------------------
-export async function applyImport(db, data) {
+export async function applyImport(db, data, opts = {}) {
   const d = typeof data === 'string' ? parseExport(data) : normalizeData(data);
   const out = { recipes: 0, meals: 0, pantry: 0 };
   if (!db || typeof db !== 'object') return out;
+  const parse = opts && typeof opts.parse === 'function' ? opts.parse : null;
   const recipes = db.recipes || {}, mealPlans = db.mealPlans || {}, pantryItems = db.pantryItems || {};
 
   // Recipes
@@ -500,10 +501,14 @@ export async function applyImport(db, data) {
   for (const r of d.recipes) {
     const k = r.name.toLowerCase();
     if (byName.has(k)) continue;
+    let ingredients = [];
+    if (parse && r.ingredients) {
+      try { const parsed = await parse(r.ingredients); if (Array.isArray(parsed)) ingredients = parsed } catch { }
+    }
     const row = {
       name: r.name,
       text: r.ingredients || '',
-      ingredients: [],
+      ingredients,
       steps: Array.isArray(r.steps) ? r.steps.slice() : [],
       servings: r.servings
     };

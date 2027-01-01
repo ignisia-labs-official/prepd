@@ -1512,7 +1512,7 @@ async function renderSettings() {
     const f = impFile.files && impFile.files[0]; if (!f) return;
     try {
       const data = parseExport(await readImportFile(f));
-      const r = await applyImport(db, data);
+      const r = await applyImport(db, data, { parse: parseIngredients });
       render(); syncSoon();
       toast(`Restored ${r.meals} meals and ${r.pantry} pantry items.`);
     } catch { toast('Couldn’t read that file. Choose a Prepd export as text or CSV.'); }
