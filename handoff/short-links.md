@@ -15,7 +15,7 @@ Each short path gives one 302 redirect to the app home `/` and counts the visit 
 ## How it works
 
 - `vercel.json` routes the seven paths to the Cloudflare Worker at
-  `https://prepd.ameeksinghv.workers.dev/short/<channel>` and adds the
+  `https://prepd.ignisialabs.workers.dev/short/<channel>` and adds the
   `x-prepd-proxy` header from `PREPD_PROXY_SECRET`. Vercel proxies the request,
   so the visitor sees one 302 from the Prepd domain.
 - The Worker (`worker/short.js`) adds one to `short_hits(ch, day, n)` in D1
@@ -31,7 +31,7 @@ Each short path gives one 302 redirect to the app home `/` and counts the visit 
 Open either URL in a browser:
 
 - `https://go-prepd.vercel.app/cloud/short/stats`
-- `https://prepd.ameeksinghv.workers.dev/short/stats`
+- `https://prepd.ignisialabs.workers.dev/short/stats`
 
 It accepts GET only. It has no write path and is not linked from the site.
 It returns JSON:

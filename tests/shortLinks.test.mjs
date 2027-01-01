@@ -89,7 +89,7 @@ test('vercel config sends the short paths to the worker through the proxy secret
   const cfg = JSON.parse(readFileSync(root('vercel.json'), 'utf8'));
   const route = cfg.routes.find(r => String(r.src).includes('quora'));
   assert.ok(route, 'short route is missing');
-  assert.equal(route.dest, 'https://prepd.ameeksinghv.workers.dev/short/$1');
+  assert.equal(route.dest, 'https://prepd.ignisialabs.workers.dev/short/$1');
   const hdr = route.transforms.find(t => t.target && t.target.key === 'x-prepd-proxy');
   assert.ok(hdr);
   assert.equal(hdr.args, '$PREPD_PROXY_SECRET');
