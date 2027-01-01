@@ -830,7 +830,8 @@ async function cookNowSheet() {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'cnowclose') return sh.close();
     if (!b.dataset.cook) return;
-    const r = rs.find(x => x.id === +b.dataset.cook); if (!r) return;
+    const r = rs.find(x => x.id === +b.dataset.cook); if (!r || b.dataset.busy) return;
+    b.dataset.busy = '1'; b.disabled = true;
     sh.close();
     const { missing } = await deductIngredientsFromPantry(r.id, 1);
     toast(missing.length ? `Cooking started. Pantry was short on ${missing[0].name}` : 'Cooking started. Pantry updated');
