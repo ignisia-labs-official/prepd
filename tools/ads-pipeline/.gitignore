@@ -1,6 +1,0 @@
-__pycache__/
-*.pyc
-examples/*/out/work/
-*.REJECTED.mp4
-examples/*/out/*.mp4
-examples/*/out/*.jpg

@@ -6,7 +6,7 @@ Prepd is a free meal planner. Plan the week, track what is in your pantry, and g
 
 - Static web app and marketing pages at the repo root.
 - Cloudflare Worker in `worker/` with a D1 database.
-- Tests in `tests/` and tooling in `tools/`.
+- Tests in `tests/`.
 
 ## Development
 
