@@ -56,7 +56,7 @@ export async function enable(){
     if(!await cloud.savePushSub(sub.toJSON(),tz,{lang,localMinute}))throw new Error('Couldn’t save the reminder setting. Please try again.');
   }else{
     const sum=await summary();
-    const r=await post('/push/guest/register',{sub:sub.toJSON(),tz,lang,localMinute,summary:sum});
+    const r=await post('/push/guest/register',{sub:sub.toJSON(),tz,lang,localMinute,summary:sum,token:ls(TOKEN_KEY)||undefined});
     if(!r||typeof r.token!=='string')throw new Error('Couldn’t save the reminder setting. Please try again.');
     ls(TOKEN_KEY,r.token);
   }

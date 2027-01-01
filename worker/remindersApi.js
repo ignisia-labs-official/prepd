@@ -172,13 +172,11 @@ async function accountSave(req, env, b, res) {
   const ownerKey = 'u:' + u.id, now = Date.now();
   const ex = await first(env, 'SELECT owner_key,user_id FROM reminder_subs WHERE endpoint = ?', sub.endpoint);
   if (ex && ex.user_id && ex.owner_key !== ownerKey) { res.status = 400; return { error: 'Bad request' } }
+  // A guest subscription can only move to an account through /push/claim with the guest token.
+  if (ex && !ex.user_id) { res.status = 409; return { error: 'Bad request' } }
   if (!ex) {
     const n = await first(env, 'SELECT COUNT(*) AS n FROM reminder_subs WHERE owner_key = ?', ownerKey);
     if ((n?.n || 0) >= MAX_DEVICES) { res.status = 400; return { error: 'Too many devices. Remove one first.' } }
-  }
-  if (ex && ex.owner_key !== ownerKey) {
-    // A signed-in account takes over a guest subscription on the same device.
-    await run(env, 'DELETE FROM reminder_state WHERE owner_key = ? AND NOT EXISTS (SELECT 1 FROM reminder_subs WHERE owner_key = ? AND endpoint != ?)', ex.owner_key, ex.owner_key, sub.endpoint);
   }
   await saveSubscription(env, ownerKey, u.id, null, sub, now);
   await saveAccountState(env, ownerKey, u.id, b, now);
@@ -202,8 +200,12 @@ async function guestRegister(req, env, b, res) {
   const sub = normalizeSub(b.sub);
   if (!sub) { res.status = 400; return { error: 'Bad request' } }
   const now = Date.now();
-  const ex = await first(env, 'SELECT owner_key,user_id FROM reminder_subs WHERE endpoint = ?', sub.endpoint);
+  const ex = await first(env, 'SELECT owner_key,user_id,guest_hash FROM reminder_subs WHERE endpoint = ?', sub.endpoint);
   if (ex && ex.user_id) { res.status = 400; return { error: 'Bad request' } }
+  if (ex) {
+    const old = bearer(req, b);
+    if (!old || (await sha(old)) !== ex.guest_hash) { res.status = 409; return { error: 'Bad request' } }
+  }
   const ownerKey = 'g:' + rnd(12), token = rnd(32), guestHash = await sha(token);
   const summary = cleanSummary(b.summary);
   const days = cleanDays(b.days) || cleanDays(b.summary?.days) || [0, 6];

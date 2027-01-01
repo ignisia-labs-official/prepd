@@ -224,6 +224,38 @@ test('API: guest register stores only a token hash and a sanitized summary; upda
   assert.equal(badSub.status, 400);
 });
 
+test('API: guest and account saves cannot take over an existing guest endpoint without its token', async () => {
+  const env = freshEnv();
+  await env.DB.exec(MIGRATION);
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/guestguard', keys: SUB.keys };
+  const reg = await post(env, '/push/guest/register', { sub, tz: 'UTC', days: [2] }, { ip: '198.51.100.20' });
+  assert.equal(reg.status, 200);
+  const { token } = await reg.json();
+  const before = await env.DB.prepare('SELECT * FROM reminder_subs WHERE endpoint = ?').bind(sub.endpoint).first();
+  const summary = { useFirst: 0, upcoming3: 0, hasData: false, recipes: false };
+  const noTok = await post(env, '/push/guest/register', { sub, tz: 'UTC', summary }, { ip: '198.51.100.21' });
+  assert.equal(noTok.status, 409);
+  const badTok = await post(env, '/push/guest/register', { sub, tz: 'UTC', token: 'x'.repeat(43), summary }, { ip: '198.51.100.22' });
+  assert.equal(badTok.status, 409);
+  const still = await env.DB.prepare('SELECT * FROM reminder_subs WHERE endpoint = ?').bind(sub.endpoint).first();
+  assert.equal(still.guest_hash, before.guest_hash);
+  const now = Date.now(), sess = 'session-token-0123456789abcdef';
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users(id,username,uk,pw,created) VALUES(?,?,?,?,?)').bind('u5', 'bob', 'bob', 'x', now),
+    env.DB.prepare('INSERT INTO sessions(h,user_id,exp) VALUES(?,?,?)').bind(hash(sess), 'u5', now + DAY)
+  ]);
+  const steal = await post(env, '/push/save', { sub, tz: 'UTC' }, { cookie: sess });
+  assert.equal(steal.status, 409);
+  assert.equal((await env.DB.prepare('SELECT owner_key FROM reminder_subs WHERE endpoint = ?').bind(sub.endpoint).first()).owner_key.startsWith('g:'), true);
+  // The real token can still re-register the device and claim it for an account.
+  const again = await post(env, '/push/guest/register', { sub, tz: 'UTC', token, days: [2], summary }, { ip: '198.51.100.23' });
+  assert.equal(again.status, 200);
+  const { token: rotated } = await again.json();
+  const claim = await post(env, '/push/claim', { token: rotated }, { cookie: sess });
+  assert.equal(claim.status, 200);
+  assert.deepEqual(await claim.json(), { ok: 1, claimed: 1 });
+});
+
 test('API: account save, claim guest device and test-send guard', async () => {
   const env = freshEnv();
   await env.DB.exec(MIGRATION);

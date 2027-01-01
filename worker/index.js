@@ -214,18 +214,18 @@ H['/auth/verify']=async c=>{
 H['/auth/recover']=async c=>{
   const {env,b}=c;await limit(c,'auth');
   const u=String(b.u||'').trim().toLowerCase(),code=normalizeRecoveryCode(b.code),p=String(b.p||'').slice(0,200);
+  // Stricter per-username bucket (5 per minute) counts failed attempts only, so a valid recovery code is never locked out.
+  const fail=async()=>{await limit(c,'auth','r:'+u,5);throw new E('That username or recovery code is wrong.',401)};
   if(!NAME.test(u)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
-  // Stricter per-username bucket (5 per minute) on top of the per-IP bucket.
-  await limit(c,'auth','r:'+u,5);
-  if(!isValidRecoveryCode(code)){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  if(!isValidRecoveryCode(code)){await hashPw(p);await fail()}
   // Validate the new password before looking up the username so a weak-password 400 cannot reveal account existence.
   if(pwBad(p,u))throw new E(PWMSG);
   const r=await first(env,'SELECT id FROM users WHERE uk=?',u);
-  if(!r){await hashPw(p);throw new E('That username or recovery code is wrong.',401)}
+  if(!r){await hashPw(p);await fail()}
   await ensureRecovery(env);
   const h=await rcHash(env,r.id,code),t=Date.now(),nh=await hashPw(p);
   const claim=await run(env,'UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL',t,r.id,h);
-  if((claim?.meta?.changes||0)!==1)throw new E('That username or recovery code is wrong.',401);
+  if((claim?.meta?.changes||0)!==1)await fail();
   try{
     await env.DB.batch([
       env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(nh,r.id),
@@ -511,14 +511,13 @@ H['/passkey']=async c=>{
   }
   if(a==='login-verify'||a==='auth-verify'){
     await limit(c,'auth');const t=await unpack(env,b.token),pw=String(b.password||''),n=String(b.username||'').trim().toLowerCase(),reset=a==='auth-verify',id=String(b.response?.id||'');
-    // Stricter buckets for passkey sign in and password reset attempts.
-    if(reset&&NAME.test(n))await limit(c,'auth','pkr:'+n,5);
-    if(id)await limit(c,'auth','pkv:'+await sha(id),8);
-    if(!t||t.p!==(reset?'auth':'login')||(reset&&(t.u!==n||t.h!==await sign(env,'pw'+pw)||pwBad(pw,n)))||!await once(env,b.token))throw new E('That took too long. Try again.');
+    // Stricter buckets count failed attempts only, so an attacker cannot lock a valid passkey or reset out.
+    const failed=async()=>{if(reset&&NAME.test(n))await limit(c,'auth','pkr:'+n,5);if(id)await limit(c,'auth','pkv:'+await sha(id),8)};
+    if(!t||t.p!==(reset?'auth':'login')||(reset&&(t.u!==n||t.h!==await sign(env,'pw'+pw)||pwBad(pw,n)))||!await once(env,b.token)){await failed();throw new E('That took too long. Try again.')}
     const row=await first(env,reset?'SELECT * FROM passkeys WHERE credential_id=? AND username=?':'SELECT * FROM passkeys WHERE credential_id=?',...(reset?[id,n]:[id]));
-    if(!row)throw new E(reset?'That passkey doesn’t match this account.':'No account has that passkey.');
-    let v;try{v=await verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true,credential:{id:row.credential_id,publicKey:unb(row.public_key),counter:row.counter||0,transports:tj(row.transports)}})}catch{throw new E('Passkey check failed.')}
-    if(!v.verified)throw new E('Passkey check failed.');
+    if(!row){await failed();throw new E(reset?'That passkey doesn’t match this account.':'No account has that passkey.')}
+    let v;try{v=await verifyAuthenticationResponse({response:b.response,expectedChallenge:t.c,expectedOrigin:o,expectedRPID:rpID,requireUserVerification:true,credential:{id:row.credential_id,publicKey:unb(row.public_key),counter:row.counter||0,transports:tj(row.transports)}})}catch{await failed();throw new E('Passkey check failed.')}
+    if(!v.verified){await failed();throw new E('Passkey check failed.')}
     await run(env,'UPDATE passkeys SET counter=? WHERE credential_id=?',v.authenticationInfo.newCounter||0,row.credential_id);
     if(reset){await ensureRecovery(env);await env.DB.batch([env.DB.prepare('UPDATE users SET pw=? WHERE id=?').bind(await hashPw(pw),row.user_id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(row.user_id),env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(row.user_id)]);c.clearSession();return {ok:1}}
     const u=await first(env,'SELECT id,username FROM users WHERE id=?',row.user_id);
@@ -529,7 +528,7 @@ H['/passkey']=async c=>{
   if(a==='auth-options'){
     // Password-reset passkey prompt: do not return credential IDs for a username.
     const n=String(b.username||'').trim().toLowerCase(),pw=String(b.password||'');
-    await limit(c,'auth');if(NAME.test(n))await limit(c,'auth','pkr:'+n,5);
+    await limit(c,'auth');
     if(!NAME.test(n)||pwBad(pw,n))throw new E(PWMSG);
     const op=await generateAuthenticationOptions({rpID,userVerification:'required'});
     return {options:op,token:await pack(env,{c:op.challenge,e:Date.now()+3e5,p:'auth',u:n,h:await sign(env,'pw'+pw)})};

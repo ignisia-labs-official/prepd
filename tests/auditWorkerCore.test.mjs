@@ -136,6 +136,31 @@ test('sign-in username bucket charges failures only and signup conflict message 
   assert.match(r.json.error, /isn’t available\. Try another\./);
 });
 
+// Per-username recovery and passkey-reset buckets count failures only, so an attacker cannot lock a valid reset out.
+test('recovery and passkey reset buckets do not lock out a valid reset', async () => {
+  const env = createEnv();
+  const up = await signUp(new Browser(env, { ip: '198.51.100.101' }), 'locktest', 'right-password-1');
+  const codes = up.recoveryCodes;
+  const last = codes[9].slice(-1);
+  const wrong = codes[9].slice(0, -1) + (last === '2' ? '3' : '2');
+  // Five wrong recovery attempts fill the per-username bucket; the next wrong attempt is limited.
+  for (let i = 0; i < 5; i++) {
+    const r = await new Browser(env, { ip: '198.51.100.' + (110 + i) }).call('/auth/recover', { u: 'locktest', code: wrong, p: 'another-password-2' });
+    assert.equal(r.status, 401);
+  }
+  let r = await new Browser(env, { ip: '198.51.100.115' }).call('/auth/recover', { u: 'locktest', code: wrong, p: 'another-password-2' });
+  assert.equal(r.status, 429);
+  // A valid recovery code still succeeds from a fresh IP.
+  r = await new Browser(env, { ip: '198.51.100.116' }).call('/auth/recover', { u: 'locktest', code: codes[0], p: 'another-password-2' });
+  assert.equal(r.status, 200);
+  // Repeated passkey-reset options requests for a username do not fill a lockout bucket either.
+  for (let i = 0; i < 6; i++) {
+    r = await new Browser(env, { ip: '198.51.100.' + (120 + i) }).call('/passkey', { a: 'auth-options', username: 'locktest', password: 'another-password-2' });
+    assert.equal(r.status, 200);
+    assert.equal(typeof r.json.token, 'string');
+  }
+});
+
 // H2: forwarded visitor headers count only when they carry the matching proxy secret.
 test('clientIp ignores forwarded headers unless the proxy secret matches', async () => {
   const env = createEnv();
