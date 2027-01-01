@@ -19,4 +19,4 @@ Secrets are not stored in this repo. Copy the example files and set local values
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Source-available. See [LICENSE](LICENSE). You may not distribute or sell this software, and any product built with it must show the credit: Made using an Ignisia Labs product.
