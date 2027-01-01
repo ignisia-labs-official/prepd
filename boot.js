@@ -7,7 +7,6 @@ window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
 window.__bootReady=()=>{window.__appBooted=1;const e=document.getElementById('boot');if(e)e.style.display='none'};
 (function(){const set=()=>{const m=document.querySelector('meta[name="theme-color"]');if(!m)return;let bg='';try{bg=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()}catch{}if(/^#[0-9a-f]{3}$/i.test(bg))bg='#'+bg[1]+bg[1]+bg[2]+bg[2]+bg[3]+bg[3];if(bg)m.setAttribute('content',bg)};const run=()=>{set();new MutationObserver(set).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run()})();
 import('./turnstile-ui.js').catch(()=>{});
-import('./yearReviewUi.js').catch(()=>{});
 
 (()=>{const v=window.visualViewport,r=document.documentElement.style;if(!v)return;
 const f=()=>{const k=Math.max(0,innerHeight-v.height-v.offsetTop);if(k>80){r.setProperty('--kb',k+'px');r.setProperty('--sh',(v.height-16)+'px')}else{r.removeProperty('--kb');r.removeProperty('--sh')}};
