@@ -1,9 +1,16 @@
-import { decidePush, nextReminderAt, dateKey, addDaysKey } from '../reminders.mjs';
+import { decidePush, nextReminderAt, dateKey, addDaysKey, lastPlanAt } from '../reminders.mjs';
 import { pushConfigured, sendPush } from './pushSend.js';
 import { buildReminder } from './pushTemplates.mjs';
+import REMINDER_SQL from '../handoff/reminders-family-scope.sql';
 
 const DAY = 86400000;
-const CHUNK = 50;
+
+// All reminder read queries live in handoff/reminders-family-scope.sql.
+const REMINDER_Q = {};
+for (const m of REMINDER_SQL.matchAll(/\/\*\s*@q\s+([a-z0-9_]+)\s*\n([\s\S]*?)\*\//g)) REMINDER_Q[m[1]] = m[2].trim();
+for (const n of ['family_ids', 'own_rows', 'family_rows']) {
+  if (!REMINDER_Q[n]) throw new Error('Missing reminder SQL block: ' + n);
+}
 
 const all = async (env, sql, ...p) => (await env.DB.prepare(sql).bind(...p).all()).results || [];
 const run = (env, sql, ...p) => env.DB.prepare(sql).bind(...p).run();
@@ -17,47 +24,63 @@ function futureSchedule(now, st) {
 async function loadAccountData(env, ids, now) {
   const map = new Map();
   if (!ids.length) return map;
-  const rows = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const part = ids.slice(i, i + CHUNK);
-    const q = part.map(() => '?').join(',');
-    rows.push(...await all(env,
-      `SELECT user_id,t,id,data FROM sync_rows WHERE user_id IN (${q}) AND del = 0 AND t IN ('settings','features','pantryItems','mealPlans','recipes')`,
-      ...part));
+  // Shared rows live under the family id. Resolve family spaces first so reminders see them.
+  const famRows = await all(env, REMINDER_Q.family_ids, JSON.stringify(ids));
+  const membersByFamily = new Map();
+  for (const r of famRows) {
+    if (!r || !r.user_id || !r.family_id) continue;
+    if (!membersByFamily.has(r.family_id)) membersByFamily.set(r.family_id, []);
+    membersByFamily.get(r.family_id).push(r.user_id);
   }
+  const familyIds = [...membersByFamily.keys()];
+  const ownRows = await all(env, REMINDER_Q.own_rows, JSON.stringify(ids));
+  const sharedRows = familyIds.length ? await all(env, REMINDER_Q.family_rows, JSON.stringify(familyIds)) : [];
   for (const id of ids) {
-    map.set(id, { habits: {}, features: {}, pantry: [], meals: [], recipes: 0, kitchen: true });
+    map.set(id, { habits: {}, features: {}, pantry: [], meals: [], recipes: 0, kitchen: true, rows: new Map() });
   }
-  for (const r of rows) {
-    const d = map.get(r.user_id);
-    if (!d) continue;
-    if (r.t === 'settings' && r.id === 'habits') {
-      const v = settingVal(r.data);
-      if (v && typeof v === 'object') d.habits = v;
-    } else if (r.t === 'settings' && r.id === 'features') {
-      const v = settingVal(r.data);
-      if (v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
-    } else if (r.t === 'features') {
-      const v = settingVal(r.data);
-      if (r.id === 'features' && v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
-      d.features[r.id] = v;
-    } else if (r.t === 'pantryItems') {
-      const v = parseJson(r.data, null);
-      if (v && typeof v === 'object') d.pantry.push(v);
-    } else if (r.t === 'mealPlans') {
-      const v = parseJson(r.data, null);
-      if (v && typeof v === 'object') d.meals.push(v);
-    } else if (r.t === 'recipes') {
-      d.recipes++;
-    }
+  // Per account, keep the newest version of each row across the user and family spaces.
+  const addRow = (id, r) => {
+    const d = map.get(id);
+    if (!d || !r || !r.t || r.id == null) return;
+    const k = r.t + '\u0000' + r.id, prev = d.rows.get(k);
+    if (!prev || (Number(r.st) || 0) >= (Number(prev.st) || 0)) d.rows.set(k, r);
+  };
+  for (const r of ownRows) addRow(r.user_id, r);
+  const byFamily = new Map();
+  for (const r of sharedRows) {
+    if (!byFamily.has(r.user_id)) byFamily.set(r.user_id, []);
+    byFamily.get(r.user_id).push(r);
+  }
+  for (const [fid, members] of membersByFamily) {
+    const list = byFamily.get(fid) || [];
+    for (const id of members) for (const r of list) addRow(id, r);
   }
   for (const d of map.values()) {
-    const ev = d.habits && typeof d.habits === 'object' && d.habits.ev && typeof d.habits.ev === 'object' ? d.habits.ev : {};
-    let lastPlan = 0;
-    for (const v of Object.values(ev)) {
-      const n = Number(v);
-      if (Number.isFinite(n) && n > lastPlan) lastPlan = n;
+    for (const r of d.rows.values()) {
+      if (r.t === 'settings' && r.id === 'habits') {
+        const v = settingVal(r.data);
+        if (v && typeof v === 'object') d.habits = v;
+      } else if (r.t === 'settings' && r.id === 'features') {
+        const v = settingVal(r.data);
+        if (v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
+      } else if (r.t === 'features') {
+        const v = settingVal(r.data);
+        if (r.id === 'features' && v && typeof v === 'object' && v.kitchen === false) d.kitchen = false;
+        d.features[r.id] = v;
+      } else if (r.t === 'pantryItems') {
+        const v = parseJson(r.data, null);
+        if (v && typeof v === 'object') d.pantry.push(v);
+      } else if (r.t === 'mealPlans') {
+        const v = parseJson(r.data, null);
+        if (v && typeof v === 'object') d.meals.push(v);
+      } else if (r.t === 'recipes') {
+        d.recipes++;
+      }
     }
+    delete d.rows;
+  }
+  for (const d of map.values()) {
+    const lastPlan = lastPlanAt(d.habits);
     // Pantry rows store an ISO date in `expiry`. Older/test rows may carry `exp` as a timestamp.
     const expTs = p => {
       const n = Number(p && p.exp);

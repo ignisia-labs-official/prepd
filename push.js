@@ -2,6 +2,7 @@ import * as cfg from './config.js';
 import * as cloud from './cloud.js';
 import { curLang } from './i18n.js';
 import { db } from './db.js';
+import { lastPlanAt as planAt } from './reminders.mjs';
 
 export const configured=()=>!!cfg.VAPID_PUBLIC_KEY;
 export const supported=()=>configured()&&typeof window!=='undefined'&&'serviceWorker'in navigator&&'PushManager'in window&&typeof Notification!=='undefined';
@@ -30,9 +31,7 @@ export async function summary(){
   const today=day(0),end=day(3);
   const useFirst=pantry.filter(p=>+p.qty>0&&p.expiry&&String(p.expiry)<=end).length;
   const upcoming3=meals.filter(m=>!m.logged&&m.date>=today&&m.date<=end).length;
-  const ev=habitsRow&&habitsRow.value&&habitsRow.value.ev&&typeof habitsRow.value.ev==='object'?habitsRow.value.ev:{};
-  let lastPlanAt=0;
-  for(const v of Object.values(ev)){const n=Number(v);if(Number.isFinite(n)&&n>lastPlanAt)lastPlanAt=n}
+  const lastPlanAt=planAt(habitsRow&&habitsRow.value);
   return {useFirst,upcoming3,hasData:pantry.some(p=>+p.qty>0)||meals.length>0||recipes>0||lastPlanAt>0,recipes:recipes>0,lastPlanAt};
 }
 export async function status(){

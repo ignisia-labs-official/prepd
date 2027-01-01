@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createEnv } from './helpers/localWorker.mjs';
-import { runReminders } from '../worker/reminders.js';
+// Imported after localWorker registers the .sql loader hook.
+const { runReminders } = await import('../worker/reminders.js');
 import { dateKey, addDaysKey } from '../reminders.mjs';
 import { createHash } from 'node:crypto';
 const { default: entry } = await import('../worker/entry.js');
@@ -119,6 +120,32 @@ test('Stage 2: account reminders read real sync row shapes (expiry date, logged 
   await env.DB.prepare("UPDATE reminder_state SET next_due_at=? WHERE owner_key='u:u9'").bind(NOW).run();
   const on = await runReminders(env, { now: NOW + 5 * 60000, limit: 20, send: async (e, sub, payload) => { sent.push(JSON.parse(payload)); return { ok: true, status: 201 }; } });
   assert.equal(on.sent, 1);
+  assert.equal(sent[0].title, '1 thing to use first');
+  assert.equal(sent[0].url, './#cooknow');
+});
+
+test('Stage 2: account reminders read shared rows stored under the family id', async () => {
+  const env = createEnv({ ...VAPID });
+  await env.DB.exec(MIGRATION);
+  const now = NOW, today = dateKey(now, 'UTC');
+  const sess = 'session-token-0123456789abcdef';
+  const row = (uid, t, id, v, st = 1) => env.DB.prepare('INSERT INTO sync_rows(user_id,t,id,u,del,data,st) VALUES(?,?,?,?,?,?,?)').bind(uid, t, id, 1, 0, JSON.stringify(v), st);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users(id,username,uk,pw,created) VALUES(?,?,?,?,?)').bind('u10', 'famuser', 'famuser', 'x', now),
+    env.DB.prepare('INSERT INTO sessions(h,user_id,exp) VALUES(?,?,?)').bind(createHash('sha256').update(sess).digest('base64url'), 'u10', Date.now() + DAY),
+    env.DB.prepare('INSERT INTO families(id,name,owner_id,created) VALUES(?,?,?,?)').bind('f10', 'Home', 'u10', now),
+    env.DB.prepare('INSERT INTO family_members(family_id,user_id,role,joined) VALUES(?,?,?,?)').bind('f10', 'u10', 'owner', now),
+    row('u10', 'settings', 'habits', { value: { tz: 'UTC', ev: { plan: [now - 5 * DAY, now - 2 * DAY], grocery: [now - 60000] } } }),
+    row('f10', 'pantryItems', 'p1', { name: 'milk', qty: 1, unit: 'l', expiry: addDaysKey(today, 1) }),
+    row('f10', 'mealPlans', 'm1', { date: addDaysKey(today, 1), slot: 'dinner', recipeId: 'r1', logged: 0 }),
+    row('f10', 'recipes', 'r1', { name: 'Soup', ingredients: [] })
+  ]);
+  const save = await post(env, '/push/save', { sub: SUB, tz: 'UTC', days: [1] }, { cookie: sess });
+  assert.equal(save.status, 200);
+  await env.DB.prepare("UPDATE reminder_state SET next_due_at=?, last_open_at=? WHERE owner_key='u:u10'").bind(now, now).run();
+  const sent = [];
+  const r = await runReminders(env, { now, limit: 20, send: async (e, sub, payload) => { sent.push(JSON.parse(payload)); return { ok: true, status: 201 }; } });
+  assert.equal(r.sent, 1);
   assert.equal(sent[0].title, '1 thing to use first');
   assert.equal(sent[0].url, './#cooknow');
 });

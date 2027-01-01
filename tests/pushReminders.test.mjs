@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { nextReminderAt, pushSlotMinute, decidePush } from '../reminders.mjs';
 import { buildReminder, buildTestReminder } from '../worker/pushTemplates.mjs';
 import { normalizeSub } from '../worker/pushSend.js';
-import { runReminders } from '../worker/reminders.js';
 import { createEnv, LocalD1 } from './helpers/localWorker.mjs';
+// Imported after localWorker registers the .sql loader hook.
+const { runReminders } = await import('../worker/reminders.js');
 const { default: entry } = await import('../worker/entry.js');
 
 const HOUR = 3600000, DAY = 86400000;

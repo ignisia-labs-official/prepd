@@ -49,6 +49,13 @@ export function addEvent(h,kind,ts,tz){
   if(last!==undefined&&dateKey(last,tz)===dateKey(t,tz)){ev[kind]=prev;return h}
   prev.push(t);if(prev.length>60)prev.splice(0,prev.length-60);ev[kind]=prev;return h;
 }
+// Latest plan event timestamp. Event lists are arrays; older data may hold a single number.
+export function lastPlanAt(h){
+  const ev=isObj(h)&&isObj(h.ev)?h.ev:{},raw=Array.isArray(ev.plan)?ev.plan:[ev.plan];
+  let last=0;
+  for(const v of raw){const n=numTs(v);if(Number.isFinite(n)&&n>last)last=n}
+  return last;
+}
 export function dayWeights(h,now,tz){
   const w=PRIOR.slice();
   const n=numTs(now);if(!Number.isFinite(n))return w;
@@ -76,11 +83,9 @@ export function decide({h,now,tz,upcoming3=0,pantryCount=0,mode='push',dismissed
   h=isObj(h)?h:{};
   tz=(typeof tz==='string'&&tz.trim())||(typeof h.tz==='string'&&h.tz.trim())||undefined;
   const rem=isObj(h.rem)?h.rem:{};
-  const ev=isObj(h.ev)?h.ev:{};
   const wd=weekdayOf(n,tz),today=dateKey(n,tz);
   if(wd<0||!usualDays(h,n,tz).includes(wd))return no('not a usual day');
-  const planTimes=(Array.isArray(ev.plan)?ev.plan:[]).map(numTs).filter(Number.isFinite);
-  const lastPlan=planTimes.length?Math.max(...planTimes):0;
+  const lastPlan=lastPlanAt(h);
   if(lastPlan&&n-lastPlan<24*HOUR)return no('planned recently');
   const u=Number.isFinite(+upcoming3)?Math.max(0,+upcoming3):0;
   const pantry=Number.isFinite(+pantryCount)?Math.max(0,+pantryCount):0;
