@@ -228,6 +228,8 @@
     "Plan breakfast, lunch and dinner for any day.": "خطط للفطور والغداء والعشاء في أي يوم.",
     "See the whole week at a glance.": "شاهد الأسبوع كله في لمحة.",
     "Steps with a time get a timer button.": "الخطوات التي فيها وقت تحصل على زر مؤقت.",
-    "One step at a time in large text.": "خطوة واحدة في كل مرة بخط كبير."
+    "One step at a time in large text.": "خطوة واحدة في كل مرة بخط كبير.",
+    "Group grocery list by store section": "تجميع قائمة البقالة حسب قسم المتجر",
+    "Show section headings like Produce, Dairy and Frozen. Turn off to see items in plain list order.": "إظهار عناوين الأقسام مثل الخضار والألبان والمجمدات. عند الإيقاف تظهر العناصر بترتيب القائمة العادي."
   }
 }

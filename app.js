@@ -156,6 +156,7 @@ function swipeStrip(wk, onShift, init, onNear) {
 }
 let CARRY = null;
 let KITCHEN = true;
+let GROUP_GROCERY = true;
 async function setKitchen(on) {
   KITCHEN = on; await db.appSettings.put({ key: 'features', value: { kitchen: on } });
   if (on) loadEngine().then(() => { Promise.all([healPantry(), backfill()]).then(r => r.some(Boolean) && tab === 'pantry' && render()); syncSoon() });
@@ -1101,7 +1102,7 @@ function itemSheet(it) {
 }
 const amt = i => { const u = okUnit(i.unit); return ['g', 'ml', 'pcs'].includes(u) ? sizeText(i.qty, u) : `${q1(i.qty)} ${u}`; };
 const saveSet = (key, value) => db.appSettings.put({ key, value });
-async function loadPrefs() { await Promise.all([loadProfiles(), loadCorrections(), habits.loadHabits(), loadOverrides(), loadLists(), loadShelf(), loadHelp(), loadGH()]); const [p, s, f, dv] = await Promise.all([db.appSettings.get('packs'), db.appSettings.get('staples'), db.appSettings.get('features'), db.appSettings.get('diet')]); setPrefs({ packs: p?.value || {}, staples: s?.value || [] }); diet.setDiet(dv?.value); KITCHEN = f?.value?.kitchen !== false }
+async function loadPrefs() { await Promise.all([loadProfiles(), loadCorrections(), habits.loadHabits(), loadOverrides(), loadLists(), loadShelf(), loadHelp(), loadGH()]); const [p, s, f, dv, gg] = await Promise.all([db.appSettings.get('packs'), db.appSettings.get('staples'), db.appSettings.get('features'), db.appSettings.get('diet'), db.appSettings.get('groceryGroup')]); setPrefs({ packs: p?.value || {}, staples: s?.value || [] }); diet.setDiet(dv?.value); KITCHEN = f?.value?.kitchen !== false; GROUP_GROCERY = gg?.value !== false }
 function packSheet(name) {
   const p = name ? pkgFor({ name, unit: 'g' }) : null;
   const big = p && p.size >= 1000 && p.size % 1000 === 0 && (p.unit === 'g' || p.unit === 'ml');
@@ -1376,6 +1377,7 @@ async function renderSettings() {
   const instRow = standalone() ? '' : `<button class="row" id="inst"><span class="em sm">${ic('phone', 22)}</span><div class="t"><b>Install Prepd</b><div class="s">Add it to your home screen</div></div><span class="chev" style="color:var(--mute)" aria-hidden="true">›</span></button>`;
   const lgRows = Object.keys(LGT).map(k => `<button class="row" data-lg="${k}"><div class="t"><b>${LGT[k]}</b></div><span class="chev" style="color:var(--mute)" aria-hidden="true">›</span></button>`).join('');
   const dxChips = () => { const d = diet.get(); return diet.PRESETS.filter(([k]) => d.p.includes(k)).map(([k, l]) => `<span class="chip">${l}<button data-dpx="${k}" aria-label="Remove ${l}">✕</button></span>`).join('') + d.c.map((x, i) => `<span class="chip">${esc(x.w)}${x.a ? ` <span class="chev" aria-hidden="true">→</span> ${esc(x.a)}` : ''}<button data-dx="${i}" aria-label="Remove ${esc(x.w)}">✕</button></span>`).join('') };
+  const groceryHtml = `<label class="tog"><div><b>Group grocery list by store section</b><div class="s">Show section headings like Produce, Dairy and Frozen. Turn off to see items in plain list order.</div></div><input type="checkbox" class="sw" id="ggroup" ${GROUP_GROCERY ? 'checked' : ''} aria-label="Group grocery list by store section"></label>`;
   const dietHtml = `<h4>Dietary preferences</h4>${note('Surprise me skips recipes that break these, and every meal you add is checked. Likely matches and “may contain” items are flagged too, with swaps. Matching is by ingredient name, so always check labels if you have an allergy.')}<div id="dxl" style="margin-bottom:.4rem">${dxChips()}</div><div id="dxc"></div><label class="tog"><div><b>Strict mode</b><div class="s">On: nothing flagged or uncertain can be planned, and Surprise me only shows clean recipes. Off: flagged ingredients are shown with swaps and you can still add the meal.</div></div><input type="checkbox" class="sw" id="dxs" ${diet.get().s ? 'checked' : ''}></label>`;
   const langHtml = `<h4>Language</h4>${note('The app uses this language. It starts as your device language.')}<div class="acct"><div class="av">${ic('globe', 22)}</div><div class="t"><b data-nt>${esc(langName(curLang()))}</b><div class="s">${isAuto() ? 'Device language' : 'Chosen by you'}</div></div>${isAuto() ? '' : '<button class="g" id="lgauto">Use device</button>'}</div><div id="lgc"></div>`;
   const inviteRow = referral.isOn() ? `<button class="row" id="invitebtn"><span class="em sm">${ic('mail', 22)}</span><div class="t"><b>Invite friends</b><div class="s">Share your week plan and see your rewards</div></div><span class="chev" style="color:var(--mute)" aria-hidden="true">›</span></button>` : '';
@@ -1399,6 +1401,7 @@ async function renderSettings() {
     '<h4>Reminders</h4>' + remHtml +
     rcpRow +
     kitchenHtml +
+    groceryHtml +
     dietHtml +
     langHtml +
     familyHtml +
@@ -1428,6 +1431,12 @@ async function renderSettings() {
   drawSrc();
   combo($('#dxc'), { ph: 'Diet or ingredient, e.g. mushrooms > tofu', opts: () => diet.PRESETS.filter(([k]) => !diet.get().p.includes(k)).map(([k, l]) => ({ v: k, l, s: 'Diet', k: diet.ALIAS[k] || '' })), pick: async k => { const c = diet.get(); diet.setDiet({ ...c, p: [...c.p, k] }); await saveSet('diet', diet.get()); drawDx() }, tail: q => `<button type="button" class="sgr" data-add="1"><b>Avoid “${esc(q)}”</b><span>Add to my list</span></button>`, add: async q => { const [w, a] = q.split('>').map(x => clean(x, 40).toLowerCase()), cur = diet.get(); if (!w) return; if (cur.c.some(x => x.w === w)) return toast('Already on your list'); if (cur.c.length >= 30) return toast('You can add up to 30'); diet.setDiet({ ...cur, c: [...cur.c, { w, a: a || '' }] }); await saveSet('diet', diet.get()); drawDx() } });
   $('#dxs').onchange = async e => { diet.setDiet({ ...diet.get(), s: e.target.checked ? 1 : 0 }); await saveSet('diet', diet.get()) };
+  $('#ggroup').onchange = async e => {
+    GROUP_GROCERY = e.target.checked;
+    await saveSet('groceryGroup', GROUP_GROCERY);
+    syncSoon();
+    toast(GROUP_GROCERY ? 'Section headings on' : 'Plain list order on');
+  };
   $('#kitchen').onchange = async e => {
     const on = e.target.checked; await setKitchen(on);
     document.querySelectorAll('.kw').forEach(x => x.classList.toggle('shut', !on));
@@ -1784,7 +1793,9 @@ async function renderGrocery() {
   const prices = normalizePrices(priceRow?.value), est = estimateWeekly(g, prices);
   const estLine = est.priced ? `<b>This week: about ${formatEstimate(est.total)}</b><div class="s">An estimate from your own numbers, not store prices.</div>${est.missing ? `<div class="s">Estimated from ${est.priced} of ${est.count} items.</div>` : ''}` : `<b>Weekly cost estimate</b><div class="s">Set prices to see a weekly estimate.</div>`;
   const costHtml = `<div class="acct" style="display:block;background:var(--card);margin-bottom:.6rem"><div class="f" style="align-items:center"><div class="t" style="flex:1">${estLine}</div><button class="g" id="prices" style="flex:none">${est.priced || Object.keys(prices).length ? 'Edit prices' : 'Set prices'}</button></div></div>`;
-  const secHtml = groupBySection(g, item => grocerySection(item)).map(gr => `<h4 class="gsec" style="margin:.9rem 0 .3rem">${esc(SECTION_LABELS[gr.section])}</h4>${gr.items.map(row).join('')}`).join('');
+  const secHtml = GROUP_GROCERY
+    ? groupBySection(g, item => grocerySection(item)).map(gr => `<h4 class="gsec" style="margin:.9rem 0 .3rem">${esc(SECTION_LABELS[gr.section])}</h4>${gr.items.map(row).join('')}`).join('')
+    : g.map(row).join('');
   m.innerHTML = bar + (g.length ? costHtml + secHtml : empty('cart', 'Nothing to buy', KITCHEN && ACTIVE === MAIN ? 'Meals you plan add missing ingredients here.' : 'Tap + to add what you need.')) + dsec + '<button class="fab" data-new aria-label="Add item">+</button>';
   const gd = $('#gd'); if (gd) gd.ontoggle = e => { doneOpen = e.target.open };
   $('#lsel').onchange = async e => {

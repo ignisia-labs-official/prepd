@@ -228,6 +228,8 @@
     "Plan breakfast, lunch and dinner for any day.": "Planifiez petit-déjeuner, déjeuner et dîner pour n’importe quel jour.",
     "See the whole week at a glance.": "Voyez toute la semaine d’un coup d’œil.",
     "Steps with a time get a timer button.": "Les étapes avec une durée ont un bouton minuteur.",
-    "One step at a time in large text.": "Une étape à la fois en grands caractères."
+    "One step at a time in large text.": "Une étape à la fois en grands caractères.",
+    "Group grocery list by store section": "Regrouper la liste de courses par rayon du magasin",
+    "Show section headings like Produce, Dairy and Frozen. Turn off to see items in plain list order.": "Affiche des titres comme Fruits et légumes, Produits laitiers et Surgelés. Désactivez pour voir les articles dans l’ordre de la liste."
   }
 }

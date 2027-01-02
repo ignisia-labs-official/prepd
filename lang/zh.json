@@ -228,6 +228,8 @@
     "Plan breakfast, lunch and dinner for any day.": "为任意一天安排早餐、午餐和晚餐。",
     "See the whole week at a glance.": "一眼看清整周。",
     "Steps with a time get a timer button.": "带时间的步骤会显示计时按钮。",
-    "One step at a time in large text.": "一次一步，用大字显示。"
+    "One step at a time in large text.": "一次一步，用大字显示。",
+    "Group grocery list by store section": "按商店分区对购物清单分组",
+    "Show section headings like Produce, Dairy and Frozen. Turn off to see items in plain list order.": "显示“蔬果、乳制品、冷冻”等分区标题。关闭后，商品按普通列表顺序显示。"
   }
 }
