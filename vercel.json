@@ -2,6 +2,36 @@
   "cleanUrls": true,
   "routes": [
     {
+      "src": "^/404$",
+      "dest": "/404",
+      "status": 404
+    },
+    {
+      "src": "^/zh/404$",
+      "dest": "/zh/404",
+      "status": 404
+    },
+    {
+      "src": "^/hi/404$",
+      "dest": "/hi/404",
+      "status": 404
+    },
+    {
+      "src": "^/es/404$",
+      "dest": "/es/404",
+      "status": 404
+    },
+    {
+      "src": "^/ar/404$",
+      "dest": "/ar/404",
+      "status": 404
+    },
+    {
+      "src": "^/fr/404$",
+      "dest": "/fr/404",
+      "status": 404
+    },
+    {
       "src": "/cloud/(.*)",
       "dest": "https://prepd.ignisialabs.workers.dev/$1",
       "transforms": [
