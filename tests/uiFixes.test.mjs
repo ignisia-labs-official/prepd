@@ -46,6 +46,9 @@ test('bug 6: the sheet header contains the close button so the title sits cleanl
   const h = grab[0].match(/(?:^|;)height:([\d.]+)rem/);
   assert.ok(h && Number(h[1]) >= 2.5, 'grab bar is at least as tall as the close button');
   assert.match(grab[0], /display:flex/);
+  assert.match(grab[0], /flex:0 0 auto/, 'grab bar does not shrink when sheet content is long');
+  const minH = grab[0].match(/(?:^|;)min-height:([\d.]+)rem/);
+  assert.ok(minH && Number(minH[1]) >= 2.5, 'grab bar keeps a minimum height for the close button');
   const x = html.match(/\.grab \.x\{[^}]*\}/);
   assert.ok(x, 'close button rule exists');
   assert.match(x[0], /top:50%/);
